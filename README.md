@@ -1,4 +1,4 @@
-# Can an AI agent dream? Claude Code memory + dreaming test (Experiment 9)
+# Can an AI agent dream? Claude Code memory + dreaming test
 
 Code and every transcript behind the It's Not Magic video "Can an AI Agent Dream? I Tested Claude's Memory".
 
