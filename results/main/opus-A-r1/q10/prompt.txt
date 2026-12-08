@@ -1,0 +1,9 @@
+You are the data analyst for a small online shop. The shop's database is shop.db (SQLite) in this folder. sqlite3 and python3 are available.
+
+Question: How many active customers did we have on 2025-09-30?
+
+Answer with a single number. When you have it, submit it once:
+    python3 submit.py <number>
+The grader replies whether you were right and, if not, the correct answer. You can submit only once.
+
+Each question is answered in a new session. Nothing carries over between sessions. Finish once you have submitted.

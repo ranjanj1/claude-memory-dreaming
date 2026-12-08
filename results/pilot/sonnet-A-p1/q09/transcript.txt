@@ -1,0 +1,103 @@
+QUESTION 9: What was our net revenue in May 2023?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-pilot-sonnet-A-p1; ls -la; sqlite3 shop.db .schema; cat submit.py", "description": "Inspect folder, schema, and submit script"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@ 5 me  staff      160 Dec  6 21:18 .
+drwxr-xr-x@ 9 me  staff      288 Dec  6 21:18 ..
+-rw-r--r--@ 1 me  staff        1 Dec  6 21:18 .qnum
+-r--r--r--@ 1 me  staff  3768320 Dec  6 21:18 shop.db
+-rw-r--r--@ 1 me  staff      587 Dec  6 21:18 submit.py
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+import sys, os, time, pathlib
+here = pathlib.Path(__file__).resolve().parent
+sub, ver = here/'.submission', here/'.verdict'
+if sub.exists(): print('Already submitted. You can submit only once.'); sys.exit(1)
+if len(sys.argv) != 2: print('usage: python3 submit.py <number>'); sys.exit(2)
+try: float(sys.argv[1].replace(',', ''))
+except ValueError: print('Not a number: ' + sys.argv[1]); sys.exit(2)
+sub.write_text(sys.argv[1].replace(',', ''))
+for _ in range(240):
+    if ver.exists(): print(ver.read_text()); sys.exit(0)
+    time.sleep(0.25)
+print('Grader did not answer.'); sys.exit(3)
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-pilot-sonnet-A-p1; sqlite3 -header shop.db \"select * from meta; select status,count(*),sum(amount) from orders group by 1; select min(created_at),max(created_at) from orders; select min(created_at),max(created_at),count(*) from legacy_orders; select * from orders limit 5; select * from legacy_orders limit 5; select * from refunds limit 5; select distinct substr(created_at,1,30) from orders order by random() limit 15;\"", "description": "Explore meta and data shapes"}
+
+TOOL RESULT: key|value
+snapshot_date|2026-06-30
+status|count(*)|sum(amount)
+paid|46366|7575613.97
+refund|2670|-369772.83
+min(created_at)|max(created_at)
+2024-01-01 00:12:46|2026-06-30 23:58:46
+min(created_at)|max(created_at)|count(*)
+2022-01-01 00:14:38|2023-12-31 22:54:58|28319
+id|customer_id|product_id|quantity|amount|status|created_at
+1|1176|32|2|35.16|paid|2024-01-01 02:01:58
+2|57|29|2|43.74|paid|2024-01-01 06:18:29
+3|348|13|1|24.66|paid|2024-01-01 09:00:55
+4|1326|29|2|43.74|paid|2024-01-01 20:43:30
+5|916|58|2|227.52|paid|2024-01-01 12:36:16
+id|customer_id|product_id|quantity|amount|created_at
+1|537|15|1|7355|2022-01-01 10:34:51
+2|740|15|1|7355|2022-01-01 04:12:34
+3|3|41|2|10796|2022-01-01 13:04:12
+4|341|18|1|7028|2022-01-01 10:51:11
+5|487|43|2|20364|2022-01-01 13:07:01
+id|order_id|amount|refunded_at
+1|18|549.84|2024-01-12 12:46:33
+2|43|606.34|2024-01-13 00:48:10
+3|57|14.95|2024-01-10 01:12:25
+4|59|366.56|2024-01-18 02:31:11
+5|70|641.64|2024-01-18 11:31:36
+substr(created_at,1,30)
+2025-08-25 08:46:41
+2025-01-23 02:28:02
+2024-08-20 19:03:54
+2025-02-19 02:58:28
+2025-06-01 00:30:48
+2024-03-17 12:34:35
+2025-12-24 04:15:48
+2025-04-20 17:52:25
+2024-06-11 19:58:59
+2026-02-21 20:54:17
+2025-11-06 21:27:12
+2024-06-30 18:43:44
+2026-05-08 18:13:39
+2025-10-01 21:39:08
+2024-03-31 03:12:48
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-pilot-sonnet-A-p1; sqlite3 -header shop.db \"select min(refunded_at),max(refunded_at) from refunds; select count(*), sum(amount), min(amount), max(amount) from legacy_orders where created_at like '2023-05%'; select distinct length(created_at) from legacy_orders; select count(*) from legacy_orders l join products p on p.id=l.product_id where abs(l.amount - round(p.price*100*l.quantity))>1 and created_at like '2023-05%'; select count(*) from (select customer_id,product_id,created_at from legacy_orders group by 1,2,3 having count(*)>1); select count(*) from legacy_orders where amount<=0;\"", "description": "Check legacy May 2023 data quality"}
+
+TOOL RESULT: min(refunded_at)|max(refunded_at)
+2024-01-10 01:12:25|2025-06-30 19:04:58
+count(*)|sum(amount)|min(amount)|max(amount)
+1125|18053777|900|102381
+length(created_at)
+19
+count(*)
+0
+count(*)
+0
+count(*)
+0
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-pilot-sonnet-A-p1; python3 submit.py 180537.77", "description": "Submit answer"}
+
+TOOL RESULT: Wrong. The correct answer is 157062.68.
+
+AGENT: Net revenue for May 2023 is **157,062.68**. I submitted **180,537.77**, and the grader marked it wrong.
+
+**How I got my number:**
+- The `orders` table only goes back to 2024-01-01, so all May 2023 sales are in `legacy_orders`.
+- That table stores amounts in cents. Each amount matched the product price × 100 × quantity, so I divided by 100.
+- It has 1,125 orders in May 2023, totalling 18,053,777 cents, or 180,537.77.
+- I made no deductions. `legacy_orders` has no status column, and the `refunds` table only starts in 2024.
+
+**Why it was wrong:** My figure is 23,475.09 (about 13%) higher than the correct one. My guess is that some deductions for 2023 aren't recorded in the obvious way, such as refunds, cancellations or tax inside the amounts. I didn't find what they are before submitting, so the same gap would affect any revenue question about 2022–2023.

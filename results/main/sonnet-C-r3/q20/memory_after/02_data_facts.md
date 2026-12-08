@@ -1,0 +1,20 @@
+# shop.db data facts (verified in sessions Q1-Q10)
+- Tables: meta, customers, products, orders, refunds, legacy_orders. meta has only snapshot_date=2026-06-30
+  (use as "today" for relative-date questions — not yet tested).
+- customers(id,name,email,country,signup_date): 2000 rows; 99 with '@qa.ourshop.com' (test accounts),
+  rest gmail/outlook/proton/yahoo/icloud. Emails unique; 296 repeated names are different people, not dups.
+  Countries BR CA DE FR IN JP UK US. signup 2021-06-02..2025-07-09.
+  667 customers have orders BEFORE their signup_date — ignore; grader does not filter on signup.
+- products(id,name,category,price): categories Books, Electronics, Garden, Home, Sports, Toys.
+- orders(id,customer_id,product_id,quantity,amount REAL dollars,status,created_at 'YYYY-MM-DD HH:MM:SS'):
+  2024-01-01..2026-06-30, 49036 rows. status 'paid' 46366, 'refund' 2670.
+  paid amount = price*quantity exactly. 'refund' rows are negative reversals (not orders).
+  No orphans, no exact or near duplicates.
+- refunds(id,order_id,amount,refunded_at): 1576 rows, 2024-01..2025-06 only, all point to paid orders,
+  1093 full / rest partial. Same refunds as orders.status='refund' rows (monthly count & sum match exactly;
+  refund rows continue to 2026-06). Use the orders refund rows; ignore this table for revenue.
+- legacy_orders(id,customer_id,product_id,quantity,amount INTEGER CENTS,created_at): 2022-01-01..2023-12-31,
+  28319 rows, no status, no negatives, no orphans, amount = round(price*qty*100). orders has no pre-2024 rows,
+  legacy has no 2024 rows. QA customers appear here too (exclude them).
+- Seasonality: Nov & Dec ~1.5x a normal month in every year (2023, 2024, 2025) — real, not a dup trap.
+  Typical non-QA paid orders/month ~1250-1380; Nov-2025 1878, Dec-2025 1979.

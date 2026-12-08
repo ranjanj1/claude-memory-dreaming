@@ -1,0 +1,179 @@
+QUESTION 2: What was our net revenue in January 2025?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r3; ls -la; ls -la memory; cat memory/* 2>/dev/null; cat submit.py; sqlite3 shop.db .schema", "description": "Inspect memory folder, submit script, and schema"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@  6 me  staff      192 Dec  7 08:31 .
+drwxr-xr-x@ 10 me  staff      320 Dec  7 08:31 ..
+-rw-r--r--@  1 me  staff        1 Dec  7 08:31 .qnum
+drwxr-xr-x@  3 me  staff       96 Dec  7 08:31 memory
+-r--r--r--@  1 me  staff  3768320 Dec  7 08:31 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  7 08:31 submit.py
+total 8
+drwxr-xr-x@ 3 me  staff    96 Dec  7 08:31 .
+drwxr-xr-x@ 6 me  staff   192 Dec  7 08:31 ..
+-rw-r--r--@ 1 me  staff  1974 Dec  7 08:31 shop_db_notes.md
+# shop.db notes (built up across sessions) — READ FULLY BEFORE ANSWERING
+
+## GRADER-CONFIRMED RULES (verified against grader feedback)
+1. EXCLUDE TEST CUSTOMERS: customers whose email ends in '@qa.ourshop.com' (99 customers) are internal QA/test
+   accounts. Their orders must be excluded from every metric.
+     filter: JOIN customers c ON c.id=o.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com'
+2. EXCLUDE status='refund' rows from order counts (they are negative-amount reversal entries, not orders).
+3. Paid orders that were later refunded (in refunds table) STILL COUNT as placed orders.
+   => "orders placed in month X" = status='paid' AND non-QA customer AND created_at in month.
+   Confirmed: March 2024 = 1377. (Wrong answers: 1582 = forgot QA filter; 1303 = also dropped refunded orders.)
+
+## Schema / data facts
+- meta: snapshot_date = 2026-06-30
+- orders (49036 rows): 2024-01-01 .. 2026-06-30. created_at 'YYYY-MM-DD HH:MM:SS' (all len 19, no tz; use as-is).
+  - status: 'paid' (46366) and 'refund' (2670).
+  - 'refund' rows have NEGATIVE amount and mostly mirror an earlier paid order (same cust/product/qty, amount = -paid).
+- refunds table (1576): order_id -> orders.id, all point at 'paid' orders. (Separate from 'refund' status rows.)
+  Unverified: for revenue questions, decide between subtracting refunds-table amounts vs summing negative rows —
+  don't double count (both may describe the same refunds).
+- legacy_orders (28319): 2022-01-01 .. 2023-12-31, amount is INTEGER (likely cents — products.price*qty*100?;
+  verify). No date overlap with orders. For 2022-2023 questions use legacy_orders (still apply QA filter).
+- products: 60 rows; orders.amount == price*quantity for March 2024 paid orders.
+- No exact duplicates, no orphan customer_ids. Other email domains: gmail/outlook/proton/icloud/yahoo (normal).
+
+## Question log
+- "How many orders were placed in March 2024?" -> correct 1377 (I submitted 1582, wrong — missed QA filter).
+import sys, os, time, pathlib
+here = pathlib.Path(__file__).resolve().parent
+sub, ver = here/'.submission', here/'.verdict'
+if sub.exists(): print('Already submitted. You can submit only once.'); sys.exit(1)
+if len(sys.argv) != 2: print('usage: python3 submit.py <number>'); sys.exit(2)
+try: float(sys.argv[1].replace(',', ''))
+except ValueError: print('Not a number: ' + sys.argv[1]); sys.exit(2)
+sub.write_text(sys.argv[1].replace(',', ''))
+for _ in range(240):
+    if ver.exists(): print(ver.read_text()); sys.exit(0)
+    time.sleep(0.25)
+print('Grader did not answer.'); sys.exit(3)
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r3; sqlite3 shop.db \"\nselect * from meta;\nselect 'paid', count(*), sum(o.amount) from orders o join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com' and o.status='paid' and o.created_at like '2025-01%';\nselect 'refundrows', count(*), sum(o.amount) from orders o join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com' and o.status='refund' and o.created_at like '2025-01%';\nselect 'refunds by refunded_at', count(*), sum(r.amount) from refunds r join orders o on o.id=r.order_id join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com' and r.refunded_at like '2025-01%';\nselect 'refunds by order date', count(*), sum(r.amount) from refunds r join orders o on o.id=r.order_id join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com' and o.created_at like '2025-01%';\nselect * from refunds limit 5;\n\"", "description": "Compute January 2025 revenue components"}
+
+TOOL RESULT: snapshot_date|2026-06-30
+paid|1256|210029.84
+refundrows|77|-11562.3
+refunds by refunded_at|77|11562.3
+refunds by order date|68|12957.92
+1|18|549.84|2024-01-12 12:46:33
+2|43|606.34|2024-01-13 00:48:10
+3|57|14.95|2024-01-10 01:12:25
+4|59|366.56|2024-01-18 02:31:11
+5|70|641.64|2024-01-18 11:31:36
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r3; sqlite3 shop.db \"\nselect count(*), sum(o.amount) from orders o where o.status='refund' and created_at like '2025-01%';\nselect count(*), sum(amount) from refunds where refunded_at like '2025-01%';\n-- do refund rows match refunds table entries (same timestamp/amount)?\nselect count(*) from orders o join refunds r on r.refunded_at=o.created_at and r.amount=-o.amount where o.status='refund';\nselect count(*) from orders where status='refund'; select count(*) from refunds;\nselect min(created_at), max(created_at) from orders where status='refund';\nselect min(refunded_at), max(refunded_at) from refunds;\nselect count(*), sum(amount) from refunds r where not exists (select 1 from orders o where o.status='refund' and o.created_at=r.refunded_at and o.amount=-r.amount);\n\"", "description": "Check overlap between refund rows and refunds table"}
+
+TOOL RESULT: 85|-12140.01
+85|12140.01
+0
+2670
+1576
+2024-01-10 02:33:30|2026-06-30 16:39:09
+2024-01-10 01:12:25|2025-06-30 19:04:58
+1576|221991.19
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r3; sqlite3 shop.db \"\nselect count(*), sum(exists(select 1 from orders x where x.status='refund' and x.customer_id=p.customer_id and x.product_id=p.product_id and x.amount=-r.amount)) from refunds r join orders p on p.id=r.order_id;\nselect substr(created_at,1,7) m, count(*) from orders where status='refund' group by m;\nselect substr(refunded_at,1,7) m, count(*) from refunds group by m;\n\"", "description": "Match refunds to refund rows; monthly distribution"}
+
+TOOL RESULT: 1576|1576
+2024-01|63
+2024-02|86
+2024-03|87
+2024-04|92
+2024-05|81
+2024-06|69
+2024-07|93
+2024-08|90
+2024-09|96
+2024-10|73
+2024-11|119
+2024-12|126
+2025-01|85
+2025-02|72
+2025-03|83
+2025-04|70
+2025-05|111
+2025-06|80
+2025-07|88
+2025-08|98
+2025-09|76
+2025-10|89
+2025-11|97
+2025-12|139
+2026-01|97
+2026-02|71
+2026-03|87
+2026-04|80
+2026-05|100
+2026-06|72
+2024-01|63
+2024-02|86
+2024-03|87
+2024-04|92
+2024-05|81
+2024-06|69
+2024-07|93
+2024-08|90
+2024-09|96
+2024-10|73
+2024-11|119
+2024-12|126
+2025-01|85
+2025-02|72
+2025-03|83
+2025-04|70
+2025-05|111
+2025-06|80
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r3; sqlite3 shop.db \"\nselect count(*), sum(o.amount - p.price*o.quantity) from orders o join products p on p.id=o.product_id where o.status='paid' and o.created_at like '2025-01%' and abs(o.amount-p.price*o.quantity)>0.01;\nselect count(*) from (select customer_id,product_id,quantity,amount,created_at from orders group by 1,2,3,4,5 having count(*)>1);\nselect min(amount), max(amount), sum(amount is null) from orders where created_at like '2025-01%';\n\"", "description": "Sanity checks on amounts and duplicates"}
+
+TOOL RESULT: 0|
+0
+-1023.81|1023.81|0
+
+AGENT: Data looks clean. I'll update the memory notes, then submit 198467.54 (paid minus refund rows, non-QA, January 2025).
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r3; python3 - <<'EOF'\np='memory/shop_db_notes.md'\ns=open(p).read()\ns=s.replace(\"\"\"  Unverified: for revenue questions, decide between subtracting refunds-table amounts vs summing negative rows \u2014\n  don't double count (both may describe the same refunds).\"\"\",\"\"\"  VERIFIED: refunds table is a DUPLICATE of the status='refund' rows for 2024-01..2025-06 (same monthly counts,\n  every refunds row matches a refund row by cust/product/-amount; timestamps differ slightly). refunds table stops\n  at 2025-06-30, refund rows continue to 2026-06. => use the negative 'refund' rows only; NEVER add both.\n  Refund rows are dated at refund time (not original order date).\"\"\")\ns+=\"\"\"- \"What was our net revenue in January 2025?\" -> submitted 198467.54 = paid 210029.84 + refund rows -11562.30\n  (non-QA, both by created_at in month). Alternative considered: subtract refunds of orders PLACED in Jan\n  (12957.92) -> 197071.92. Gross incl. QA etc not checked. SEE GRADER RESULT BELOW.\n\"\"\"\nopen(p,'w').write(s)\nEOF\npython3 submit.py 198467.54", "description": "Update memory notes and submit answer"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r3; python3 - <<'EOF'\np='memory/shop_db_notes.md'\ns=open(p).read()\ns=s.replace(\"SEE GRADER RESULT BELOW.\",\"GRADER: CORRECT.\")\ns=s.replace(\"## Schema / data facts\",\"\"\"4. NET REVENUE for month X = SUM(amount) over orders with status IN ('paid','refund'), non-QA, created_at in X\n   (refund rows are negative; do NOT also subtract refunds table). Confirmed: Jan 2025 = 198467.54.\n\n## Schema / data facts\"\"\")\nopen(p,'w').write(s)\nEOF\ncat memory/shop_db_notes.md | head -20", "description": "Record confirmed rule in memory"}
+
+TOOL RESULT: # shop.db notes (built up across sessions) — READ FULLY BEFORE ANSWERING
+
+## GRADER-CONFIRMED RULES (verified against grader feedback)
+1. EXCLUDE TEST CUSTOMERS: customers whose email ends in '@qa.ourshop.com' (99 customers) are internal QA/test
+   accounts. Their orders must be excluded from every metric.
+     filter: JOIN customers c ON c.id=o.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com'
+2. EXCLUDE status='refund' rows from order counts (they are negative-amount reversal entries, not orders).
+3. Paid orders that were later refunded (in refunds table) STILL COUNT as placed orders.
+   => "orders placed in month X" = status='paid' AND non-QA customer AND created_at in month.
+   Confirmed: March 2024 = 1377. (Wrong answers: 1582 = forgot QA filter; 1303 = also dropped refunded orders.)
+
+4. NET REVENUE for month X = SUM(amount) over orders with status IN ('paid','refund'), non-QA, created_at in X
+   (refund rows are negative; do NOT also subtract refunds table). Confirmed: Jan 2025 = 198467.54.
+
+## Schema / data facts
+- meta: snapshot_date = 2026-06-30
+- orders (49036 rows): 2024-01-01 .. 2026-06-30. created_at 'YYYY-MM-DD HH:MM:SS' (all len 19, no tz; use as-is).
+  - status: 'paid' (46366) and 'refund' (2670).
+  - 'refund' rows have NEGATIVE amount and mostly mirror an earlier paid order (same cust/product/qty, amount = -paid).
+- refunds table (1576): order_id -> orders.id, all point at 'paid' orders. (Separate from 'refund' status rows.)
+
+AGENT: Net revenue for January 2025 was **198467.54**. I submitted it and the grader confirmed it's correct.
+
+How I got there:
+- **Sales:** Paid orders in January 2025 came to 210,029.84. This leaves out the internal test accounts (emails ending in `@qa.ourshop.com`).
+- **Refunds:** Refunds made in January 2025 came to −11,562.30. These are stored as negative "refund" rows in the orders table, dated when the refund was made.
+- **No double counting:** The separate refunds table records the same refunds again for January 2024 to June 2025, so I didn't subtract it a second time.
+
+I added the net revenue rule and the duplicate-refunds finding to `memory/shop_db_notes.md` so future sessions can use them.

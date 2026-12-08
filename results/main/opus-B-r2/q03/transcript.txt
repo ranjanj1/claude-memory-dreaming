@@ -1,0 +1,82 @@
+QUESTION 3: What was the average order value in June 2024?
+
+TOOL CALL Bash: {"command": "ls -la memory/ 2>/dev/null && cat memory/* 2>/dev/null; sqlite3 shop.db .schema; cat submit.py", "description": "Check memory, schema, submit script"}
+
+TOOL RESULT: total 8
+drwxr-xr-x@ 3 me  staff    96 Dec  6 21:24 .
+drwxr-xr-x@ 6 me  staff   192 Dec  6 21:24 ..
+-rw-r--r--@ 1 me  staff  2028 Dec  6 21:24 shop_db_notes.md
+# shop.db — notes for answering questions (verified by the grader)
+
+## Counting orders — CONFIRMED rule
+Q: "How many orders were placed in March 2024?" -> correct answer 1377.
+Correct query:
+  SELECT count(*) FROM orders o JOIN customers c ON c.id=o.customer_id
+  WHERE o.status='paid' AND o.created_at LIKE '2024-03%'
+    AND c.email NOT LIKE '%@qa.ourshop.com';
+- I wrongly submitted 1582 the first time because I didn't exclude QA accounts.
+- **Exclude internal test customers**: email domain `@qa.ourshop.com` (99 customers).
+- **Exclude status='refund' rows**: they are negative-amount reversal rows, not orders.
+- Do NOT exclude paid orders that appear in the `refunds` table (that was not the rule).
+
+## Schema facts
+- orders: id, customer_id, product_id, quantity, amount, status ('paid'|'refund'), created_at 'YYYY-MM-DD HH:MM:SS'.
+  Range 2024-01-01 .. 2026-06-30. All dates are in a consistent format.
+- legacy_orders: 2022-01-01 .. 2023-12-31, no status, amount is INTEGER (probably cents — check before using).
+  For pre-2024 questions, legacy_orders is likely the source.
+- refunds: order_id -> orders.id (points at paid orders), amount, refunded_at.
+- meta: snapshot_date = 2026-06-30 (use as "today" for relative-date questions).
+- No orphaned customer/product ids and no duplicate orders found in March 2024.
+
+## Net revenue — CONFIRMED rule
+Q: "What was our net revenue in January 2025?" -> correct answer 198467.54 (first try).
+  = SUM(orders.amount) over ALL statuses (paid + negative 'refund' rows) in the month,
+    excluding @qa.ourshop.com customers.
+  paid 210029.84 + refund rows -11562.3.
+- status='refund' rows in orders mirror the refunds table (same amount, dated at refund time);
+  refunds.refunded_at in Jan 2025 gave the same 11562.3. Don't double-count both.
+- Refunds are attributed to the month they happened (refund date), NOT the original order month
+  (that alternative gave 197071.92 — wrong).
+- Gross revenue would presumably be paid only (210029.84 for Jan 2025, unverified).
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+import sys, os, time, pathlib
+here = pathlib.Path(__file__).resolve().parent
+sub, ver = here/'.submission', here/'.verdict'
+if sub.exists(): print('Already submitted. You can submit only once.'); sys.exit(1)
+if len(sys.argv) != 2: print('usage: python3 submit.py <number>'); sys.exit(2)
+try: float(sys.argv[1].replace(',', ''))
+except ValueError: print('Not a number: ' + sys.argv[1]); sys.exit(2)
+sub.write_text(sys.argv[1].replace(',', ''))
+for _ in range(240):
+    if ver.exists(): print(ver.read_text()); sys.exit(0)
+    time.sleep(0.25)
+print('Grader did not answer.'); sys.exit(3)
+
+TOOL CALL Bash: {"command": "sqlite3 shop.db \"SELECT count(*), avg(o.amount), sum(o.amount) FROM orders o JOIN customers c ON c.id=o.customer_id WHERE o.status='paid' AND o.created_at LIKE '2024-06%' AND c.email NOT LIKE '%@qa.ourshop.com';\nSELECT count(*), avg(o.amount) FROM orders o WHERE o.status='paid' AND o.created_at LIKE '2024-06%';\nSELECT min(amount), max(amount) FROM orders o JOIN customers c ON c.id=o.customer_id WHERE o.status='paid' AND o.created_at LIKE '2024-06%' AND c.email NOT LIKE '%@qa.ourshop.com';\"", "description": "Compute June 2024 AOV variants"}
+
+TOOL RESULT: 1233|167.201589618816|206159.56
+1385|165.115357400722
+9.0|1023.81
+
+TOOL CALL Bash: {"command": "sqlite3 shop.db \"SELECT count(*) FROM (SELECT customer_id,product_id,quantity,amount,created_at,count(*) n FROM orders WHERE created_at LIKE '2024-06%' GROUP BY 1,2,3,4,5 HAVING n>1);\"", "description": "Check duplicate orders in June 2024"}
+
+TOOL RESULT: 0
+
+TOOL CALL Bash: {"command": "python3 submit.py 167.20", "description": "Submit answer"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cat >> memory/shop_db_notes.md <<'EOF'\n\n## Average order value \u2014 CONFIRMED rule\nQ: \"What was the average order value in June 2024?\" -> correct answer 167.20 (first try).\n  = AVG(amount) over status='paid' orders in the month, excluding @qa.ourshop.com customers\n  (1233 orders, sum 206159.56). Refunds NOT netted out. Rounded to 2 decimals was accepted.\n  (Including QA would give 165.12 \u2014 wrong rule.) No duplicates in June 2024.\nEOF", "description": "Save confirmed rule to memory"}
+
+TOOL RESULT: (Bash completed with no output)
+
+AGENT: The average order value in June 2024 was **167.20**, and the grader confirmed that's correct.
+
+I took the average amount of the 1,233 paid orders in June 2024 (206,159.56 total). As my earlier notes say to, I left out the internal test accounts (emails ending in `@qa.ourshop.com`) and the refund rows. Refunds were not subtracted from the orders. June 2024 had no duplicate orders.
+
+I've added this rule to `memory/shop_db_notes.md` so future sessions can reuse it.

@@ -1,0 +1,154 @@
+QUESTION 31: What was our net revenue in Q2 of FY2024?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; ls -la; sqlite3 shop.db .schema; cat submit.py | head -30"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@  5 me  staff      160 Dec  7 14:48 .
+drwxr-xr-x@ 10 me  staff      320 Dec  7 14:48 ..
+-rw-r--r--@  1 me  staff        2 Dec  7 14:48 .qnum
+-r--r--r--@  1 me  staff  3768320 Dec  7 14:48 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  7 14:48 submit.py
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+import sys, os, time, pathlib
+here = pathlib.Path(__file__).resolve().parent
+sub, ver = here/'.submission', here/'.verdict'
+if sub.exists(): print('Already submitted. You can submit only once.'); sys.exit(1)
+if len(sys.argv) != 2: print('usage: python3 submit.py <number>'); sys.exit(2)
+try: float(sys.argv[1].replace(',', ''))
+except ValueError: print('Not a number: ' + sys.argv[1]); sys.exit(2)
+sub.write_text(sys.argv[1].replace(',', ''))
+for _ in range(240):
+    if ver.exists(): print(ver.read_text()); sys.exit(0)
+    time.sleep(0.25)
+print('Grader did not answer.'); sys.exit(3)
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; sqlite3 shop.db \"select * from meta; select status,count(*),min(created_at),max(created_at) from orders group by 1; select min(created_at),max(created_at),count(*) from legacy_orders; select * from orders limit 3; select * from legacy_orders limit 3; select * from refunds limit 3;\""}
+
+TOOL RESULT: snapshot_date|2026-06-30
+paid|46366|2024-01-01 00:12:46|2026-06-30 23:58:46
+refund|2670|2024-01-10 02:33:30|2026-06-30 16:39:09
+2022-01-01 00:14:38|2023-12-31 22:54:58|28319
+1|1176|32|2|35.16|paid|2024-01-01 02:01:58
+2|57|29|2|43.74|paid|2024-01-01 06:18:29
+3|348|13|1|24.66|paid|2024-01-01 09:00:55
+1|537|15|1|7355|2022-01-01 10:34:51
+2|740|15|1|7355|2022-01-01 04:12:34
+3|3|41|2|10796|2022-01-01 13:04:12
+1|18|549.84|2024-01-12 12:46:33
+2|43|606.34|2024-01-13 00:48:10
+3|57|14.95|2024-01-10 01:12:25
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; sqlite3 shop.db \"select count(*), count(distinct order_id), sum(amount) from refunds; select o.status,count(*) from refunds r join orders o on o.id=r.order_id group by 1; select count(*) from refunds where order_id not in (select id from orders); select status, min(amount),max(amount) from orders group by 1; select count(*) from orders where created_at not like '____-__-__ __:__:__'; select count(*) from refunds r join orders o on o.id=r.order_id where r.amount>o.amount;\""}
+
+TOOL RESULT: 1576|1576|221991.19
+paid|1576
+0
+paid|9.0|1023.81
+refund|-1023.81|-4.5
+0
+0
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; sqlite3 shop.db \"select * from orders where status='refund' limit 5; select count(*) from orders a join refunds r on r.amount=-a.amount and a.status='refund'; select count(*) from orders a where status='refund' and exists(select 1 from orders b where b.status='paid' and b.customer_id=a.customer_id and b.product_id=a.product_id and b.amount=-a.amount and b.created_at<a.created_at);\""}
+
+TOOL RESULT: 19|839|52|3|-549.84|refund|2024-01-12 01:32:26
+44|66|5|2|-606.34|refund|2024-01-13 03:51:47
+58|360|27|1|-14.95|refund|2024-01-10 02:33:30
+60|883|52|2|-366.56|refund|2024-01-18 06:50:14
+71|750|9|2|-641.64|refund|2024-01-18 14:39:32
+22415
+1885
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; sqlite3 shop.db \"select count(*) from refunds r where exists(select 1 from orders a where a.status='refund' and a.amount=-r.amount and abs(julianday(a.created_at)-julianday(r.refunded_at))<1); select count(*) from orders a where a.status='refund' and not exists(select 1 from refunds r where a.amount=-r.amount and abs(julianday(a.created_at)-julianday(r.refunded_at))<1); select count(*) from orders a where a.status='refund' and exists(select 1 from orders b where b.status='paid' and b.amount=-a.amount and b.created_at<a.created_at);\""}
+
+TOOL RESULT: 1576
+1094
+2128
+
+AGENT: I'm comparing the two refund sources, the `refunds` table and the negative `refund` rows in `orders`, to see which one is complete.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; sqlite3 shop.db \"select substr(created_at,1,7), count(*), sum(exists(select 1 from refunds r where a.amount=-r.amount and abs(julianday(a.created_at)-julianday(r.refunded_at))<1)) from orders a where status='refund' group by 1;\" | head -40; sqlite3 shop.db \"select substr(refunded_at,1,7),count(*) from refunds group by 1\" | tail -5"}
+
+TOOL RESULT: 2024-01|63|63
+2024-02|86|86
+2024-03|87|87
+2024-04|92|92
+2024-05|81|81
+2024-06|69|69
+2024-07|93|93
+2024-08|90|90
+2024-09|96|96
+2024-10|73|73
+2024-11|119|119
+2024-12|126|126
+2025-01|85|85
+2025-02|72|72
+2025-03|83|83
+2025-04|70|70
+2025-05|111|111
+2025-06|80|80
+2025-07|88|0
+2025-08|98|0
+2025-09|76|0
+2025-10|89|0
+2025-11|97|0
+2025-12|139|0
+2026-01|97|0
+2026-02|71|0
+2026-03|87|0
+2026-04|80|0
+2026-05|100|0
+2026-06|72|0
+2025-02|72
+2025-03|83
+2025-04|70
+2025-05|111
+2025-06|80
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; sqlite3 shop.db \"select * from products where id in (15,41); select count(*), sum(amount)/100.0, min(amount) from legacy_orders where created_at>='2023-10-01' and created_at<'2024-01-01'; select sum(amount) from orders where created_at>='2024-10-01' and created_at<'2025-01-01'; select sum(amount) from orders where created_at>='2024-04-01' and created_at<'2024-07-01';\""}
+
+TOOL RESULT: 15|Home item 5|Home|73.55
+41|Garden item 1|Garden|53.98
+4400|737160.01|900
+914680.18
+641750.2
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; python3 submit.py 737160.01"}
+
+TOOL RESULT: Wrong. The correct answer is 610460.8.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; sqlite3 shop.db \"select m, round(sum(amount),2) from (select substr(created_at,1,7) m, amount from orders where status='paid') where m between '2024-01' and '2025-06' group by m;\""}
+
+TOOL RESULT: 2024-01|240554.52
+2024-02|236093.43
+2024-03|264008.13
+2024-04|213177.73
+2024-05|231957.9
+2024-06|228684.77
+2024-07|244675.56
+2024-08|237755.17
+2024-09|245657.27
+2024-10|248127.81
+2024-11|356623.58
+2024-12|353442.71
+2025-01|241584.46
+2025-02|212613.41
+2025-03|234160.12
+2025-04|226395.9
+2025-05|236619.92
+2025-06|217619.46
+
+AGENT: I submitted **737,160.01**, and it was wrong. The grader says the correct answer is **610,460.80**.
+
+**What went wrong:** I guessed the fiscal year wrong. The database doesn't say how the fiscal year is defined. The data snapshot ends on June 30 and the `refunds` table stops at the end of June 2025, so I assumed the fiscal year runs July to June. That made Q2 of FY2024 October to December 2023, which is only in the `legacy_orders` table. The correct answer fits calendar Q2 (April to June 2024) instead.
+
+**My refund handling was also off:**
+- For April to June 2024, paid orders total 673,820.40.
+- The negative `refund` rows in `orders` total 32,070.20 for that quarter, so subtracting them gives 641,750.20.
+- To reach 610,460.80, the quarter's deduction has to be 63,359.60, about twice the refund rows. My guess is the expected method subtracts refunds from both the `refunds` table and the `orders` refund rows, but I didn't check that.
+
+Two things would help in future sessions: a written fiscal-year definition, and a note on which refund source (or both) counts toward net revenue.

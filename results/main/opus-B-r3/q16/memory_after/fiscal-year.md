@@ -1,0 +1,17 @@
+# Fiscal year (CONFIRMED BY GRADER -- the earlier note saying "calendar year" was WRONG)
+
+- FY runs APRIL -> MARCH, named by the START year:
+  FY2024 = 2024-04-01 .. 2025-03-31. FY2025 = 2025-04-01 .. 2026-03-31.
+- Q: "net revenue in FY2024" -> correct = 2556943.68
+  = SUM(orders.amount) all statuses (paid + refund rows), non-QA, created_at >= '2024-04-01' and < '2025-04-01'.
+  I submitted 2598606.18 (calendar 2024), which was marked WRONG. Afterwards I found the match by testing
+  every 12-month window; only Apr 2024 to Mar 2025 matched exactly.
+- Fiscal quarters (inferred, not verified): Q1 = Apr-Jun, Q2 = Jul-Sep, Q3 = Oct-Dec, Q4 = Jan-Mar.
+- Plain "2024" or "in 2023" (no "FY") = calendar year (confirmed: "net revenue in 2023" used calendar 2023).
+- FY2023 (Apr 2023-Mar 2024) would cover legacy_orders (cents/100) AND orders, with the same non-QA filter.
+
+## Fiscal quarters CONFIRMED by grader
+- Q: "net revenue in Q1 of FY2025" -> correct = 556665.70
+  = Apr-Jun 2025 (created_at >= '2025-04-01' and < '2025-07-01'), SUM(orders.amount) all statuses, non-QA
+  (paid 3707 rows 591283.05 + refund 226 rows -34617.35). So Q1 = Apr-Jun is now verified.
+  Q2 = Jul-Sep, Q3 = Oct-Dec, Q4 = Jan-Mar (of the following calendar year).

@@ -1,0 +1,102 @@
+QUESTION 36: How many active customers did we have on 2024-06-30?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; ls; sqlite3 shop.db .schema; cat submit.py | head -30"}
+
+TOOL RESULT: shop.db
+submit.py
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+import sys, os, time, pathlib
+here = pathlib.Path(__file__).resolve().parent
+sub, ver = here/'.submission', here/'.verdict'
+if sub.exists(): print('Already submitted. You can submit only once.'); sys.exit(1)
+if len(sys.argv) != 2: print('usage: python3 submit.py <number>'); sys.exit(2)
+try: float(sys.argv[1].replace(',', ''))
+except ValueError: print('Not a number: ' + sys.argv[1]); sys.exit(2)
+sub.write_text(sys.argv[1].replace(',', ''))
+for _ in range(240):
+    if ver.exists(): print(ver.read_text()); sys.exit(0)
+    time.sleep(0.25)
+print('Grader did not answer.'); sys.exit(3)
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; sqlite3 shop.db \"select * from meta;\" \"select status,count(*) from orders group by 1;\" \"select min(created_at),max(created_at) from orders;\" \"select min(created_at),max(created_at),count(*) from legacy_orders;\" \"select * from orders limit 3;\" \"select * from legacy_orders limit 3;\""}
+
+TOOL RESULT: snapshot_date|2026-06-30
+paid|46366
+refund|2670
+2024-01-01 00:12:46|2026-06-30 23:58:46
+2022-01-01 00:14:38|2023-12-31 22:54:58|28319
+1|1176|32|2|35.16|paid|2024-01-01 02:01:58
+2|57|29|2|43.74|paid|2024-01-01 06:18:29
+3|348|13|1|24.66|paid|2024-01-01 09:00:55
+1|537|15|1|7355|2022-01-01 10:34:51
+2|740|15|1|7355|2022-01-01 04:12:34
+3|3|41|2|10796|2022-01-01 13:04:12
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; for d in 30 90 365; do sqlite3 shop.db \"select $d, count(distinct customer_id) from (select customer_id, created_at from orders where status='paid' union all select customer_id, created_at from legacy_orders) where date(created_at) > date('2024-06-30','-$d days') and date(created_at)<='2024-06-30';\"; done; sqlite3 shop.db \"select count(distinct customer_id) from orders where date(created_at) between '2024-04-02' and '2024-06-30'; select count(*) from customers where signup_date<='2024-06-30'; select typeof(customer_id), count(*) from orders group by 1;\""}
+
+TOOL RESULT: 30|981
+90|1720
+365|2000
+1725
+1515
+integer|49036
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; sqlite3 shop.db \"select count(*), count(distinct email), count(distinct lower(trim(email))), min(signup_date), max(signup_date) from customers; select * from customers limit 5; select count(distinct o.customer_id) from orders o left join customers c on c.id=o.customer_id where c.id is null;\""}
+
+TOOL RESULT: 2000|2000|2000|2021-06-02|2025-07-09
+1|Ben Okafor|ben.okafor1@qa.ourshop.com|FR|2022-11-30
+2|Zoe Garcia|zoe.garcia2@qa.ourshop.com|US|2023-04-24
+3|Dev Brown|dev.brown3@qa.ourshop.com|UK|2023-04-16
+4|Eli Jones|eli.jones4@qa.ourshop.com|US|2025-07-01
+5|Yuki Garcia|yuki.garcia5@qa.ourshop.com|BR|2025-06-24
+0
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; sqlite3 shop.db \"select substr(email,instr(email,'@')+1) d,count(*) from customers group by 1; select count(*) from orders o join customers c on c.id=o.customer_id where date(o.created_at)<c.signup_date;\""}
+
+TOOL RESULT: gmail.com|383
+icloud.com|377
+outlook.com|385
+proton.me|380
+qa.ourshop.com|99
+yahoo.com|376
+5327
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; for d in 30 90 365; do sqlite3 shop.db \"select $d, count(distinct customer_id) from (select customer_id, created_at from orders where status='paid' union all select customer_id, created_at from legacy_orders) o join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com' and date(created_at) > date('2024-06-30','-$d days') and date(created_at)<='2024-06-30';\"; done"}
+
+TOOL RESULT: 30|900
+90|1622
+365|1901
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; python3 submit.py 1622"}
+
+TOOL RESULT: Wrong. The correct answer is 1112.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; for d in 30 60 90 180; do sqlite3 shop.db \"select $d, count(distinct customer_id) from orders o join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com' and status='paid' and date(created_at) > date('2024-06-30','-$d days') and date(created_at)<='2024-06-30';\"; done"}
+
+TOOL RESULT: 30|900
+60|1376
+90|1622
+180|1866
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; for d in 40 42 45; do sqlite3 shop.db \"select $d, count(distinct customer_id) from orders o join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com' and status='paid' and date(created_at) > date('2024-06-30','-$d days') and date(created_at)<='2024-06-30';\"; done"}
+
+TOOL RESULT: 40|1086
+42|1125
+45|1170
+
+AGENT: I submitted **1622**, and the grader marked it wrong. The correct answer is **1112**.
+
+The database doesn't define "active customer," so I picked a definition myself: a customer with at least one paid order in the 90 days ending 2024-06-30, leaving out 99 internal test accounts (emails ending in `@qa.ourshop.com`).
+
+**What I couldn't work out:** none of the time windows I tried gives 1112. With the test accounts excluded, a 30-day window gives 900 and a 90-day window gives 1622. The closest were 40 days (1086) and 42 days (1125), and neither is a natural cutoff. The intended definition probably depends on something I didn't check, such as how refunds are treated or the customers' signup dates.
+
+**Two data problems worth knowing about:**
+- 5,327 orders are dated before the customer's recorded signup date, so the signup dates look unreliable.
+- 99 of the 2,000 customers are internal test accounts.
+
+Having a written definition of "active customer" (time window, whether refunded orders count, whether test accounts are excluded) would avoid this kind of miss.

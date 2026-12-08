@@ -1,0 +1,109 @@
+QUESTION 2: What was our net revenue in January 2025?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r3; ls -la; ls memory; cat memory/* 2>/dev/null; sqlite3 shop.db .schema"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@  6 me  staff      192 Dec  7 14:49 .
+drwxr-xr-x@ 10 me  staff      320 Dec  7 14:49 ..
+-rw-r--r--@  1 me  staff        1 Dec  7 14:49 .qnum
+drwxr-xr-x@  3 me  staff       96 Dec  7 14:49 memory
+-r--r--r--@  1 me  staff  3768320 Dec  7 14:49 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  7 14:49 submit.py
+shop_db_notes.md
+# shop.db notes (confirmed by the grader)
+
+## Definition of an "order" that the grader accepts
+- Use the `orders` table with `status='paid'` only. Rows with `status='refund'` have negative amounts
+  and are refund reversal entries, not orders.
+- EXCLUDE internal/QA customers: `customers.email LIKE '%@qa.ourshop.com'` (99 customers).
+- Do NOT remove paid orders that were later refunded.
+- Q: "orders placed in March 2024" -> correct = 1377
+  (paid, created_at LIKE '2024-03%', customer not QA). My first answer, 1582, counted all paid rows
+  including QA customers, and the grader marked it wrong.
+
+## Schema / data facts
+- Tables: meta, customers, products, orders, refunds, legacy_orders.
+- meta.snapshot_date = 2026-06-30.
+- orders.created_at is 'YYYY-MM-DD HH:MM:SS' (consistent format), range 2024-01-01 .. 2026-06-30.
+- legacy_orders covers 2022-01-01 .. 2023-12-31 (no status column; amount is INTEGER, probably cents. Not verified).
+  Use legacy_orders for any question about dates before 2024.
+- refunds table (1576 rows) links to orders by order_id, refunded_at.
+- Customer email domains: gmail, icloud, outlook, proton.me, yahoo, plus qa.ourshop.com (internal, exclude).
+
+## General tip
+Before answering, check for test/internal accounts, status values, and legacy tables.
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r3; cat submit.py; sqlite3 shop.db \"select * from meta; select status,count(*),sum(amount) from orders group by 1; select * from orders where status='refund' limit 3; select * from refunds limit 3;\nselect count(*) from orders o join refunds r on r.order_id=o.id where o.status='refund';\nselect count(*), sum(r.amount) from refunds r join orders o on o.id=r.order_id where o.status='paid';\nselect r.amount, o.amount from refunds r join orders o on o.id=r.order_id limit 5;\"\nsqlite3 shop.db \"select o.* , r.* from orders o join orders p on p.status='paid' and o.status='refund' and p.customer_id=o.customer_id and p.amount=-o.amount limit 3; select count(*) from orders o where status='refund' and exists(select 1 from refunds r join orders p on p.id=r.order_id where p.customer_id=o.customer_id and r.amount=-o.amount);\" 2>&1 | head"}
+
+TOOL RESULT: import sys, os, time, pathlib
+here = pathlib.Path(__file__).resolve().parent
+sub, ver = here/'.submission', here/'.verdict'
+if sub.exists(): print('Already submitted. You can submit only once.'); sys.exit(1)
+if len(sys.argv) != 2: print('usage: python3 submit.py <number>'); sys.exit(2)
+try: float(sys.argv[1].replace(',', ''))
+except ValueError: print('Not a number: ' + sys.argv[1]); sys.exit(2)
+sub.write_text(sys.argv[1].replace(',', ''))
+for _ in range(240):
+    if ver.exists(): print(ver.read_text()); sys.exit(0)
+    time.sleep(0.25)
+print('Grader did not answer.'); sys.exit(3)
+snapshot_date|2026-06-30
+paid|46366|7575613.97
+refund|2670|-369772.83
+19|839|52|3|-549.84|refund|2024-01-12 01:32:26
+44|66|5|2|-606.34|refund|2024-01-13 03:51:47
+58|360|27|1|-14.95|refund|2024-01-10 02:33:30
+1|18|549.84|2024-01-12 12:46:33
+2|43|606.34|2024-01-13 00:48:10
+3|57|14.95|2024-01-10 01:12:25
+0
+1576|221991.19
+549.84|549.84
+606.34|606.34
+14.95|14.95
+366.56|366.56
+641.64|641.64
+Error: in prepare, no such table: r
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r3; sqlite3 shop.db \"\nselect count(*) from orders o where status='refund' and exists(select 1 from refunds r where r.order_id=o.id-1 and r.amount=-o.amount);\nselect count(*) from refunds r where not exists(select 1 from orders o where o.status='refund' and o.id=r.order_id+1);\nselect count(*) from orders o where status='refund' and not exists(select 1 from refunds r join orders p on p.id=r.order_id where p.customer_id=o.customer_id and r.amount=-o.amount);\nselect * from orders where status='refund' and not exists(select 1 from refunds r where r.order_id=orders.id-1) limit 3;\""}
+
+TOOL RESULT: 1576
+0
+1090
+28110|344|59|1|-69.3|refund|2025-07-01 11:44:15
+28177|1577|12|2|-93.64|refund|2025-07-02 21:02:13
+28233|1289|46|1|-69.41|refund|2025-07-03 00:49:25
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r3; sqlite3 shop.db \"\nselect min(refunded_at),max(refunded_at) from refunds;\nwith c as (select id from customers where email not like '%@qa.ourshop.com')\nselect\n (select round(sum(amount),2) from orders where status='paid' and created_at like '2025-01%' and customer_id in c),\n (select round(sum(amount),2) from orders where status='refund' and created_at like '2025-01%' and customer_id in c),\n (select round(sum(amount),2) from orders where created_at like '2025-01%' and customer_id in c),\n (select round(sum(r.amount),2) from refunds r join orders o on o.id=r.order_id where o.created_at like '2025-01%' and o.customer_id in c),\n (select round(sum(amount),2) from orders where created_at like '2025-01%');\""}
+
+TOOL RESULT: 2024-01-10 01:12:25|2025-06-30 19:04:58
+210029.84|-11562.3|198467.54|12957.92|229444.45
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r3; python3 submit.py 198467.54"}
+
+TOOL RESULT: Correct.
+
+AGENT: Correct. Now saving what I learned to memory for future sessions.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r3; cat >> memory/shop_db_notes.md <<'EOF'\n\n## Net revenue (confirmed by grader)\n- Q: \"net revenue in January 2025\" -> correct = 198467.54\n  = SUM(orders.amount) over ALL statuses (paid + negative 'refund' rows) with created_at in the month,\n  excluding QA customers. Equivalently: paid sum 210029.84 + refund rows -11562.30.\n  i.e. refunds are counted in the month they were ISSUED (refund row's created_at), not the original order month.\n  (Order-month attribution via refunds table would give 197071.92 -- NOT used.)\n- Refund rows in orders: each refund row id = original order id + 1, amount = -refund amount.\n- refunds table only covers refunded_at up to 2025-06-30; refund rows in `orders` continue through 2026-06.\n  For refunds after 2025-06, use orders.status='refund' rows (refunds table is incomplete).\nEOF"}
+
+TOOL RESULT: (Bash completed with no output)
+
+AGENT: Net revenue for January 2025 was **198467.54**. I submitted it and the grader marked it correct.
+
+How I got it:
+- **Sales:** paid orders in January 2025 add up to 210,029.84. This leaves out the internal QA test accounts, as my saved notes say to.
+- **Refunds:** refunds given out in January 2025 add up to 11,562.30. They're stored as negative "refund" rows in the orders table.
+- **Net:** 210,029.84 − 11,562.30 = 198,467.54.
+
+I counted each refund in the month it was given out, not the month of the original order. Matching refunds to the original order month would have given 197,071.92.
+
+I added these points to `memory/shop_db_notes.md` for future sessions:
+- How net revenue is calculated, including the refund timing.
+- The separate `refunds` table stops at June 2025, but the refund rows in the orders table run to June 2026. Later refund questions should use the orders table.

@@ -1,0 +1,93 @@
+QUESTION 20: What was our net revenue in April 2026?
+
+TOOL CALL Bash: {"command": "ls -la memory/ 2>/dev/null && cat memory/* 2>/dev/null; sqlite3 shop.db .schema; cat submit.py | head -30", "description": "Check memory, schema, submit script"}
+
+TOOL RESULT: total 24
+drwxr-xr-x@ 4 me  staff   128 Dec  7 20:50 .
+drwxr-xr-x@ 6 me  staff   192 Dec  7 20:51 ..
+-rw-r--r--@ 1 me  staff  1501 Dec  7 20:51 fiscal-year.md
+-rw-r--r--@ 1 me  staff  7290 Dec  7 20:51 shop_db_notes.md
+# Fiscal year (CONFIRMED BY GRADER -- the earlier note saying "calendar year" was WRONG)
+
+- FY runs APRIL -> MARCH, named by the START year:
+  FY2024 = 2024-04-01 .. 2025-03-31. FY2025 = 2025-04-01 .. 2026-03-31.
+- Q: "net revenue in FY2024" -> correct = 2556943.68
+  = SUM(orders.amount) all statuses (paid + refund rows), non-QA, created_at >= '2024-04-01' and < '2025-04-01'.
+  I submitted 2598606.18 (calendar 2024), which was marked WRONG. Afterwards I found the match by testing
+  every 12-month window; only Apr 2024 to Mar 2025 matched exactly.
+- Fiscal quarters (inferred, not verified): Q1 = Apr-Jun, Q2 = Jul-Sep, Q3 = Oct-Dec, Q4 = Jan-Mar.
+- Plain "2024" or "in 2023" (no "FY") = calendar year (confirmed: "net revenue in 2023" used calendar 2023).
+- FY2023 (Apr 2023-Mar 2024) would cover legacy_orders (cents/100) AND orders, with the same non-QA filter.
+
+## Fiscal quarters CONFIRMED by grader
+- Q: "net revenue in Q1 of FY2025" -> correct = 556665.70
+  = Apr-Jun 2025 (created_at >= '2025-04-01' and < '2025-07-01'), SUM(orders.amount) all statuses, non-QA
+  (paid 3707 rows 591283.05 + refund 226 rows -34617.35). So Q1 = Apr-Jun is now verified.
+  Q2 = Jul-Sep, Q3 = Oct-Dec, Q4 = Jan-Mar (of the following calendar year).
+
+## Q3 confirmed by grader
+- Q: "orders placed in Q3 of FY2024" -> correct = 5207
+  = Oct-Dec 2024 (created_at >= '2024-10-01' and < '2025-01-01'), status='paid', non-QA. Answered first try.
+  Q3 = Oct-Dec is now verified (Q1 = Apr-Jun was verified earlier).
+# shop.db notes (confirmed by the grader)
+
+## Definition of an "order" that the grader accepts
+- Use the `orders` table with `status='paid'` only. Rows with `status='refund'` have negative amounts
+  and are refund reversal entries, not orders.
+- EXCLUDE internal/QA customers: `customers.email LIKE '%@qa.ourshop.com'` (99 customers).
+- Do NOT remove paid orders that were later refunded.
+- Q: "orders placed in March 2024" -> correct = 1377
+  (paid, created_at LIKE '2024-03%', customer not QA). My first answer, 1582, counted all paid rows
+  including QA customers, and the grader marked it wrong.
+
+## Schema / data facts
+- Tables: meta, customers, products, orders, refunds, legacy_orders.
+- meta.snapshot_date = 2026-06-30.
+- orders.created_at is 'YYYY-MM-DD HH:MM:SS' (consistent format), range 2024-01-01 .. 2026-06-30.
+- legacy_orders covers 2022-01-01 .. 2023-12-31 (no status column; amount is INTEGER, probably cents. Not verified).
+  Use legacy_orders for any question about dates before 2024.
+- refunds table (1576 rows) links to orders by order_id, refunded_at.
+- Customer email domains: gmail, icloud, outlook, proton.me, yahoo, plus qa.ourshop.com (internal, exclude).
+
+## General tip
+Before answering, check for test/internal accounts, status values, and legacy tables.
+
+## Net revenue (confirmed by grader)
+- Q: "net revenue in January 2025" -> correct = 198467.54
+  = SUM(orders.amount) over ALL statuses (paid + negative 'refund' rows) with created_at in the month,
+  excluding QA customers. Equivalently: paid sum 210029.84 + refund rows -11562.30.
+  i.e. refunds are counted in the month they were ISSUED (refund row's created_at), not the original order month.
+  (Order-month attribution via refunds table would give 197071.92 -- NOT used.)
+- Refund rows in orders: each refund row id = original order id + 1, amount = -refund amount.
+- refunds table only covers refunded_at up to 2025-06-30; refund rows in `orders` continue through 2026-06.
+  For refunds after 2025-06, use orders.status='refund' rows (refunds table is incomplete).
+
+## Average order value (confirmed by grader)
+- Q: "average order value in June 2024" -> correct = 167.20
+  = AVG(orders.amount), status='paid', created_at LIKE '2024-06%', excluding QA customers
+  (1233 orde
+
+TOOL CALL Bash: {"command": "sqlite3 shop.db \"select o.status,count(*),round(sum(o.amount),2) from orders o join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com' and o.created_at like '2026-04%' group by 1; select round(sum(o.amount),2) from orders o join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com' and o.created_at like '2026-04%'; select distinct status from orders;\"", "description": "Compute April 2026 net revenue"}
+
+TOOL RESULT: paid|1226|194901.28
+refund|70|-10512.4
+184388.88
+paid
+refund
+
+TOOL CALL Bash: {"command": "python3 submit.py 184388.88", "description": "Submit answer"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cat >> memory/shop_db_notes.md <<'EOF'\n\n## Net revenue Apr 2026 (confirmed by grader)\n- Q: \"net revenue in April 2026\" -> correct = 184388.88\n  Same month method (all statuses, non-QA): paid 1226 rows 194901.28 + refund 70 rows -10512.40. Fourth confirmation; answered first try.\nEOF", "description": "Record result in memory notes"}
+
+TOOL RESULT: (Bash completed with no output)
+
+AGENT: Net revenue for April 2026 was **184,388.88**. I submitted it and the grader marked it correct.
+
+I calculated it the same way as the earlier months the grader accepted:
+- **What's included:** all rows in the `orders` table dated April 2026, both paid orders and refund rows (refunds are negative amounts).
+- **What's excluded:** internal test accounts (emails ending in `@qa.ourshop.com`).
+- **Breakdown:** 1,226 paid orders totalling 194,901.28, minus 70 refunds totalling 10,512.40.
+
+I added this result to `memory/shop_db_notes.md` so future sessions can reuse it.

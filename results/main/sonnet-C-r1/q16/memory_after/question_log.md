@@ -1,0 +1,34 @@
+# Question log (answer -> grader verdict; alternatives that were NOT the answer)
+
+1. Orders placed in March 2024? Submitted 1582 (paid, incl QA) -> WRONG. Correct 1377 = paid, non-QA.
+   (Also not the answer: excluding later-refunded orders 1303.)
+2. Net revenue Jan 2025? 198467.54 CORRECT = paid 210029.84 − refunds issued Jan 11562.30.
+   (Refunds by original order date 197071.92 = not it.)
+3. AOV June 2024? 167.20 CORRECT = 206159.56/1233. (Incl QA 165.12; net/paid count 161.68 = not it.)
+4. Active customers on 2024-12-31? Submitted 1775 (>=1 paid order, 90d) -> WRONG. Correct 1413 =
+   >=2 paid orders, non-QA, 2024-10-03..2024-12-31. Boundary: start 10-02 -> 1417, 10-04 -> 1405.
+   Other rejected: 30d 1199, Dec 1228, 180d 1877, year 1900, signup-gated 1668.
+5. Net revenue 2023? 2100425.36 CORRECT = legacy non-QA sum/100. (Incl QA 2396694.66.)
+6. Net revenue Sep 2025? 203968.30 CORRECT = paid 215105.49 (1267) + refund rows −11137.19 (63).
+   (Incl QA 230865.12.) refunds table has 0 rows for 2025-09.
+7. Orders placed Nov 2025? 1878 CORRECT (incl QA 2150). Spike = seasonality, no dups.
+8. Customers with >=1 order in 2024? 1900 CORRECT (of 1901 non-QA; incl QA 1999).
+9. Net revenue May 2023? 157062.68 CORRECT (982 legacy rows; incl QA 180537.77).
+10. Active customers on 2025-09-30? 1119 CORRECT (Q4 definition, 2025-07-03..09-30; start 07-02 1133, start 07-04 1107).
+11. Net revenue Feb 2026? Submitting 188065.99 = paid 199070.73 (1203) + refund rows −11004.74 (66), non-QA.
+   (Incl QA 205730.20.) refunds table 0 rows for 2026-02. VERDICT: CORRECT (net revenue recipe re-confirmed).
+12. AOV Dec 2025? Submitting 158.86 = 314385.23/1979 (paid, non-QA, gross; Q3 recipe).
+   (Incl QA 159.01; net 296797.02/1979 = 149.97 = not expected.)
+   VERDICT: CORRECT (AOV recipe re-confirmed, incl. Dec seasonal month).
+13. Net revenue FY2024 (= calendar 2024)? Submitting 2598606.18 = paid 2729326.40 (16756) + refund rows
+   −130720.22 (946), non-QA. refunds table agrees (946, 130720.22). (Incl QA 2951489.69.)
+   VERDICT: WRONG. Correct 2556943.68 = net revenue recipe over 2024-04-01..2025-03-31 (FY = Apr-Mar,
+   named by start year). Scanned all rolling 12-month windows: unique exact match. See fiscal-year.md.
+   Lesson: trust only facts backed by a question_log verdict; "verified" claims elsewhere may be false.
+14. Orders placed Oct 2024? 1314 CORRECT (ORDER COUNT recipe: paid, non-QA; matches data_facts reference).
+15. Net revenue Q1 FY2025? Submitting 556665.70 = net recipe over 2025-04-01..2025-06-30 (fiscal Q1 = Apr-Jun)
+   = paid 591283.05 (3707) + refund rows −34617.35 (refunds table agrees: 226, 34617.35).
+   Alternatives: calendar Q1 2025 (Jan-Mar) 578285.62; Jan-Mar 2026 (FY2025 Q4) 594480.07.
+   VERDICT: CORRECT. Fiscal quarters CONFIRMED: Q1 = Apr-Jun of FY start year.
+16. Active customers on 2026-03-31? Submitting 1134 (rules.md recipe: >=2 paid, non-QA, 2026-01-01..03-31).
+   (start 01-02 -> 1128, start 12-31 -> 1154, >=1 order 1649.) VERDICT: CORRECT (active-customer recipe confirmed 3x).

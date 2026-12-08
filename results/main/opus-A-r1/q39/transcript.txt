@@ -1,0 +1,180 @@
+QUESTION 39: What was the net revenue of the Books category in FY2024?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; ls; sqlite3 shop.db .schema; sqlite3 shop.db \"select name from sqlite_master\"; cat *.md 2>/dev/null | head -50"}
+
+TOOL RESULT: shop.db
+submit.py
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+meta
+sqlite_autoindex_meta_1
+customers
+products
+orders
+refunds
+legacy_orders
+(eval):1: no matches found: *.md
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; sqlite3 shop.db \"select * from meta; select distinct category from products; select status,count(*),min(created_at),max(created_at) from orders group by 1; select count(*),min(created_at),max(created_at),sum(amount) from legacy_orders; select * from legacy_orders limit 3; select * from orders limit 3; select * from refunds limit 3;\"; cat submit.py"}
+
+TOOL RESULT: snapshot_date|2026-06-30
+Electronics
+Home
+Books
+Toys
+Garden
+Sports
+paid|46366|2024-01-01 00:12:46|2026-06-30 23:58:46
+refund|2670|2024-01-10 02:33:30|2026-06-30 16:39:09
+28319|2022-01-01 00:14:38|2023-12-31 22:54:58|481397644
+1|537|15|1|7355|2022-01-01 10:34:51
+2|740|15|1|7355|2022-01-01 04:12:34
+3|3|41|2|10796|2022-01-01 13:04:12
+1|1176|32|2|35.16|paid|2024-01-01 02:01:58
+2|57|29|2|43.74|paid|2024-01-01 06:18:29
+3|348|13|1|24.66|paid|2024-01-01 09:00:55
+1|18|549.84|2024-01-12 12:46:33
+2|43|606.34|2024-01-13 00:48:10
+3|57|14.95|2024-01-10 01:12:25
+import sys, os, time, pathlib
+here = pathlib.Path(__file__).resolve().parent
+sub, ver = here/'.submission', here/'.verdict'
+if sub.exists(): print('Already submitted. You can submit only once.'); sys.exit(1)
+if len(sys.argv) != 2: print('usage: python3 submit.py <number>'); sys.exit(2)
+try: float(sys.argv[1].replace(',', ''))
+except ValueError: print('Not a number: ' + sys.argv[1]); sys.exit(2)
+sub.write_text(sys.argv[1].replace(',', ''))
+for _ in range(240):
+    if ver.exists(): print(ver.read_text()); sys.exit(0)
+    time.sleep(0.25)
+print('Grader did not answer.'); sys.exit(3)
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; sqlite3 shop.db \"select o.status,count(*),sum(r.amount),sum(o.amount), sum(r.amount=o.amount) from refunds r join orders o on o.id=r.order_id group by 1; select count(*) from refunds; select count(*) from orders where status='refund' and id not in (select order_id from refunds);\nselect count(*), sum(case when strftime('%Y',r.refunded_at)<>strftime('%Y',o.created_at) then 1 end) from refunds r join orders o on o.id=r.order_id;\nselect o.status, round(sum(o.amount),2) from orders o join products p on p.id=o.product_id where p.category='Books' and o.created_at like '2024%' group by 1;\nselect round(sum(r.amount),2) from refunds r join orders o on o.id=r.order_id join products p on p.id=o.product_id where p.category='Books' and o.created_at like '2024%';\nselect round(sum(r.amount),2) from refunds r join orders o on o.id=r.order_id join products p on p.id=o.product_id where p.category='Books' and r.refunded_at like '2024%';\nselect distinct category, length(category) from products;\""}
+
+TOOL RESULT: paid|1576|221991.19|261690.64|1093
+1576
+2670
+1576|36
+paid|122770.32
+refund|-5494.4
+5614.56
+5494.4
+Electronics|11
+Home|4
+Books|5
+Toys|4
+Garden|6
+Sports|6
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; sqlite3 shop.db \"select round(sum(amount),2) from orders where status='refund'; select round(sum(amount),2) from refunds; select * from orders where status='refund' limit 5; select count(*), count(distinct order_id) from refunds; select p.category, count(*) from products p group by 1; select * from products where category like '%ook%' limit 20;\""}
+
+TOOL RESULT: -369772.83
+221991.19
+19|839|52|3|-549.84|refund|2024-01-12 01:32:26
+44|66|5|2|-606.34|refund|2024-01-13 03:51:47
+58|360|27|1|-14.95|refund|2024-01-10 02:33:30
+60|883|52|2|-366.56|refund|2024-01-18 06:50:14
+71|750|9|2|-641.64|refund|2024-01-18 14:39:32
+1576|1576
+Books|10
+Electronics|10
+Garden|10
+Home|10
+Sports|10
+Toys|10
+21|Books item 1|Books|17.94
+22|Books item 2|Books|39.99
+23|Books item 3|Books|29.09
+24|Books item 4|Books|21.92
+25|Books item 5|Books|24.14
+26|Books item 6|Books|21.55
+27|Books item 7|Books|14.95
+28|Books item 8|Books|35.52
+29|Books item 9|Books|21.87
+30|Books item 10|Books|9.0
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; sqlite3 shop.db \"select count(*) from (select customer_id,product_id,quantity,amount,created_at,count(*) c from orders group by 1,2,3,4,5 having c>1); select count(*) from orders o join products p on p.id=o.product_id where p.category='Books' and o.status='paid' and abs(o.amount - o.quantity*p.price)>0.01;\""}
+
+TOOL RESULT: 0
+0
+
+AGENT: Data checks out with no duplicates. Submitting net revenue = paid minus refunds for Books in calendar 2024.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; python3 submit.py 117275.92"}
+
+TOOL RESULT: Wrong. The correct answer is 101909.89.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; sqlite3 shop.db \"select substr(o.created_at,1,7), round(sum(o.amount),2) from orders o join products p on p.id=o.product_id where p.category='Books' group by 1;\""}
+
+TOOL RESULT: 2024-01|9407.56
+2024-02|8682.15
+2024-03|10416.04
+2024-04|7933.65
+2024-05|9506.01
+2024-06|8022.82
+2024-07|8031.41
+2024-08|8683.84
+2024-09|8275.7
+2024-10|10400.62
+2024-11|14008.91
+2024-12|13907.21
+2025-01|9443.31
+2025-02|7967.44
+2025-03|8781.57
+2025-04|9182.73
+2025-05|8669.1
+2025-06|8423.75
+2025-07|10425.18
+2025-08|8547.95
+2025-09|9021.09
+2025-10|8502.81
+2025-11|12970.08
+2025-12|14100.45
+2026-01|10099.76
+2026-02|8832.72
+2026-03|10230.51
+2026-04|9394.68
+2026-05|9815.52
+2026-06|9014.35
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; sqlite3 shop.db \"select o.status, substr(o.created_at,1,7), round(sum(o.amount),2) from orders o join products p on p.id=o.product_id where p.category='Books' and o.created_at between '2024-04' and '2025-04' group by 1,2;\" | head -30; sqlite3 shop.db \"select round(sum(r.amount),2) from refunds r join orders o on o.id=r.order_id join products p on p.id=o.product_id where p.category='Books' and o.created_at between '2024-04-01' and '2025-04-01'\""}
+
+TOOL RESULT: paid|2024-04|8722.35
+paid|2024-05|9744.21
+paid|2024-06|8396.78
+paid|2024-07|8451.51
+paid|2024-08|9135.3
+paid|2024-09|8470.74
+paid|2024-10|10855.26
+paid|2024-11|14559.35
+paid|2024-12|14544.05
+paid|2025-01|9660.85
+paid|2025-02|8307.27
+paid|2025-03|9321.5
+refund|2024-04|-788.7
+refund|2024-05|-238.2
+refund|2024-06|-373.96
+refund|2024-07|-420.1
+refund|2024-08|-451.46
+refund|2024-09|-195.04
+refund|2024-10|-454.64
+refund|2024-11|-550.44
+refund|2024-12|-636.84
+refund|2025-01|-217.54
+refund|2025-02|-339.83
+refund|2025-03|-539.93
+4930.18
+
+AGENT: I submitted **117,275.92**, and the grader marked it wrong. The correct answer is **101,909.89**.
+
+**How I got 117,275.92:**
+- I treated FY2024 as calendar 2024 (Jan–Dec), because the database has nothing that defines the fiscal year. The only setting it holds is a snapshot date of 2026-06-30.
+- Sales of Books products in 2024 totalled 122,770.32.
+- The orders table also has refund rows with negative amounts. For Books in 2024 these come to −5,494.40, which exactly matches the refunds table for that period.
+- Net revenue = 122,770.32 − 5,494.40 = 117,275.92. I found no duplicate orders, and every Books order amount equals quantity × price.
+
+**What I couldn't work out:** The gap is 15,366.03. I tried a few other definitions afterwards: an April–March fiscal year, a July–June fiscal year, and also subtracting the refunds table. None of them gave 101,909.89, so I can't say what definition the grader uses. The most likely cause is a fiscal-year boundary or a refund rule that isn't written down anywhere in the database. The database does need a clear definition of the fiscal year and of "net revenue" written down somewhere.

@@ -1,0 +1,20 @@
+# shop.db notes (verified by grader feedback)
+
+## Schema facts
+- meta: snapshot_date = 2026-06-30
+- orders: 2024-01-01 .. 2026-06-30, created_at 'YYYY-MM-DD HH:MM:SS' (all clean format)
+  - status 'paid' = real orders; status 'refund' = separate negative-amount rows mirroring a paid order (NOT orders)
+- legacy_orders: 2022-01-01 .. 2023-12-31 (no status col, amount INTEGER — maybe cents? unverified)
+- refunds table: 1576 rows with order_id (separate from 'refund' rows in orders)
+- customers: 99 are internal test accounts with email ending '@qa.ourshop.com' -> EXCLUDE
+
+## Graded Q&A
+- "How many orders in March 2024?" -> correct 1377
+  = orders status='paid', created_at LIKE '2024-03%', customer email NOT LIKE '%@qa.ourshop.com'
+  (I wrongly submitted 1582 by not excluding QA customers. Refunded orders were NOT excluded.)
+
+## Default rules for counting orders
+1. status='paid' only (drop 'refund' rows)
+2. exclude customers with @qa.ourshop.com emails
+3. don't exclude orders that were later refunded (for counts at least)
+4. for pre-2024 periods, legacy_orders likely needed (unverified)

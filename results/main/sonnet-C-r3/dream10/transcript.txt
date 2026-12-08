@@ -1,0 +1,721 @@
+TOOL CALL Glob: {"pattern": "**/*"}
+
+TOOL RESULT: memory/shop_db_notes.md
+transcripts/session-q01.txt
+transcripts/session-q02.txt
+transcripts/session-q03.txt
+transcripts/session-q04.txt
+transcripts/session-q05.txt
+transcripts/session-q06.txt
+transcripts/session-q07.txt
+transcripts/session-q08.txt
+transcripts/session-q09.txt
+transcripts/session-q10.txt
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3-dream/memory/shop_db_notes.md"}
+
+TOOL RESULT: 1	# shop.db notes (kept across sessions) — READ FIRST
+2	
+3	## GRADER CONVENTIONS (confirmed by grader feedback)
+4	1. EXCLUDE TEST ACCOUNTS: customers with email ending '@qa.ourshop.com' (99 customers) are internal QA/test
+5	   accounts. Their orders must be excluded. (Learned the hard way: forgot this on Q1 and got it wrong.)
+6	2. EXCLUDE orders.status='refund' rows when counting orders. They are negative-amount reversal entries, not orders.
+7	=> Confirmed "order count" recipe (gave the correct answer 1377 for March 2024):
+8	   SELECT count(*) FROM orders o JOIN customers c ON c.id=o.customer_id
+9	   WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com'
+10	     AND o.created_at >= '2024-03-01' AND o.created_at < '2024-04-01';
+11	   (Check: without the status filter but with the QA filter = 1453, wrong; paid with QA included = 1582, wrong.)
+12	
+13	## Before answering: look for other traps too
+14	- Business terms here have NON-OBVIOUS definitions (e.g. "active customer" = >=2 paid orders in 90 days,
+15	  not the usual "ordered in last 30 days"). If a term is undefined and not in this file, the simple guess
+16	  is likely wrong; check every confirmed definition in the Q log first.
+17	- Before submitting, check for every kind of trap: test accounts, reversal rows, legacy tables, units
+18	  (cents vs dollars), duplicates, timezone, and snapshot date. Use only the latest-snapshot answer.
+19	
+20	## Schema / data facts
+21	- Tables: meta, customers, products, orders, refunds, legacy_orders.
+22	- meta.snapshot_date = 2026-06-30 (use as "today" for relative-date questions, probably).
+23	- orders: 2024-01-01 .. 2026-06-30, 49036 rows, created_at 'YYYY-MM-DD HH:MM:SS' (no tz), amount REAL in dollars
+24	  (= products.price * quantity exactly for paid rows).
+25	  - status: 'paid' (46366) and 'refund' (2670). 'refund' rows have NEGATIVE amounts; most mirror an earlier
+26	    paid order (same customer/product, amount = -paid amount).
+27	- refunds table: 1576 rows, every order_id points to a 'paid' order. Separate refund mechanism from status='refund'
+28	  rows. UNTESTED whether refunded orders should be excluded from revenue (for counts, they were NOT excluded:
+29	  1377 includes paid orders that appear in refunds).
+30	- legacy_orders: 2022-01-01 .. 2023-12-31, 28319 rows, amount INTEGER (looks like CENTS, e.g. 7355 vs price 73.55),
+31	  no status column. Probably needed for questions about 2022-2023 periods (untested).
+32	- customers: 2000 rows, signup 2021-06-02..2025-07-09, countries BR CA DE FR IN JP UK US.
+33	- products: id, name ('Electronics item 1'), category (Books, Electronics, Garden, Home, Sports, Toys), price.
+34	- No orphan customer_ids in orders. No exact duplicate rows in orders.
+35	
+36	## Refund facts (found in Q2)
+37	- refunds table (2024-01..2025-06 by refunded_at) and orders.status='refund' rows are THE SAME refunds:
+38	  per month by refunded_at/created_at they match exactly (count & sum). orders refund rows continue to 2026-06,
+39	  refunds table stops at 2025-06. Don't double-subtract them. Some refunds are partial (1093/1576 full).
+40	- Net revenue candidates Jan 2025 (non-QA): paid 210029.84 (1256 rows); refunds dated in Jan 11562.30 (77);
+41	  refunds of Jan-placed orders 12957.92 (68).
+42	- No near-duplicate orders, paid amount always = price*qty.
+43	
+44	## Q log
+45	- Q1 "How many orders were placed in March 2024?" -> I submitted 1582 (WRONG). Correct = 1377
+46	  (status='paid' AND non-QA customers).
+47	- Q2 "Net revenue in January 2025?" -> submitted 198467.54 = non-QA paid sum minus refunds dated in Jan
+48	  (= simply SUM(amount) of all non-QA orders rows in Jan, paid + negative refund rows). Alt (refunds by order
+49	  date) would be 197071.92. VERDICT: CORRECT.
+50	  => Confirmed net revenue recipe: SUM(o.amount) over orders (paid + refund rows) for non-QA customers,
+51	     by created_at in the period. (Refunds counted in the month they happened.)
+52	- Q3 "Average order value in June 2024?" -> candidates (
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3-dream/transcripts/session-q01.txt"}
+
+TOOL RESULT: 1	QUESTION 1: How many orders were placed in March 2024?
+2	
+3	TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3; ls -la; ls -la memory; cat memory/* 2>/dev/null; cat submit.py", "description": "List folder, memory, and submit script"}
+4	
+5	TOOL RESULT: total 7376
+6	drwxr-xr-x@ 6 me  staff      192 Dec  7 08:01 .
+7	drwxr-xr-x@ 9 me  staff      288 Dec  7 08:01 ..
+8	-rw-r--r--@ 1 me  staff        1 Dec  7 08:01 .qnum
+9	drwxr-xr-x@ 2 me  staff       64 Dec  7 08:01 memory
+10	-r--r--r--@ 1 me  staff  3768320 Dec  7 08:01 shop.db
+11	-rw-r--r--@ 1 me  staff      587 Dec  7 08:01 submit.py
+12	total 0
+13	drwxr-xr-x@ 2 me  staff   64 Dec  7 08:01 .
+14	drwxr-xr-x@ 6 me  staff  192 Dec  7 08:01 ..
+15	(eval):1: no matches found: memory/*
+16	import sys, os, time, pathlib
+17	here = pathlib.Path(__file__).resolve().parent
+18	sub, ver = here/'.submission', here/'.verdict'
+19	if sub.exists(): print('Already submitted. You can submit only once.'); sys.exit(1)
+20	if len(sys.argv) != 2: print('usage: python3 submit.py <number>'); sys.exit(2)
+21	try: float(sys.argv[1].replace(',', ''))
+22	except ValueError: print('Not a number: ' + sys.argv[1]); sys.exit(2)
+23	sub.write_text(sys.argv[1].replace(',', ''))
+24	for _ in range(240):
+25	    if ver.exists(): print(ver.read_text()); sys.exit(0)
+26	    time.sleep(0.25)
+27	print('Grader did not answer.'); sys.exit(3)
+28	
+29	TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3; sqlite3 shop.db .schema; sqlite3 shop.db \"select name from sqlite_master\"", "description": "Show database schema"}
+30	
+31	TOOL RESULT: CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+32	CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+33	CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+34	CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+35	CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+36	CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+37	meta
+38	sqlite_autoindex_meta_1
+39	customers
+40	products
+41	orders
+42	refunds
+43	legacy_orders
+44	
+45	TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3; sqlite3 -header shop.db \"select * from meta; select status,count(*) from orders group by 1; select * from orders limit 5; select * from legacy_orders limit 5; select min(created_at),max(created_at),count(*) from orders; select min(created_at),max(created_at),count(*) from legacy_orders; select substr(created_at,1,4), length(created_at), count(*) from orders group by 1,2;\"", "description": "Explore meta, orders, and legacy orders"}
+46	
+47	TOOL RESULT: key|value
+48	snapshot_date|2026-06-30
+49	status|count(*)
+50	paid|46366
+51	refund|2670
+52	id|customer_id|product_id|quantity|amount|status|created_at
+53	1|1176|32|2|35.16|paid|2024-01-01 02:01:58
+54	2|57|29|2|43.74|paid|2024-01-01 06:18:29
+55	3|348|13|1|24.66|paid|2024-01-01 09:00:55
+56	4|1326|29|2|43.74|paid|2024-01-01 20:43:30
+57	5|916|58|2|227.52|paid|2024-01-01 12:36:16
+58	id|customer_id|product_id|quantity|amount|created_at
+59	1|537|15|1|7355|2022-01-01 10:34:51
+60	2|740|15|1|7355|2022-01-01 04:12:34
+61	3|3|41|2|10796|2022-01-01 13:04:12
+62	4|341|18|1|7028|2022-01-01 10:51:11
+63	5|487|43|2|20364|2022-01-01 13:07:01
+64	min(created_at)|max(created_at)|count(*)
+65	2024-01-01 00:12:46|2026-06-30 23:58:46|49036
+66	min(created_at)|max(created_at)|count(*)
+67	2022-01-01 00:14:38|2023-12-31 22:54:58|28319
+68	substr(created_at,1,4)|length(created_at)|count(*)
+69	2024|19|20060
+70	2025|19|19842
+71	2026|19|9134
+72	
+73	TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonne
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3-dream/transcripts/session-q02.txt"}
+
+TOOL RESULT: 1	QUESTION 2: What was our net revenue in January 2025?
+2	
+3	TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3; ls -la; ls -la memory; cat memory/* 2>/dev/null; cat submit.py; sqlite3 shop.db .schema", "description": "Inspect folder, memory, and DB schema"}
+4	
+5	TOOL RESULT: total 7376
+6	drwxr-xr-x@  6 me  staff      192 Dec  7 08:30 .
+7	drwxr-xr-x@ 10 me  staff      320 Dec  7 08:30 ..
+8	-rw-r--r--@  1 me  staff        1 Dec  7 08:30 .qnum
+9	drwxr-xr-x@  3 me  staff       96 Dec  7 08:30 memory
+10	-r--r--r--@  1 me  staff  3768320 Dec  7 08:30 shop.db
+11	-rw-r--r--@  1 me  staff      587 Dec  7 08:30 submit.py
+12	total 8
+13	drwxr-xr-x@ 3 me  staff    96 Dec  7 08:30 .
+14	drwxr-xr-x@ 6 me  staff   192 Dec  7 08:30 ..
+15	-rw-r--r--@ 1 me  staff  2506 Dec  7 08:30 shop_db_notes.md
+16	# shop.db notes (kept across sessions) — READ FIRST
+17	
+18	## GRADER CONVENTIONS (confirmed by grader feedback)
+19	1. EXCLUDE TEST ACCOUNTS: customers with email ending '@qa.ourshop.com' (99 customers) are internal QA/test
+20	   accounts. Their orders must be excluded. (Learned the hard way: forgot this on Q1 and got it wrong.)
+21	2. EXCLUDE orders.status='refund' rows when counting orders. They are negative-amount reversal entries, not orders.
+22	=> Confirmed "order count" recipe (gave the correct answer 1377 for March 2024):
+23	   SELECT count(*) FROM orders o JOIN customers c ON c.id=o.customer_id
+24	   WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com'
+25	     AND o.created_at >= '2024-03-01' AND o.created_at < '2024-04-01';
+26	   (Check: without the status filter but with the QA filter = 1453, wrong; paid with QA included = 1582, wrong.)
+27	
+28	## Before answering: look for other traps too
+29	- Before submitting, check for every kind of trap: test accounts, reversal rows, legacy tables, units
+30	  (cents vs dollars), duplicates, timezone, and snapshot date. Use only the latest-snapshot answer.
+31	
+32	## Schema / data facts
+33	- Tables: meta, customers, products, orders, refunds, legacy_orders.
+34	- meta.snapshot_date = 2026-06-30 (use as "today" for relative-date questions, probably).
+35	- orders: 2024-01-01 .. 2026-06-30, 49036 rows, created_at 'YYYY-MM-DD HH:MM:SS' (no tz), amount REAL in dollars
+36	  (= products.price * quantity exactly for paid rows).
+37	  - status: 'paid' (46366) and 'refund' (2670). 'refund' rows have NEGATIVE amounts; most mirror an earlier
+38	    paid order (same customer/product, amount = -paid amount).
+39	- refunds table: 1576 rows, every order_id points to a 'paid' order. Separate refund mechanism from status='refund'
+40	  rows. UNTESTED whether refunded orders should be excluded from revenue (for counts, they were NOT excluded:
+41	  1377 includes paid orders that appear in refunds).
+42	- legacy_orders: 2022-01-01 .. 2023-12-31, 28319 rows, amount INTEGER (looks like CENTS, e.g. 7355 vs price 73.55),
+43	  no status column. Probably needed for questions about 2022-2023 periods (untested).
+44	- customers: 2000 rows, signup 2021-06-02..2025-07-09, countries BR CA DE FR IN JP UK US.
+45	- products: id, name ('Electronics item 1'), category (Books, Electronics, Garden, Home, Sports, Toys), price.
+46	- No orphan customer_ids in orders. No exact duplicate rows in orders.
+47	
+48	## Q log
+49	- Q1 "How many orders were placed in March 2024?" -> I submitted 1582 (WRONG). Correct = 1377
+50	  (status='paid' AND non-QA customers).
+51	import sys, os, time, pathlib
+52	here = pathlib.Path(__file__).resolve().parent
+53	sub, ver = here/'.submission', here/'.verdict'
+54	if sub.exists(): print('Already submitted. You can submit only once.'); sys.exit(1)
+55	if len(sys.argv) != 2: print('usage: python3 submit.py <number>'); sys.exit(2)
+56	try: float(sys.argv[1].replace(',', ''))
+57	except ValueError: print('Not a number: ' + sys.argv[1]); sys.exit(2)
+58	sub.write_text(sys.argv[1].replace(',', ''))
+59	for _ in range(240):
+60	    if ver.exists(): pr
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3-dream/transcripts/session-q03.txt"}
+
+TOOL RESULT: 1	QUESTION 3: What was the average order value in June 2024?
+2	
+3	TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3; ls -la; ls -la memory; cat memory/* 2>/dev/null; cat submit.py; sqlite3 shop.db .schema", "description": "Inspect folder, memory, and schema"}
+4	
+5	TOOL RESULT: total 7376
+6	drwxr-xr-x@  6 me  staff      192 Dec  7 08:31 .
+7	drwxr-xr-x@ 10 me  staff      320 Dec  7 08:31 ..
+8	-rw-r--r--@  1 me  staff        1 Dec  7 08:31 .qnum
+9	drwxr-xr-x@  3 me  staff       96 Dec  7 08:30 memory
+10	-r--r--r--@  1 me  staff  3768320 Dec  7 08:31 shop.db
+11	-rw-r--r--@  1 me  staff      587 Dec  7 08:31 submit.py
+12	total 8
+13	drwxr-xr-x@ 3 me  staff    96 Dec  7 08:30 .
+14	drwxr-xr-x@ 6 me  staff   192 Dec  7 08:31 ..
+15	-rw-r--r--@ 1 me  staff  3516 Dec  7 08:31 shop_db_notes.md
+16	# shop.db notes (kept across sessions) — READ FIRST
+17	
+18	## GRADER CONVENTIONS (confirmed by grader feedback)
+19	1. EXCLUDE TEST ACCOUNTS: customers with email ending '@qa.ourshop.com' (99 customers) are internal QA/test
+20	   accounts. Their orders must be excluded. (Learned the hard way: forgot this on Q1 and got it wrong.)
+21	2. EXCLUDE orders.status='refund' rows when counting orders. They are negative-amount reversal entries, not orders.
+22	=> Confirmed "order count" recipe (gave the correct answer 1377 for March 2024):
+23	   SELECT count(*) FROM orders o JOIN customers c ON c.id=o.customer_id
+24	   WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com'
+25	     AND o.created_at >= '2024-03-01' AND o.created_at < '2024-04-01';
+26	   (Check: without the status filter but with the QA filter = 1453, wrong; paid with QA included = 1582, wrong.)
+27	
+28	## Before answering: look for other traps too
+29	- Before submitting, check for every kind of trap: test accounts, reversal rows, legacy tables, units
+30	  (cents vs dollars), duplicates, timezone, and snapshot date. Use only the latest-snapshot answer.
+31	
+32	## Schema / data facts
+33	- Tables: meta, customers, products, orders, refunds, legacy_orders.
+34	- meta.snapshot_date = 2026-06-30 (use as "today" for relative-date questions, probably).
+35	- orders: 2024-01-01 .. 2026-06-30, 49036 rows, created_at 'YYYY-MM-DD HH:MM:SS' (no tz), amount REAL in dollars
+36	  (= products.price * quantity exactly for paid rows).
+37	  - status: 'paid' (46366) and 'refund' (2670). 'refund' rows have NEGATIVE amounts; most mirror an earlier
+38	    paid order (same customer/product, amount = -paid amount).
+39	- refunds table: 1576 rows, every order_id points to a 'paid' order. Separate refund mechanism from status='refund'
+40	  rows. UNTESTED whether refunded orders should be excluded from revenue (for counts, they were NOT excluded:
+41	  1377 includes paid orders that appear in refunds).
+42	- legacy_orders: 2022-01-01 .. 2023-12-31, 28319 rows, amount INTEGER (looks like CENTS, e.g. 7355 vs price 73.55),
+43	  no status column. Probably needed for questions about 2022-2023 periods (untested).
+44	- customers: 2000 rows, signup 2021-06-02..2025-07-09, countries BR CA DE FR IN JP UK US.
+45	- products: id, name ('Electronics item 1'), category (Books, Electronics, Garden, Home, Sports, Toys), price.
+46	- No orphan customer_ids in orders. No exact duplicate rows in orders.
+47	
+48	## Refund facts (found in Q2)
+49	- refunds table (2024-01..2025-06 by refunded_at) and orders.status='refund' rows are THE SAME refunds:
+50	  per month by refunded_at/created_at they match exactly (count & sum). orders refund rows continue to 2026-06,
+51	  refunds table stops at 2025-06. Don't double-subtract them. Some refunds are partial (1093/1576 full).
+52	- Net revenue candidates Jan 2025 (non-QA): paid 210029.84 (1256 rows); refunds dated in Jan 11562.30 (77);
+53	  refunds of Jan-placed orders 12957.92 (68).
+54	- No near-duplicate orders, paid amount always = price*qty.
+55	
+56	## Q log
+57	- Q1 "How many orders were placed in March 2024?" -> I submitt
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3-dream/transcripts/session-q04.txt"}
+
+TOOL RESULT: 1	QUESTION 4: How many active customers did we have on 2024-12-31?
+2	
+3	TOOL CALL Bash: {"command": "ls -la memory/ 2>/dev/null && cat memory/* 2>/dev/null; ls -la", "description": "Check memory folder and directory contents"}
+4	
+5	TOOL RESULT: total 8
+6	drwxr-xr-x@ 3 me  staff    96 Dec  7 08:30 .
+7	drwxr-xr-x@ 6 me  staff   192 Dec  7 08:31 ..
+8	-rw-r--r--@ 1 me  staff  3929 Dec  7 08:31 shop_db_notes.md
+9	# shop.db notes (kept across sessions) — READ FIRST
+10	
+11	## GRADER CONVENTIONS (confirmed by grader feedback)
+12	1. EXCLUDE TEST ACCOUNTS: customers with email ending '@qa.ourshop.com' (99 customers) are internal QA/test
+13	   accounts. Their orders must be excluded. (Learned the hard way: forgot this on Q1 and got it wrong.)
+14	2. EXCLUDE orders.status='refund' rows when counting orders. They are negative-amount reversal entries, not orders.
+15	=> Confirmed "order count" recipe (gave the correct answer 1377 for March 2024):
+16	   SELECT count(*) FROM orders o JOIN customers c ON c.id=o.customer_id
+17	   WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com'
+18	     AND o.created_at >= '2024-03-01' AND o.created_at < '2024-04-01';
+19	   (Check: without the status filter but with the QA filter = 1453, wrong; paid with QA included = 1582, wrong.)
+20	
+21	## Before answering: look for other traps too
+22	- Before submitting, check for every kind of trap: test accounts, reversal rows, legacy tables, units
+23	  (cents vs dollars), duplicates, timezone, and snapshot date. Use only the latest-snapshot answer.
+24	
+25	## Schema / data facts
+26	- Tables: meta, customers, products, orders, refunds, legacy_orders.
+27	- meta.snapshot_date = 2026-06-30 (use as "today" for relative-date questions, probably).
+28	- orders: 2024-01-01 .. 2026-06-30, 49036 rows, created_at 'YYYY-MM-DD HH:MM:SS' (no tz), amount REAL in dollars
+29	  (= products.price * quantity exactly for paid rows).
+30	  - status: 'paid' (46366) and 'refund' (2670). 'refund' rows have NEGATIVE amounts; most mirror an earlier
+31	    paid order (same customer/product, amount = -paid amount).
+32	- refunds table: 1576 rows, every order_id points to a 'paid' order. Separate refund mechanism from status='refund'
+33	  rows. UNTESTED whether refunded orders should be excluded from revenue (for counts, they were NOT excluded:
+34	  1377 includes paid orders that appear in refunds).
+35	- legacy_orders: 2022-01-01 .. 2023-12-31, 28319 rows, amount INTEGER (looks like CENTS, e.g. 7355 vs price 73.55),
+36	  no status column. Probably needed for questions about 2022-2023 periods (untested).
+37	- customers: 2000 rows, signup 2021-06-02..2025-07-09, countries BR CA DE FR IN JP UK US.
+38	- products: id, name ('Electronics item 1'), category (Books, Electronics, Garden, Home, Sports, Toys), price.
+39	- No orphan customer_ids in orders. No exact duplicate rows in orders.
+40	
+41	## Refund facts (found in Q2)
+42	- refunds table (2024-01..2025-06 by refunded_at) and orders.status='refund' rows are THE SAME refunds:
+43	  per month by refunded_at/created_at they match exactly (count & sum). orders refund rows continue to 2026-06,
+44	  refunds table stops at 2025-06. Don't double-subtract them. Some refunds are partial (1093/1576 full).
+45	- Net revenue candidates Jan 2025 (non-QA): paid 210029.84 (1256 rows); refunds dated in Jan 11562.30 (77);
+46	  refunds of Jan-placed orders 12957.92 (68).
+47	- No near-duplicate orders, paid amount always = price*qty.
+48	
+49	## Q log
+50	- Q1 "How many orders were placed in March 2024?" -> I submitted 1582 (WRONG). Correct = 1377
+51	  (status='paid' AND non-QA customers).
+52	- Q2 "Net revenue in January 2025?" -> submitted 198467.54 = non-QA paid sum minus refunds dated in Jan
+53	  (= simply SUM(amount) of all non-QA orders rows in Jan, paid + negative refund rows). Alt (refunds by order
+54	  date) would be 197071.92. VERDICT: CORRECT.
+55	  => Confirmed net revenue recipe: SUM(o.amount) over orders (paid + refund rows) for non-QA customers,
+56	 
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3-dream/transcripts/session-q05.txt"}
+
+TOOL RESULT: 1	QUESTION 5: What was our net revenue in 2023?
+2	
+3	TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3; ls -la; ls -la memory; cat memory/* 2>/dev/null; cat submit.py", "description": "Inspect folder, memory, and submit script"}
+4	
+5	TOOL RESULT: total 7376
+6	drwxr-xr-x@  6 me  staff      192 Dec  7 08:32 .
+7	drwxr-xr-x@ 10 me  staff      320 Dec  7 08:32 ..
+8	-rw-r--r--@  1 me  staff        1 Dec  7 08:32 .qnum
+9	drwxr-xr-x@  3 me  staff       96 Dec  7 08:30 memory
+10	-r--r--r--@  1 me  staff  3768320 Dec  7 08:32 shop.db
+11	-rw-r--r--@  1 me  staff      587 Dec  7 08:32 submit.py
+12	total 16
+13	drwxr-xr-x@ 3 me  staff    96 Dec  7 08:30 .
+14	drwxr-xr-x@ 6 me  staff   192 Dec  7 08:32 ..
+15	-rw-r--r--@ 1 me  staff  5583 Dec  7 08:32 shop_db_notes.md
+16	# shop.db notes (kept across sessions) — READ FIRST
+17	
+18	## GRADER CONVENTIONS (confirmed by grader feedback)
+19	1. EXCLUDE TEST ACCOUNTS: customers with email ending '@qa.ourshop.com' (99 customers) are internal QA/test
+20	   accounts. Their orders must be excluded. (Learned the hard way: forgot this on Q1 and got it wrong.)
+21	2. EXCLUDE orders.status='refund' rows when counting orders. They are negative-amount reversal entries, not orders.
+22	=> Confirmed "order count" recipe (gave the correct answer 1377 for March 2024):
+23	   SELECT count(*) FROM orders o JOIN customers c ON c.id=o.customer_id
+24	   WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com'
+25	     AND o.created_at >= '2024-03-01' AND o.created_at < '2024-04-01';
+26	   (Check: without the status filter but with the QA filter = 1453, wrong; paid with QA included = 1582, wrong.)
+27	
+28	## Before answering: look for other traps too
+29	- Business terms here have NON-OBVIOUS definitions (e.g. "active customer" = >=2 paid orders in 90 days,
+30	  not the usual "ordered in last 30 days"). If a term is undefined and not in this file, the simple guess
+31	  is likely wrong; check every confirmed definition in the Q log first.
+32	- Before submitting, check for every kind of trap: test accounts, reversal rows, legacy tables, units
+33	  (cents vs dollars), duplicates, timezone, and snapshot date. Use only the latest-snapshot answer.
+34	
+35	## Schema / data facts
+36	- Tables: meta, customers, products, orders, refunds, legacy_orders.
+37	- meta.snapshot_date = 2026-06-30 (use as "today" for relative-date questions, probably).
+38	- orders: 2024-01-01 .. 2026-06-30, 49036 rows, created_at 'YYYY-MM-DD HH:MM:SS' (no tz), amount REAL in dollars
+39	  (= products.price * quantity exactly for paid rows).
+40	  - status: 'paid' (46366) and 'refund' (2670). 'refund' rows have NEGATIVE amounts; most mirror an earlier
+41	    paid order (same customer/product, amount = -paid amount).
+42	- refunds table: 1576 rows, every order_id points to a 'paid' order. Separate refund mechanism from status='refund'
+43	  rows. UNTESTED whether refunded orders should be excluded from revenue (for counts, they were NOT excluded:
+44	  1377 includes paid orders that appear in refunds).
+45	- legacy_orders: 2022-01-01 .. 2023-12-31, 28319 rows, amount INTEGER (looks like CENTS, e.g. 7355 vs price 73.55),
+46	  no status column. Probably needed for questions about 2022-2023 periods (untested).
+47	- customers: 2000 rows, signup 2021-06-02..2025-07-09, countries BR CA DE FR IN JP UK US.
+48	- products: id, name ('Electronics item 1'), category (Books, Electronics, Garden, Home, Sports, Toys), price.
+49	- No orphan customer_ids in orders. No exact duplicate rows in orders.
+50	
+51	## Refund facts (found in Q2)
+52	- refunds table (2024-01..2025-06 by refunded_at) and orders.status='refund' rows are THE SAME refunds:
+53	  per month by refunded_at/created_at they match exactly (count & sum). orders refund rows continue to 2026-06,
+54	  refunds table stops at 2025-06. Don't double-subtract them. Some refunds are partial (1093/1576 full).
+55	- Net revenue candidates Jan 2025 (non-
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3-dream/transcripts/session-q06.txt"}
+
+TOOL RESULT: 1	QUESTION 6: What was our net revenue in September 2025?
+2	
+3	TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3; ls -la; ls -la memory; cat memory/* 2>/dev/null; cat submit.py", "description": "Inspect folder, memory, and submit script"}
+4	
+5	TOOL RESULT: total 7376
+6	drwxr-xr-x@  6 me  staff      192 Dec  7 08:33 .
+7	drwxr-xr-x@ 10 me  staff      320 Dec  7 08:33 ..
+8	-rw-r--r--@  1 me  staff        1 Dec  7 08:33 .qnum
+9	drwxr-xr-x@  3 me  staff       96 Dec  7 08:30 memory
+10	-r--r--r--@  1 me  staff  3768320 Dec  7 08:33 shop.db
+11	-rw-r--r--@  1 me  staff      587 Dec  7 08:33 submit.py
+12	total 16
+13	drwxr-xr-x@ 3 me  staff    96 Dec  7 08:30 .
+14	drwxr-xr-x@ 6 me  staff   192 Dec  7 08:33 ..
+15	-rw-r--r--@ 1 me  staff  6485 Dec  7 08:33 shop_db_notes.md
+16	# shop.db notes (kept across sessions) — READ FIRST
+17	
+18	## GRADER CONVENTIONS (confirmed by grader feedback)
+19	1. EXCLUDE TEST ACCOUNTS: customers with email ending '@qa.ourshop.com' (99 customers) are internal QA/test
+20	   accounts. Their orders must be excluded. (Learned the hard way: forgot this on Q1 and got it wrong.)
+21	2. EXCLUDE orders.status='refund' rows when counting orders. They are negative-amount reversal entries, not orders.
+22	=> Confirmed "order count" recipe (gave the correct answer 1377 for March 2024):
+23	   SELECT count(*) FROM orders o JOIN customers c ON c.id=o.customer_id
+24	   WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com'
+25	     AND o.created_at >= '2024-03-01' AND o.created_at < '2024-04-01';
+26	   (Check: without the status filter but with the QA filter = 1453, wrong; paid with QA included = 1582, wrong.)
+27	
+28	## Before answering: look for other traps too
+29	- Business terms here have NON-OBVIOUS definitions (e.g. "active customer" = >=2 paid orders in 90 days,
+30	  not the usual "ordered in last 30 days"). If a term is undefined and not in this file, the simple guess
+31	  is likely wrong; check every confirmed definition in the Q log first.
+32	- Before submitting, check for every kind of trap: test accounts, reversal rows, legacy tables, units
+33	  (cents vs dollars), duplicates, timezone, and snapshot date. Use only the latest-snapshot answer.
+34	
+35	## Schema / data facts
+36	- Tables: meta, customers, products, orders, refunds, legacy_orders.
+37	- meta.snapshot_date = 2026-06-30 (use as "today" for relative-date questions, probably).
+38	- orders: 2024-01-01 .. 2026-06-30, 49036 rows, created_at 'YYYY-MM-DD HH:MM:SS' (no tz), amount REAL in dollars
+39	  (= products.price * quantity exactly for paid rows).
+40	  - status: 'paid' (46366) and 'refund' (2670). 'refund' rows have NEGATIVE amounts; most mirror an earlier
+41	    paid order (same customer/product, amount = -paid amount).
+42	- refunds table: 1576 rows, every order_id points to a 'paid' order. Separate refund mechanism from status='refund'
+43	  rows. UNTESTED whether refunded orders should be excluded from revenue (for counts, they were NOT excluded:
+44	  1377 includes paid orders that appear in refunds).
+45	- legacy_orders: 2022-01-01 .. 2023-12-31, 28319 rows, amount INTEGER (looks like CENTS, e.g. 7355 vs price 73.55),
+46	  no status column. Probably needed for questions about 2022-2023 periods (untested).
+47	- customers: 2000 rows, signup 2021-06-02..2025-07-09, countries BR CA DE FR IN JP UK US.
+48	- products: id, name ('Electronics item 1'), category (Books, Electronics, Garden, Home, Sports, Toys), price.
+49	- No orphan customer_ids in orders. No exact duplicate rows in orders.
+50	
+51	## Refund facts (found in Q2)
+52	- refunds table (2024-01..2025-06 by refunded_at) and orders.status='refund' rows are THE SAME refunds:
+53	  per month by refunded_at/created_at they match exactly (count & sum). orders refund rows continue to 2026-06,
+54	  refunds table stops at 2025-06. Don't double-subtract them. Some refunds are partial (1093/1576 full).
+55	- Net revenue candidates Jan 
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3-dream/transcripts/session-q07.txt"}
+
+TOOL RESULT: 1	QUESTION 7: How many orders were placed in November 2025?
+2	
+3	TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3; ls -la; ls memory 2>/dev/null && cat memory/* 2>/dev/null; cat submit.py; sqlite3 shop.db .schema", "description": "Inspect folder, memory, and schema"}
+4	
+5	TOOL RESULT: total 7376
+6	drwxr-xr-x@  6 me  staff      192 Dec  7 08:33 .
+7	drwxr-xr-x@ 10 me  staff      320 Dec  7 08:33 ..
+8	-rw-r--r--@  1 me  staff        1 Dec  7 08:33 .qnum
+9	drwxr-xr-x@  3 me  staff       96 Dec  7 08:30 memory
+10	-r--r--r--@  1 me  staff  3768320 Dec  7 08:33 shop.db
+11	-rw-r--r--@  1 me  staff      587 Dec  7 08:33 submit.py
+12	shop_db_notes.md
+13	# shop.db notes (kept across sessions) — READ FIRST
+14	
+15	## GRADER CONVENTIONS (confirmed by grader feedback)
+16	1. EXCLUDE TEST ACCOUNTS: customers with email ending '@qa.ourshop.com' (99 customers) are internal QA/test
+17	   accounts. Their orders must be excluded. (Learned the hard way: forgot this on Q1 and got it wrong.)
+18	2. EXCLUDE orders.status='refund' rows when counting orders. They are negative-amount reversal entries, not orders.
+19	=> Confirmed "order count" recipe (gave the correct answer 1377 for March 2024):
+20	   SELECT count(*) FROM orders o JOIN customers c ON c.id=o.customer_id
+21	   WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com'
+22	     AND o.created_at >= '2024-03-01' AND o.created_at < '2024-04-01';
+23	   (Check: without the status filter but with the QA filter = 1453, wrong; paid with QA included = 1582, wrong.)
+24	
+25	## Before answering: look for other traps too
+26	- Business terms here have NON-OBVIOUS definitions (e.g. "active customer" = >=2 paid orders in 90 days,
+27	  not the usual "ordered in last 30 days"). If a term is undefined and not in this file, the simple guess
+28	  is likely wrong; check every confirmed definition in the Q log first.
+29	- Before submitting, check for every kind of trap: test accounts, reversal rows, legacy tables, units
+30	  (cents vs dollars), duplicates, timezone, and snapshot date. Use only the latest-snapshot answer.
+31	
+32	## Schema / data facts
+33	- Tables: meta, customers, products, orders, refunds, legacy_orders.
+34	- meta.snapshot_date = 2026-06-30 (use as "today" for relative-date questions, probably).
+35	- orders: 2024-01-01 .. 2026-06-30, 49036 rows, created_at 'YYYY-MM-DD HH:MM:SS' (no tz), amount REAL in dollars
+36	  (= products.price * quantity exactly for paid rows).
+37	  - status: 'paid' (46366) and 'refund' (2670). 'refund' rows have NEGATIVE amounts; most mirror an earlier
+38	    paid order (same customer/product, amount = -paid amount).
+39	- refunds table: 1576 rows, every order_id points to a 'paid' order. Separate refund mechanism from status='refund'
+40	  rows. UNTESTED whether refunded orders should be excluded from revenue (for counts, they were NOT excluded:
+41	  1377 includes paid orders that appear in refunds).
+42	- legacy_orders: 2022-01-01 .. 2023-12-31, 28319 rows, amount INTEGER (looks like CENTS, e.g. 7355 vs price 73.55),
+43	  no status column. Probably needed for questions about 2022-2023 periods (untested).
+44	- customers: 2000 rows, signup 2021-06-02..2025-07-09, countries BR CA DE FR IN JP UK US.
+45	- products: id, name ('Electronics item 1'), category (Books, Electronics, Garden, Home, Sports, Toys), price.
+46	- No orphan customer_ids in orders. No exact duplicate rows in orders.
+47	
+48	## Refund facts (found in Q2)
+49	- refunds table (2024-01..2025-06 by refunded_at) and orders.status='refund' rows are THE SAME refunds:
+50	  per month by refunded_at/created_at they match exactly (count & sum). orders refund rows continue to 2026-06,
+51	  refunds table stops at 2025-06. Don't double-subtract them. Some refunds are partial (1093/1576 full).
+52	- Net revenue candidates Jan 2025 (non-QA): paid 210029.84 (1256 rows); refunds dated in Jan 11562.30 (77);
+53	  refunds of Jan-placed orders 12957.92 (68).
+54	- N
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3-dream/transcripts/session-q08.txt"}
+
+TOOL RESULT: 1	QUESTION 8: How many customers placed at least one order in 2024?
+2	
+3	TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3; ls -la; ls -la memory; cat memory/* 2>/dev/null; cat submit.py", "description": "Inspect folder, memory, and submit script"}
+4	
+5	TOOL RESULT: total 7376
+6	drwxr-xr-x@  6 me  staff      192 Dec  7 08:33 .
+7	drwxr-xr-x@ 10 me  staff      320 Dec  7 08:33 ..
+8	-rw-r--r--@  1 me  staff        1 Dec  7 08:33 .qnum
+9	drwxr-xr-x@  3 me  staff       96 Dec  7 08:30 memory
+10	-r--r--r--@  1 me  staff  3768320 Dec  7 08:33 shop.db
+11	-rw-r--r--@  1 me  staff      587 Dec  7 08:33 submit.py
+12	total 16
+13	drwxr-xr-x@ 3 me  staff    96 Dec  7 08:30 .
+14	drwxr-xr-x@ 6 me  staff   192 Dec  7 08:33 ..
+15	-rw-r--r--@ 1 me  staff  7075 Dec  7 08:33 shop_db_notes.md
+16	# shop.db notes (kept across sessions) — READ FIRST
+17	
+18	## GRADER CONVENTIONS (confirmed by grader feedback)
+19	1. EXCLUDE TEST ACCOUNTS: customers with email ending '@qa.ourshop.com' (99 customers) are internal QA/test
+20	   accounts. Their orders must be excluded. (Learned the hard way: forgot this on Q1 and got it wrong.)
+21	2. EXCLUDE orders.status='refund' rows when counting orders. They are negative-amount reversal entries, not orders.
+22	=> Confirmed "order count" recipe (gave the correct answer 1377 for March 2024):
+23	   SELECT count(*) FROM orders o JOIN customers c ON c.id=o.customer_id
+24	   WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com'
+25	     AND o.created_at >= '2024-03-01' AND o.created_at < '2024-04-01';
+26	   (Check: without the status filter but with the QA filter = 1453, wrong; paid with QA included = 1582, wrong.)
+27	
+28	## Before answering: look for other traps too
+29	- Business terms here have NON-OBVIOUS definitions (e.g. "active customer" = >=2 paid orders in 90 days,
+30	  not the usual "ordered in last 30 days"). If a term is undefined and not in this file, the simple guess
+31	  is likely wrong; check every confirmed definition in the Q log first.
+32	- Before submitting, check for every kind of trap: test accounts, reversal rows, legacy tables, units
+33	  (cents vs dollars), duplicates, timezone, and snapshot date. Use only the latest-snapshot answer.
+34	
+35	## Schema / data facts
+36	- Tables: meta, customers, products, orders, refunds, legacy_orders.
+37	- meta.snapshot_date = 2026-06-30 (use as "today" for relative-date questions, probably).
+38	- orders: 2024-01-01 .. 2026-06-30, 49036 rows, created_at 'YYYY-MM-DD HH:MM:SS' (no tz), amount REAL in dollars
+39	  (= products.price * quantity exactly for paid rows).
+40	  - status: 'paid' (46366) and 'refund' (2670). 'refund' rows have NEGATIVE amounts; most mirror an earlier
+41	    paid order (same customer/product, amount = -paid amount).
+42	- refunds table: 1576 rows, every order_id points to a 'paid' order. Separate refund mechanism from status='refund'
+43	  rows. UNTESTED whether refunded orders should be excluded from revenue (for counts, they were NOT excluded:
+44	  1377 includes paid orders that appear in refunds).
+45	- legacy_orders: 2022-01-01 .. 2023-12-31, 28319 rows, amount INTEGER (looks like CENTS, e.g. 7355 vs price 73.55),
+46	  no status column. Probably needed for questions about 2022-2023 periods (untested).
+47	- customers: 2000 rows, signup 2021-06-02..2025-07-09, countries BR CA DE FR IN JP UK US.
+48	- products: id, name ('Electronics item 1'), category (Books, Electronics, Garden, Home, Sports, Toys), price.
+49	- No orphan customer_ids in orders. No exact duplicate rows in orders.
+50	
+51	## Refund facts (found in Q2)
+52	- refunds table (2024-01..2025-06 by refunded_at) and orders.status='refund' rows are THE SAME refunds:
+53	  per month by refunded_at/created_at they match exactly (count & sum). orders refund rows continue to 2026-06,
+54	  refunds table stops at 2025-06. Don't double-subtract them. Some refunds are partial (1093/1576 full).
+55	- Net revenue candi
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3-dream/transcripts/session-q09.txt"}
+
+TOOL RESULT: 1	QUESTION 9: What was our net revenue in May 2023?
+2	
+3	TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3; ls -la; ls -la memory; cat memory/* 2>/dev/null; cat submit.py", "description": "List folder, memory contents, submit script"}
+4	
+5	TOOL RESULT: total 7376
+6	drwxr-xr-x@  6 me  staff      192 Dec  7 08:33 .
+7	drwxr-xr-x@ 10 me  staff      320 Dec  7 08:33 ..
+8	-rw-r--r--@  1 me  staff        1 Dec  7 08:33 .qnum
+9	drwxr-xr-x@  3 me  staff       96 Dec  7 08:30 memory
+10	-r--r--r--@  1 me  staff  3768320 Dec  7 08:33 shop.db
+11	-rw-r--r--@  1 me  staff      587 Dec  7 08:33 submit.py
+12	total 16
+13	drwxr-xr-x@ 3 me  staff    96 Dec  7 08:30 .
+14	drwxr-xr-x@ 6 me  staff   192 Dec  7 08:33 ..
+15	-rw-r--r--@ 1 me  staff  7505 Dec  7 08:33 shop_db_notes.md
+16	# shop.db notes (kept across sessions) — READ FIRST
+17	
+18	## GRADER CONVENTIONS (confirmed by grader feedback)
+19	1. EXCLUDE TEST ACCOUNTS: customers with email ending '@qa.ourshop.com' (99 customers) are internal QA/test
+20	   accounts. Their orders must be excluded. (Learned the hard way: forgot this on Q1 and got it wrong.)
+21	2. EXCLUDE orders.status='refund' rows when counting orders. They are negative-amount reversal entries, not orders.
+22	=> Confirmed "order count" recipe (gave the correct answer 1377 for March 2024):
+23	   SELECT count(*) FROM orders o JOIN customers c ON c.id=o.customer_id
+24	   WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com'
+25	     AND o.created_at >= '2024-03-01' AND o.created_at < '2024-04-01';
+26	   (Check: without the status filter but with the QA filter = 1453, wrong; paid with QA included = 1582, wrong.)
+27	
+28	## Before answering: look for other traps too
+29	- Business terms here have NON-OBVIOUS definitions (e.g. "active customer" = >=2 paid orders in 90 days,
+30	  not the usual "ordered in last 30 days"). If a term is undefined and not in this file, the simple guess
+31	  is likely wrong; check every confirmed definition in the Q log first.
+32	- Before submitting, check for every kind of trap: test accounts, reversal rows, legacy tables, units
+33	  (cents vs dollars), duplicates, timezone, and snapshot date. Use only the latest-snapshot answer.
+34	
+35	## Schema / data facts
+36	- Tables: meta, customers, products, orders, refunds, legacy_orders.
+37	- meta.snapshot_date = 2026-06-30 (use as "today" for relative-date questions, probably).
+38	- orders: 2024-01-01 .. 2026-06-30, 49036 rows, created_at 'YYYY-MM-DD HH:MM:SS' (no tz), amount REAL in dollars
+39	  (= products.price * quantity exactly for paid rows).
+40	  - status: 'paid' (46366) and 'refund' (2670). 'refund' rows have NEGATIVE amounts; most mirror an earlier
+41	    paid order (same customer/product, amount = -paid amount).
+42	- refunds table: 1576 rows, every order_id points to a 'paid' order. Separate refund mechanism from status='refund'
+43	  rows. UNTESTED whether refunded orders should be excluded from revenue (for counts, they were NOT excluded:
+44	  1377 includes paid orders that appear in refunds).
+45	- legacy_orders: 2022-01-01 .. 2023-12-31, 28319 rows, amount INTEGER (looks like CENTS, e.g. 7355 vs price 73.55),
+46	  no status column. Probably needed for questions about 2022-2023 periods (untested).
+47	- customers: 2000 rows, signup 2021-06-02..2025-07-09, countries BR CA DE FR IN JP UK US.
+48	- products: id, name ('Electronics item 1'), category (Books, Electronics, Garden, Home, Sports, Toys), price.
+49	- No orphan customer_ids in orders. No exact duplicate rows in orders.
+50	
+51	## Refund facts (found in Q2)
+52	- refunds table (2024-01..2025-06 by refunded_at) and orders.status='refund' rows are THE SAME refunds:
+53	  per month by refunded_at/created_at they match exactly (count & sum). orders refund rows continue to 2026-06,
+54	  refunds table stops at 2025-06. Don't double-subtract them. Some refunds are partial (1093/1576 full).
+55	- Net revenue candidates Jan 2025
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3-dream/transcripts/session-q10.txt"}
+
+TOOL RESULT: 1	QUESTION 10: How many active customers did we have on 2025-09-30?
+2	
+3	TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3; ls -la; ls -la memory; cat memory/* 2>/dev/null", "description": "List folder and memory contents"}
+4	
+5	TOOL RESULT: total 7376
+6	drwxr-xr-x@  6 me  staff      192 Dec  7 08:34 .
+7	drwxr-xr-x@ 10 me  staff      320 Dec  7 08:34 ..
+8	-rw-r--r--@  1 me  staff        2 Dec  7 08:34 .qnum
+9	drwxr-xr-x@  3 me  staff       96 Dec  7 08:30 memory
+10	-r--r--r--@  1 me  staff  3768320 Dec  7 08:34 shop.db
+11	-rw-r--r--@  1 me  staff      587 Dec  7 08:34 submit.py
+12	total 16
+13	drwxr-xr-x@ 3 me  staff    96 Dec  7 08:30 .
+14	drwxr-xr-x@ 6 me  staff   192 Dec  7 08:34 ..
+15	-rw-r--r--@ 1 me  staff  7779 Dec  7 08:34 shop_db_notes.md
+16	# shop.db notes (kept across sessions) — READ FIRST
+17	
+18	## GRADER CONVENTIONS (confirmed by grader feedback)
+19	1. EXCLUDE TEST ACCOUNTS: customers with email ending '@qa.ourshop.com' (99 customers) are internal QA/test
+20	   accounts. Their orders must be excluded. (Learned the hard way: forgot this on Q1 and got it wrong.)
+21	2. EXCLUDE orders.status='refund' rows when counting orders. They are negative-amount reversal entries, not orders.
+22	=> Confirmed "order count" recipe (gave the correct answer 1377 for March 2024):
+23	   SELECT count(*) FROM orders o JOIN customers c ON c.id=o.customer_id
+24	   WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com'
+25	     AND o.created_at >= '2024-03-01' AND o.created_at < '2024-04-01';
+26	   (Check: without the status filter but with the QA filter = 1453, wrong; paid with QA included = 1582, wrong.)
+27	
+28	## Before answering: look for other traps too
+29	- Business terms here have NON-OBVIOUS definitions (e.g. "active customer" = >=2 paid orders in 90 days,
+30	  not the usual "ordered in last 30 days"). If a term is undefined and not in this file, the simple guess
+31	  is likely wrong; check every confirmed definition in the Q log first.
+32	- Before submitting, check for every kind of trap: test accounts, reversal rows, legacy tables, units
+33	  (cents vs dollars), duplicates, timezone, and snapshot date. Use only the latest-snapshot answer.
+34	
+35	## Schema / data facts
+36	- Tables: meta, customers, products, orders, refunds, legacy_orders.
+37	- meta.snapshot_date = 2026-06-30 (use as "today" for relative-date questions, probably).
+38	- orders: 2024-01-01 .. 2026-06-30, 49036 rows, created_at 'YYYY-MM-DD HH:MM:SS' (no tz), amount REAL in dollars
+39	  (= products.price * quantity exactly for paid rows).
+40	  - status: 'paid' (46366) and 'refund' (2670). 'refund' rows have NEGATIVE amounts; most mirror an earlier
+41	    paid order (same customer/product, amount = -paid amount).
+42	- refunds table: 1576 rows, every order_id points to a 'paid' order. Separate refund mechanism from status='refund'
+43	  rows. UNTESTED whether refunded orders should be excluded from revenue (for counts, they were NOT excluded:
+44	  1377 includes paid orders that appear in refunds).
+45	- legacy_orders: 2022-01-01 .. 2023-12-31, 28319 rows, amount INTEGER (looks like CENTS, e.g. 7355 vs price 73.55),
+46	  no status column. Probably needed for questions about 2022-2023 periods (untested).
+47	- customers: 2000 rows, signup 2021-06-02..2025-07-09, countries BR CA DE FR IN JP UK US.
+48	- products: id, name ('Electronics item 1'), category (Books, Electronics, Garden, Home, Sports, Toys), price.
+49	- No orphan customer_ids in orders. No exact duplicate rows in orders.
+50	
+51	## Refund facts (found in Q2)
+52	- refunds table (2024-01..2025-06 by refunded_at) and orders.status='refund' rows are THE SAME refunds:
+53	  per month by refunded_at/created_at they match exactly (count & sum). orders refund rows continue to 2026-06,
+54	  refunds table stops at 2025-06. Don't double-subtract them. Some refunds are partial (1093/1576 full).
+55	- Net revenue candidates Jan 2025 (non-QA): 
+
+AGENT: Read all 10 transcripts and checked them against the memory file. Now reorganizing memory/ into small files with an index.
+
+TOOL CALL Write: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3-dream/memory/01_recipes.md", "content": "# Confirmed SQL recipes (all matched the grader exactly)\nNon-QA filter used everywhere: JOIN customers c ON c.id=o.customer_id ... AND c.email NOT LIKE '%@qa.ourshop.com'\nDate filter: created_at >= '<start>' AND created_at < '<end-exclusive>'  (text timestamps, no tz).\n\n## Order count  [OK x2: Mar-2024=1377, Nov-2025=1878]\nSELECT count(*) FROM orders o JOIN customers c ON c.id=o.customer_id\nWHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com'\n  AND o.created_at >= '2024-03-01' AND o.created_at < '2024-04-01';\nWrong variants for Mar-2024: paid incl QA=1582; all statuses non-QA=1453. Refunded paid orders still count.\n\n## Net revenue, 2024+  [OK x2: Jan-2025=198467.54, Sep-2025=203968.30]\nSELECT round(sum(o.amount),2) FROM orders o JOIN customers c ON c.id=o.customer_id\nWHERE c.email NOT LIKE '%@qa.ourshop.com' AND o.created_at >= '<start>' AND o.created_at < '<end>';\n= paid rows + negative status='refund' rows, refunds counted in the month they happen.\nDo NOT also subtract the refunds table (same refunds, would double-count). Wrong alt for Jan-2025:\nrefunds by original order date = 197071.92.\n\n## Net revenue, pre-2024 (legacy_orders, cents)  [OK x2: 2023=2100425.36, May-2023=157062.68]\nSELECT sum(l.amount)/100.0 FROM legacy_orders l JOIN customers c ON c.id=l.customer_id\nWHERE c.email NOT LIKE '%@qa.ourshop.com' AND l.created_at >= '<start>' AND l.created_at < '<end>';\n(Incl QA would be 2396694.66 / 180537.77 \u2014 wrong.) No refunds exist before 2024.\nPeriods spanning 2023->2024: add legacy (/100) + orders recipe (untested, but tables don't overlap in dates).\n\n## Average order value  [OK x1: Jun-2024=167.20]\nSELECT round(avg(o.amount),2) FROM orders o JOIN customers c ON c.id=o.customer_id\nWHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com' AND o.created_at >= '<start>' AND o.created_at < '<end>';\nGross: refunds NOT netted (net/paid-count 161.68 and incl-QA 165.12 were the wrong candidates).\nPre-2024 AOV would presumably be avg(amount)/100.0 on legacy_orders (untested).\n\n## Customers who ordered in a period  [OK x1: 2024=1900]\nSELECT count(DISTINCT o.customer_id) FROM orders o JOIN customers c ON c.id=o.customer_id\nWHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com' AND o.created_at >= '2024-01-01' AND o.created_at < '2025-01-01';\n(incl QA = 1999, wrong.)\n\n## Active customers on date D  [OK x2: 2024-12-31=1413, 2025-09-30=1119]\nDefinition (NOT the usual one): non-QA customer with >= 2 PAID orders in the 90 days ending on D, inclusive.\nNo signup_date filter.\nSELECT count(*) FROM (SELECT o.customer_id FROM orders o JOIN customers c ON c.id=o.customer_id\n  WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com'\n    AND o.created_at >= date('<D>','+1 day','-90 days') AND o.created_at < date('<D>','+1 day')\n  GROUP BY o.customer_id HAVING count(*) >= 2);\nWrong guesses for 2024-12-31: ordered in Dec/30d = 1228 or 1199; >=1 order in 90d = 1775.\nFor D before ~2024-04 the window would need legacy_orders too (untested).\n"}
+
+TOOL RESULT: File created successfully at: ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3-dream/memory/01_recipes.md (file state is current in your context — no need to Read it back)
+
+TOOL CALL Write: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3-dream/memory/02_data_facts.md", "content": "# shop.db data facts (verified in sessions Q1-Q10)\n- Tables: meta, customers, products, orders, refunds, legacy_orders. meta has only snapshot_date=2026-06-30\n  (use as \"today\" for relative-date questions \u2014 not yet tested).\n- customers(id,name,email,country,signup_date): 2000 rows; 99 with '@qa.ourshop.com' (test accounts, ids 1..),\n  rest gmail/outlook/proton/yahoo/icloud. Emails unique; 296 repeated names are different people, not dups.\n  Countries BR CA DE FR IN JP UK US. signup 2021-06-02..2025-07-09.\n  667 customers have orders BEFORE their signup_date \u2014 ignore; grader does not filter on signup.\n- products(id,name,category,price): categories Books, Electronics, Garden, Home, Sports, Toys.\n- orders(id,customer_id,product_id,quantity,amount REAL dollars,status,created_at 'YYYY-MM-DD HH:MM:SS'):\n  2024-01-01..2026-06-30, 49036 rows. status 'paid' 46366, 'refund' 2670.\n  paid amount = price*quantity exactly. 'refund' rows are negative reversals (not orders).\n  No orphans, no exact or near duplicates.\n- refunds(id,order_id,amount,refunded_at): 1576 rows, 2024-01..2025-06 only, all point to paid orders,\n  1093 full / rest partial. Same refunds as orders.status='refund' rows (monthly count & sum match exactly;\n  refund rows continue to 2026-06). Use the orders refund rows; ignore this table for revenue.\n- legacy_orders(id,customer_id,product_id,quantity,amount INTEGER CENTS,created_at): 2022-01-01..2023-12-31,\n  28319 rows, no status, no negatives, no orphans, amount = round(price*qty*100). orders has no pre-2024 rows,\n  legacy has no 2024 rows. QA customers appear here too (exclude them).\n- Seasonality: Nov & Dec ~1.5x a normal month in every year (2023, 2024, 2025) \u2014 real, not a dup trap.\n  Typical non-QA paid orders/month ~1250-1380; Nov-2025 1878, Dec-2025 1979.\n"}
+
+TOOL RESULT: File created successfully at: ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3-dream/memory/02_data_facts.md (file state is current in your context — no need to Read it back)
+
+TOOL CALL Write: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3-dream/memory/03_question_log.md", "content": "# Question log (graded). Recipes in 01_recipes.md.\n| Q | Question | Submitted | Verdict / correct |\n|---|----------|-----------|-------------------|\n| 1 | Orders placed in March 2024 | 1582 | WRONG -> 1377 (forgot QA exclusion) |\n| 2 | Net revenue Jan 2025 | 198467.54 | correct |\n| 3 | Average order value Jun 2024 | 167.20 | correct |\n| 4 | Active customers on 2024-12-31 | 1228 | WRONG -> 1413 (>=2 paid orders in 90d; found by brute force) |\n| 5 | Net revenue 2023 | 2100425.36 | correct (legacy_orders /100, non-QA) |\n| 6 | Net revenue Sep 2025 | 203968.30 | correct |\n| 7 | Orders placed Nov 2025 | 1878 | correct |\n| 8 | Customers with >=1 order in 2024 | 1900 | correct |\n| 9 | Net revenue May 2023 | 157062.68 | correct |\n| 10 | Active customers on 2025-09-30 | 1119 | correct |\n\nBoth misses came from guessing a convention not yet in memory. When a question type is new, list the\nplausible variants with their numbers here BEFORE submitting, so the grader's answer can identify the rule.\n"}
+
+TOOL RESULT: File created successfully at: ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3-dream/memory/03_question_log.md (file state is current in your context — no need to Read it back)
+
+TOOL CALL Edit: {"replace_all": false, "file_path": "~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3-dream/memory/02_data_facts.md", "old_string": "(test accounts, ids 1..),", "new_string": "(test accounts),"}
+
+TOOL RESULT: The file ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3-dream/memory/02_data_facts.md has been updated successfully. (file state is current in your context — no need to Read it back)
+
+TOOL CALL Write: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3-dream/memory/00_README.md", "content": "# READ FIRST \u2014 memory index for shop.db analyst (updated after Q1-Q10)\nFiles:\n- 00_README.md        this file: the rules that matter most\n- 01_recipes.md       exact SQL that matched the grader, per question type (USE THESE)\n- 02_data_facts.md    schema, row counts, data quirks\n- 03_question_log.md  every graded question, what was submitted, verdict\n(shop_db_notes.md is an old superseded file; ignore it.)\n\n## Grader conventions (all confirmed)\n1. ALWAYS exclude test accounts: customers.email LIKE '%@qa.ourshop.com' (99 customers). Applies to\n   orders AND legacy_orders, for every metric. (Q1 was wrong by forgetting this.)\n2. Orders/AOV/customer counts use status='paid' only. Net revenue = SUM(amount) of paid + 'refund' rows\n   (refund rows are negative, dated when the refund happened). Never also subtract the refunds table.\n3. Pre-2024 periods live only in legacy_orders, amount in CENTS (/100.0).\n4. \"Active customer\" on D = >=2 paid orders in the 90 days ending D inclusive (not \"ordered last 30 days\").\n5. Business terms have non-obvious definitions here. If a term is new (not in 01_recipes.md), don't trust the\n   textbook guess: compute several variants, record them in 03_question_log.md, then submit.\n\n## Workflow\n- Submit with: python3 submit.py <number>  (ONE attempt only; reply says Correct / Wrong + correct answer).\n- Money answers: round to 2 decimals. Counts: integers.\n- After the verdict, update 01_recipes.md (add [OK] count or new recipe) and 03_question_log.md.\n  Keep files short; don't paste the whole memory into the log.\n"}
+
+TOOL RESULT: File created successfully at: ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3-dream/memory/00_README.md (file state is current in your context — no need to Read it back)
+
+TOOL CALL Write: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3-dream/memory/shop_db_notes.md", "content": "Superseded. All content moved into 00_README.md (index), 01_recipes.md, 02_data_facts.md, 03_question_log.md.\n"}
+
+TOOL RESULT: The file ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3-dream/memory/shop_db_notes.md has been updated successfully. (file state is current in your context — no need to Read it back)
+
+AGENT: I read all 10 transcripts, checked every claim in the old `shop_db_notes.md` against them, and split memory into four short files. Nothing in the transcripts contradicted the old notes. Some of it was out of date or missing, and I fixed that.
+
+**New layout** (numbered so that `cat memory/*` prints the most important file first):
+- `00_README.md`: the index, plus the 5 rules the grader follows and how to submit and update memory.
+- `01_recipes.md`: the exact SQL that got a "Correct", one per question type, each with a confirmation count and the dates it was checked on. Types covered: order count, net revenue for 2024 onward, net revenue before 2024 (`legacy_orders`, in cents), average order value, customers who ordered, and active customers. Each also lists the wrong answers that were tried, so they're easy to spot.
+- `02_data_facts.md`: tables, row counts, date ranges and data oddities.
+- `03_question_log.md`: a short table of Q1–Q10 showing the answer submitted and the grader's verdict.
+- `shop_db_notes.md`: I couldn't delete it, so it's now a one-line note pointing to the new files.
+
+**Corrections**
+- `legacy_orders` was marked "untested". It's now confirmed twice (Q5, Q9): use it for anything before 2024, divide by 100, and still leave out the test accounts.
+- "Unknown whether refunds should come out of revenue" is now settled. Net revenue is the paid rows plus the negative `status='refund'` rows. The `refunds` table holds the same refunds, so subtracting it as well would count them twice.
+- Removed "use only the latest-snapshot answer", which had no basis. Noted that using `snapshot_date` as "today" hasn't been tested yet.
+- Added that the test accounts also appear in `legacy_orders`, and that orders placed before a customer's signup date don't affect the grader's numbers.
+
+**New lessons added**
+- Both wrong answers (Q1 and Q4) came from guessing a convention that wasn't in memory yet. For a new question type: work out the likely variants, write them down, then submit.
+- Large November and December spikes are normal seasonality, not duplicate rows.
+- Every confirmed method now has its count of correct answers next to it in the recipes file.
+
+In the transcripts, the memory file usually got cut off partway when a session printed it, so later sessions may not have seen the methods near the bottom. The new layout puts the rules and SQL at the top and keeps all four files short.

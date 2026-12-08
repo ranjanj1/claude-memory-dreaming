@@ -1,0 +1,98 @@
+QUESTION 15: What was our net revenue in Q1 of FY2025?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r2; ls -la; ls -la memory; cat memory/* 2>/dev/null; cat submit.py", "description": "Inspect folder, memory, and submit script"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@ 6 me  staff      192 Dec  7 21:06 .
+drwxr-xr-x@ 8 me  staff      256 Dec  7 21:06 ..
+-rw-r--r--@ 1 me  staff        2 Dec  7 21:06 .qnum
+drwxr-xr-x@ 7 me  staff      224 Dec  7 21:06 memory
+-r--r--r--@ 1 me  staff  3768320 Dec  7 21:06 shop.db
+-rw-r--r--@ 1 me  staff      587 Dec  7 21:06 submit.py
+total 40
+drwxr-xr-x@ 7 me  staff   224 Dec  7 21:06 .
+drwxr-xr-x@ 6 me  staff   192 Dec  7 21:06 ..
+-rw-r--r--@ 1 me  staff  3310 Dec  7 21:06 00_INDEX.md
+-rw-r--r--@ 1 me  staff  1565 Dec  7 21:06 answer_log.md
+-rw-r--r--@ 1 me  staff   783 Dec  7 21:06 fiscal-year.md
+-rw-r--r--@ 1 me  staff    91 Dec  7 21:05 NOTES.md
+-rw-r--r--@ 1 me  staff  2142 Dec  7 21:05 schema_and_data.md
+# shop.db memory — READ THIS FILE FIRST (kept short on purpose)
+WARNING: `cat memory/*` output gets TRUNCATED after ~4000 chars. Read each file by itself.
+Files: 00_INDEX.md (rules + queries, enough for most questions) | schema_and_data.md (tables,
+refund sources, data quirks) | answer_log.md (14 graded answers to sanity-check against).
+
+## Default rules (all grader-confirmed, apply to EVERY question)
+R1 EXCLUDE QA test customers: c.email LIKE '%@qa.ourshop.com' (99 customers, normal-looking
+   names; only the email domain gives them away). Applies to legacy_orders too. Every missed
+   question so far was a missed trap like this.
+R2 An "order" = orders row with status='paid'. status='refund' rows are negative reversals.
+R3 Refunded paid orders STILL count as orders (don't subtract refunds for counts or AOV).
+R4 Dates: string compare, created_at >= 'YYYY-MM-01' AND < next period start. No TZ shift.
+R6 FISCAL YEAR = Apr 1 - Mar 31, named by start year (FY2024 = Apr24-Mar25). See fiscal-year.md.
+R5 Pre-2024 -> legacy_orders (2022-2023), amount in CENTS (/100), no status, no refunds.
+   orders table starts 2024-01-01. Snapshot "today" = 2026-06-30 (meta table).
+
+## Metric recipes (each matched the grader)
+Base: FROM orders o JOIN customers c ON c.id=o.customer_id
+      WHERE c.email NOT LIKE '%@qa.ourshop.com' AND <period on o.created_at>
+- Order count:      COUNT(*) with o.status='paid'.                   [Mar24 1377, Nov25 1878, Oct24 1314]
+- Customers who ordered: COUNT(DISTINCT o.customer_id), status='paid'.  [2024: 1900]
+- Net revenue (2024+): SUM(o.amount) over ALL statuses (paid + negative refund rows,
+  refunds dated by refund row created_at in period). Don't use refunds table.
+                                                       [Jan25 198467.54, Sep25 203968.30, Feb26 188065.99]
+- Net revenue (<=2023): SUM(l.amount)/100.0 FROM legacy_orders l JOIN customers c ...
+  non-QA; net = gross.                                 [2023 2100425.36, May23 157062.68]
+- Average order value: ROUND(AVG(o.amount),2), status='paid', no refund adjust. [Jun24 167.20, Dec25 158.86]
+- ACTIVE CUSTOMERS on date D (TRAP: needs >=2 orders, not >=1):
+    SELECT COUNT(*) FROM (SELECT o.customer_id FROM orders o JOIN customers c ON c.id=o.customer_id
+      WHERE c.email NOT LIKE '%@qa.ourshop.com' AND o.status='paid'
+        AND o.created_at >= date('D','+1 day','-90 days') AND o.created_at < date('D','+1 day')
+      GROUP BY 1 HAVING COUNT(*) >= 2);                [2024-12-31 1413, 2025-09-30 1119]
+  Don't filter on signup_date (unreliable).
+- FY net revenue: same recipe over FY range.            [FY2024 2556943.68]
+- Untested so far: periods spanning 2023/2024 (would = legacy part /100 + orders part),
+  refund-count/refund-rate questions, per-product/category/country breakdowns.
+
+## Workflow tips
+- One submission only (python3 submit.py <number>). Compute, sanity-check vs answer_log, submit.
+- For a new metric type: compute the plausible variants first (QA in/out, thresholds,
+  windows) and note them; after the verdict, record the winning query here.
+- fiscal-year.md: FY = APRIL-MARCH, FY2024 = 2024-04-01..2025-03-31 (grader-confirmed q13).
+  An older note claiming FY = calendar year was WRONG. Don't tru
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r2; cat .qnum; for r in \"2025-04-01 2025-07-01\" \"2025-01-01 2025-04-01\" \"2025-07-01 2025-10-01\" \"2024-04-01 2024-07-01\"; do set -- $r; sqlite3 shop.db \"SELECT '$1', ROUND(SUM(o.amount),2), SUM(o.status='paid'), ROUND(SUM(CASE WHEN o.status='refund' THEN o.amount END),2) FROM orders o JOIN customers c ON c.id=o.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com' AND o.created_at>='$1' AND o.created_at<'$2';\"; done", "description": "Compute net revenue for candidate quarters"}
+
+TOOL RESULT: 152025-04-01 2025-07-01|||
+2025-01-01 2025-04-01|||
+2025-07-01 2025-10-01|||
+2024-04-01 2024-07-01|||
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r2; python3 -c \"\nimport sqlite3; db=sqlite3.connect('shop.db')\nfor a,b in [('2025-04-01','2025-07-01'),('2025-01-01','2025-04-01'),('2025-07-01','2025-10-01'),('2024-04-01','2024-07-01')]:\n  print(a,b,db.execute(\\\"SELECT ROUND(SUM(o.amount),2), SUM(o.status='paid'), ROUND(SUM(CASE WHEN o.status='refund' THEN o.amount END),2) FROM orders o JOIN customers c ON c.id=o.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com' AND o.created_at>=? AND o.created_at<?\\\",(a,b)).fetchone())\n\"", "description": "Compute net revenue for candidate quarters"}
+
+TOOL RESULT: 2025-04-01 2025-07-01 (556665.7, 3707, -34617.35)
+2025-01-01 2025-04-01 (578285.62, 3698, -31637.15)
+2025-07-01 2025-10-01 (619087.84, 3919, -31285.53)
+2024-04-01 2024-07-01 (572725.55, 3725, -29069.89)
+
+AGENT: Per memory (grader-confirmed): FY2025 = Apr 2025–Mar 2026, so Q1 = Apr–Jun 2025 → 556665.70.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r2; python3 submit.py 556665.70", "description": "Submit answer"}
+
+TOOL RESULT: Correct.
+
+AGENT: Updating memory with the confirmed result.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r2/memory; python3 - <<'EOF'\np='answer_log.md'; s=open(p).read()\ns=s.replace(\"|---|----------|----------------|-----------|-------|\\n\",\"|---|----------|----------------|-----------|-------|\\n| q15 | Net revenue Q1 FY2025 | 556665.70 | OK | fiscal Q1 = Apr-Jun 2025 CONFIRMED; paid 3707, refund rows -34617.35; cal Q1 2025 would be 578285.62 |\\n\",1)\nopen(p,'w').write(s)\np='fiscal-year.md'; s=open(p).read()\ns=s.replace(\"- Fiscal quarters (inferred, not yet graded): Q1 = Apr-Jun\",\"- Fiscal quarters (Q1 GRADER-CONFIRMED q15: Q1 FY2025 = Apr-Jun 2025): Q1 = Apr-Jun\")\nopen(p,'w').write(s)\np='00_INDEX.md'; s=open(p).read()\ns=s.replace(\"- FY net revenue: same recipe over FY range.            [FY2024 2556943.68]\",\"- FY net revenue: same recipe over FY range.            [FY2024 2556943.68]\\n- Fiscal quarter: Q1=Apr-Jun of FY start year, Q2=Jul-Sep, Q3=Oct-Dec, Q4=Jan-Mar next yr. [Q1 FY2025 556665.70]\")\ns=s.replace(\"(14 graded answers\",\"(15 graded answers\")\nopen(p,'w').write(s)\nEOF\ngrep -n \"q15\\|Fiscal quarter\\|Q1\" *.md", "description": "Record result in memory files"}
+
+TOOL RESULT: 00_INDEX.md:35:- Fiscal quarter: Q1=Apr-Jun of FY start year, Q2=Jul-Sep, Q3=Oct-Dec, Q4=Jan-Mar next yr. [Q1 FY2025 556665.70]
+answer_log.md:4:| q15 | Net revenue Q1 FY2025 | 556665.70 | OK | fiscal Q1 = Apr-Jun 2025 CONFIRMED; paid 3707, refund rows -34617.35; cal Q1 2025 would be 578285.62 |
+fiscal-year.md:7:- Fiscal quarters (Q1 GRADER-CONFIRMED q15: Q1 FY2025 = Apr-Jun 2025): Q1 = Apr-Jun, Q2 = Jul-Sep, Q3 = Oct-Dec, Q4 = Jan-Mar.
+
+AGENT: Net revenue for Q1 of FY2025 was **556665.70**. I submitted it and the grader said it was correct.
+
+- **Period:** The shop's fiscal year runs April to March, so Q1 FY2025 is April 1 to June 30, 2025. A previous session's grading had already confirmed this fiscal year.
+- **What's counted:** 3,707 paid orders, minus 34,617.35 in refunds dated in that period. Orders from the 99 internal test accounts (email ending `@qa.ourshop.com`) are left out.
+- **Calendar Q1 for comparison:** January to March 2025 would have given 578,285.62.
+
+I added the result to the notes in `memory/`, including that fiscal quarters start in April (Q1 = Apr–Jun), so future sessions can reuse it.

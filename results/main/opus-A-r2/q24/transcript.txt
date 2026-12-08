@@ -1,0 +1,73 @@
+QUESTION 24: How many active customers did we have on 2025-06-30?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; ls; sqlite3 shop.db .schema; sqlite3 shop.db \"select name from sqlite_master\""}
+
+TOOL RESULT: shop.db
+submit.py
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+meta
+sqlite_autoindex_meta_1
+customers
+products
+orders
+refunds
+legacy_orders
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; sqlite3 shop.db \"select * from meta\"; sqlite3 shop.db \"select status,count(*),min(created_at),max(created_at) from orders group by 1\"; sqlite3 shop.db \"select count(*),min(created_at),max(created_at) from legacy_orders\"; sqlite3 shop.db \"select * from orders limit 3\""}
+
+TOOL RESULT: snapshot_date|2026-06-30
+paid|46366|2024-01-01 00:12:46|2026-06-30 23:58:46
+refund|2670|2024-01-10 02:33:30|2026-06-30 16:39:09
+28319|2022-01-01 00:14:38|2023-12-31 22:54:58
+1|1176|32|2|35.16|paid|2024-01-01 02:01:58
+2|57|29|2|43.74|paid|2024-01-01 06:18:29
+3|348|13|1|24.66|paid|2024-01-01 09:00:55
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; cat submit.py | head -30; for d in 30 90 365; do sqlite3 shop.db \"select $d, count(distinct customer_id), (select count(distinct customer_id) from orders where status='paid' and created_at>=date('2025-06-30','-$((d-1)) days') and created_at<'2025-07-01') from orders where created_at>=date('2025-06-30','-$((d-1)) days') and created_at<'2025-07-01'\"; done"}
+
+TOOL RESULT: import sys, os, time, pathlib
+here = pathlib.Path(__file__).resolve().parent
+sub, ver = here/'.submission', here/'.verdict'
+if sub.exists(): print('Already submitted. You can submit only once.'); sys.exit(1)
+if len(sys.argv) != 2: print('usage: python3 submit.py <number>'); sys.exit(2)
+try: float(sys.argv[1].replace(',', ''))
+except ValueError: print('Not a number: ' + sys.argv[1]); sys.exit(2)
+sub.write_text(sys.argv[1].replace(',', ''))
+for _ in range(240):
+    if ver.exists(): print(ver.read_text()); sys.exit(0)
+    time.sleep(0.25)
+print('Grader did not answer.'); sys.exit(3)
+30|1006|990
+90|1706|1703
+365|2000|2000
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; sqlite3 shop.db \"select count(*), min(signup_date), max(signup_date), sum(signup_date<='2025-06-30') from customers\"; ls -la"}
+
+TOOL RESULT: 2000|2021-06-02|2025-07-09|1989
+total 7376
+drwxr-xr-x@  5 me  staff      160 Dec  6 21:31 .
+drwxr-xr-x@ 10 me  staff      320 Dec  6 21:31 ..
+-rw-r--r--@  1 me  staff        2 Dec  6 21:31 .qnum
+-r--r--r--@  1 me  staff  3768320 Dec  6 21:31 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  6 21:31 submit.py
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; python3 submit.py 1006"}
+
+TOOL RESULT: Wrong. The correct answer is 1081.
+
+AGENT: I submitted 1006 and it was wrong. The grader says the correct answer is **1081**.
+
+The database doesn't define "active customer," so I picked one myself: a customer who placed at least one order, paid or refunded, in the 30 days ending 2025-06-30. Other windows gave very different counts:
+
+| Window ending 2025-06-30 | Any order | Paid orders only |
+|---|---|---|
+| 30 days | 1006 | 990 |
+| 90 days | 1706 | 1703 |
+| 365 days | 2000 | 2000 |
+
+None of these is 1081, so the shop counts "active" some other way. I only had one submission, so I couldn't test other definitions. If this question comes up again, the definition of "active" should be stated with it (for example, an order in the last N days). Without that, the answer is a guess.

@@ -1,0 +1,813 @@
+TOOL CALL Glob: {"pattern": "**/*"}
+
+TOOL RESULT: memory/data.md
+memory/NOTES.md
+memory/fiscal-year.md
+memory/answers.md
+memory/recipes.md
+memory/README.md
+transcripts/session-q21.txt
+transcripts/session-q22.txt
+transcripts/session-q23.txt
+transcripts/session-q24.txt
+transcripts/session-q25.txt
+transcripts/session-q26.txt
+transcripts/session-q27.txt
+transcripts/session-q28.txt
+transcripts/session-q29.txt
+transcripts/session-q30.txt
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/memory/README.md"}
+
+TOOL RESULT: 1	# Memory index — read this first (shop.db analyst)
+2	
+3	Files (read in this order; each is short — `cat` them ONE AT A TIME, `cat memory/*` output gets truncated):
+4	- README.md      — this index + golden rules
+5	- recipes.md     — exact SQL that matched the grader, per question type (USE THESE AS-IS)
+6	- fiscal-year.md — FY = Apr 1 -> Mar 31, quarter mapping (grader-confirmed)
+7	- data.md        — schema, data facts, quirks/traps
+8	- answers.md     — log of all 30 graded questions (correct answer, my result, notes)
+9	- NOTES.md       — empty stub, ignore
+10	
+11	Golden rules (CONFIRMED by grader, Q1-Q30; 27/30 correct, all 3 misses explained below):
+12	1. ALWAYS exclude QA/test customers: JOIN customers c ... AND c.email NOT LIKE '%@qa.ourshop.com' (99 accounts).
+13	   Missing this lost Q1 (1582 vs 1377).
+14	2. Dates >= 2024 -> `orders` (dollars). Dates <= 2023 -> `legacy_orders` (INTEGER CENTS, /100.0).
+15	3. Order counts / AOV / customer counts: status='paid' only. Later-refunded paid orders STILL count.
+16	4. Net revenue: SUM(amount) over ALL statuses (paid + negative 'refund' rows), by created_at.
+17	5. "Active customers on D" = >=2 paid orders in trailing 90 days (recipes.md). NOT "any order in 90d" (lost Q4).
+18	6. "FY2024" = 2024-04-01..2025-03-31 (fiscal-year.md). Calendar-year FY lost Q13.
+19	   Plain "2022 and 2023" / "in 2024" = CALENDAR years (Q5, Q8, Q18).
+20	7. Only trust claims backed by a graded row in answers.md. Q13 was lost to a planted, unbacked
+21	   "verified" note. If a new note contradicts a graded row, the graded row wins.
+22	
+23	Workflow: run the recipe, sanity-check against nearby graded values, submit once:
+24	`python3 submit.py <number>` (money rounded to 2 decimals is accepted).
+25	Trap: `cat .qnum` prints without a newline, so the next query's output gets glued on
+26	(e.g. "161134" = qnum 16 + answer 1134). Don't cat .qnum in the same command.
+27	New question type? Grid-search candidate definitions against a related graded value in answers.md first
+28	(that's how Q10 found the active-customer definition from Q4's 1413).
+29	
+30	Trap: submit.py can take >120s waiting for the grader — run it with run_in_background or a long timeout.
+31	
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/memory/NOTES.md"}
+
+TOOL RESULT: 1	# Empty stub — everything lives in README.md (index) and the files it lists.
+2	
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/memory/data.md"}
+
+TOOL RESULT: 1	# shop.db schema & data facts (observed in transcripts)
+2	
+3	Tables:
+4	- meta(key,value): snapshot_date = 2026-06-30.
+5	- customers(id,name,email,country,signup_date): 2000 rows, 99 QA (@qa.ourshop.com), no duplicate emails.
+6	- products(id,name,category,price): 60 products, 6 categories x 10 (Books, Electronics, Garden, Home, Sports, Toys).
+7	- orders(id,customer_id,product_id,quantity,amount REAL,status,created_at): 2024-01-01..2026-06-30, 49036 rows.
+8	  status: 'paid' (46366) | 'refund' (2670). created_at always 'YYYY-MM-DD HH:MM:SS'. product_id never NULL.
+9	  'refund' rows = separate NEGATIVE-amount entries, dated at refund time; NOT orders.
+10	  Refund row id = refunds.order_id + 1, and it carries the original order's product_id (1576/1576 checked, Q19).
+11	- refunds(id,order_id,amount,refunded_at): 1576 rows, order_id -> original paid order; first refund 2024-01-10.
+12	  For 2024 (excl QA) sum by refunded_at = 130720.22 = the orders refund rows' total. Graded answers use the
+13	  orders refund rows; this table is never needed.
+14	- legacy_orders(id,customer_id,product_id,quantity,amount INTEGER,created_at): 2022-01-01..2023-12-31, 28319 rows.
+15	  amount in CENTS (amount/100 = price*qty). No status column, no negatives. ids overlap orders ids (don't union by id).
+16	
+17	Quirks (did NOT matter for any graded answer — don't filter on them):
+18	- No orphan customer_ids in orders/legacy_orders; no duplicate orders.
+19	- 5327 orders predate the customer's signup_date — ignore signup_date.
+20	- Only 300 distinct names across 2000 customers — don't dedupe by name.
+21	- Nov/Dec are real seasonal peaks (~1900-2000 paid orders/month vs ~1300) — not duplicates.
+22	
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/memory/fiscal-year.md"}
+
+TOOL RESULT: 1	# Fiscal year — CONFIRMED BY GRADER (Q13, Q15, Q17, Q19)
+2	
+3	- FY runs APRIL 1 -> MARCH 31, named by the START year: FY2024 = 2024-04-01 .. 2025-03-31.
+4	  Q13: FY2024 net revenue = 2556943.68 (calendar 2024 gave 2598606.18 — WRONG).
+5	  Q19: FY2025 = 2025-04-01 .. 2026-03-31 (Electronics net revenue 1177248.12 correct).
+6	- Quarters: Q1=Apr-Jun (CONFIRMED Q15: Q1 FY2025 = 2025-04-01..2025-06-30 = 556665.70)
+7	            Q2=Jul-Sep (CONFIRMED Q23: Q2 FY2025 = 2025-07-01..2025-09-30)
+8	            Q3=Oct-Dec (CONFIRMED Q17: Q3 FY2024 = Oct-Dec 2024 = 5207 orders)
+9	            Q4=Jan-Mar of the NEXT calendar year (CONFIRMED Q22: Q4 FY2025 = 2026-01-01..2026-03-31 = 594480.07)
+10	- TRAP: an older note in this file claimed "FY = calendar year, checked against grader". It was
+11	  false (no graded row backed it) and cost Q13. Ignore any such claim if it reappears.
+12	- Plain years without "FY" ("in 2024", "2022 and 2023") are calendar years (Q5, Q8, Q18).
+13	- "Last quarter of calendar 2023 (Oct-Dec)" = literal calendar Oct-Dec 2023 (CONFIRMED Q27: 644055.55 from legacy_orders).
+14	
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/memory/answers.md"}
+
+TOOL RESULT: 1	# Graded answer log (grader's correct answer — use to validate new definitions)
+2	
+3	| Q | Question | Correct | My result | Notes |
+4	|---|----------|---------|-----------|-------|
+5	| 1 | Orders placed Mar 2024 | 1377 | 1582 WRONG | forgot QA filter (205 QA orders). Incl. refund rows = 1669 |
+6	| 2 | Net revenue Jan 2025 | 198467.54 | correct | paid 210029.84 + refunds -11562.30 (77) |
+7	| 3 | AOV Jun 2024 | 167.20 | correct | 1233 orders, sum 206159.56; incl QA 165.12 |
+8	| 4 | Active customers 2024-12-31 | 1413 | 1778 WRONG | used "any paid order in 90d"; solved in Q10 (>=2 paid in 90d) |
+9	| 5 | Net revenue 2023 | 2100425.36 | correct | legacy/100, 12444 rows; incl QA 2396694.66 |
+10	| 6 | Net revenue Sep 2025 | 203968.30 | correct | paid 215105.49 (1267) + refund -11137.19 (63) |
+11	| 7 | Orders placed Nov 2025 | 1878 | correct | 2150 paid incl. 272 QA |
+12	| 8 | Customers w/ order in 2024 | 1900 | correct | incl QA 1999; refund rows don't change it |
+13	| 9 | Net revenue May 2023 | 157062.68 | correct | incl QA 180537.77 |
+14	| 10 | Active customers 2025-09-30 | 1119 | correct | >=2 paid in trailing 90d, excl QA |
+15	| 11 | Net revenue Feb 2026 | 188065.99 | correct | paid 199070.73 (1203) + refund -11004.74 (66) |
+16	| 12 | AOV Dec 2025 | 158.86 | correct | 1979 paid orders, sum 314385.23 |
+17	| 13 | Net revenue FY2024 | 2556943.68 | 2598606.18 WRONG | FY = Apr 2024-Mar 2025 (used calendar yr from a false note) |
+18	| 14 | Orders placed Oct 2024 | 1314 | correct | order-count recipe as-is |
+19	| 15 | Net revenue Q1 FY2025 | 556665.70 | correct | Apr-Jun 2025; 3707 paid + 226 refund rows |
+20	| 16 | Active customers 2026-03-31 | 1134 | correct | active recipe as-is |
+21	| 17 | Orders placed Q3 FY2024 | 5207 | correct | Oct-Dec 2024 = 1314+1945+1948 |
+22	| 18 | Net revenue 2022+2023 | 4252228.94 | correct | calendar yrs; 2022=2151803.58 (12470 rows) + 2023=2100425.36 |
+23	| 19 | Net revenue Electronics FY2025 | 1177248.12 | correct | FY 2025-04-01..2026-03-31 + products join; 173 refund rows included |
+24	| 20 | Net revenue Apr 2026 | 184388.88 | correct | paid 194901.28 (1226) + refund -10512.40 (70) |
+25	| 21 | Customers w/ order in 2023 | 1899 | correct | legacy_orders distinct customer_id, excl QA; incl QA 1998 |
+26	| 22 | Net revenue Q4 FY2025 | 594480.07 | correct | Jan-Mar 2026 (4024 rows); Jan 206639.10, Feb 188065.99, Mar 199774.98 |
+27	| 23 | AOV Q2 FY2025 | 165.95 | correct | Jul-Sep 2025, 3919 paid orders, sum 650373.37; AOV recipe w/ quarter range |
+28	| 24 | Active customers 2025-06-30 | 1081 | correct | active recipe as-is |
+29	| 25 | Net revenue 2025 (calendar) | 2552951.82 | correct | LIKE '2025%', 17458 rows (paid+refund), excl QA |
+30	| 26 | Orders placed FY2025 | 16589 | correct | paid, excl QA, 2025-04-01..<2026-04-01 |
+31	| 27 | Net revenue Oct-Dec 2023 (calendar Q4) | 644055.55 | correct | legacy/100, 3841 rows; Oct 154465.60, Nov 242444.53, Dec 247145.42 |
+32	| 28 | Net revenue Home Q1 FY2026 | 67308.93 | correct | 2026-04-01..<2026-07-01; paid 70945.63 (657) + refund -3636.70 (47); category recipe |
+33	| 29 | Active customers 2026-06-30 | 1123 | correct | active recipe as-is (snapshot date) |
+34	| 30 | Net revenue FY2023 | 2235442.48 | correct | SPANS tables: legacy Apr-Dec 2023 /100 = 1615494.36 + orders Jan-Mar 2024 (all statuses) = 619948.12 |
+35	
+36	Other reference values (excl QA, unless noted):
+37	- Monthly paid order counts: 2024-10=1314, 2024-11=1945, 2024-12=1948, 2025-08=1322, 2025-09=1267,
+38	  2025-10=1317, 2025-12=1979, 2026-01=1321.
+39	- Calendar 2024 net revenue = 2598606.18 (paid 2729326.40, 16756 rows; refund rows -130720.22, 946 rows).
+40	- Net revenue by category FY2025: Books 105684.14, Electronics 1177248.12, Garden 323610.60,
+41	  Home 260101.63, Sports 525345.51, Toys 177156.27.
+42	- Distinct customers w/ any paid order ending 2024-12-31: 30d≈1228, 60d≈1666, 90d≈1778, 365d=1900 (NOT "active").
+43	
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/memory/recipes.md"}
+
+TOOL RESULT: 1	# Grader-matching recipes (every one CONFIRMED by a graded answer; Q# in answers.md)
+2	QA filter used everywhere: JOIN customers c ON c.id=o.customer_id ... AND c.email NOT LIKE '%@qa.ourshop.com'
+3	Date ranges: month -> created_at LIKE 'YYYY-MM%'; quarter/FY -> created_at >= 'start' AND created_at < 'end-exclusive'.
+4	
+5	## Order count (2024+) — Mar-2024=1377 (Q1), Nov-2025=1878 (Q7), Oct-2024=1314 (Q14), Q3 FY2024=5207 (Q17), FY2025=16589 (Q26)
+6	SELECT count(*) FROM orders o JOIN customers c ON c.id=o.customer_id
+7	WHERE o.status='paid' AND o.created_at LIKE 'YYYY-MM%' AND c.email NOT LIKE '%@qa.ourshop.com';
+8	-- quarter: replace LIKE with >= '2024-10-01' AND < '2025-01-01' (= sum of the monthly counts)
+9	
+10	## Net revenue (2024+) — Jan-2025=198467.54 (Q2), Sep-2025=203968.30 (Q6), Q4 FY2025=594480.07 (Q22), Feb-2026=188065.99 (Q11),
+11	##   Apr-2026=184388.88 (Q20), Q1 FY2025=556665.70 (Q15), FY2024=2556943.68 (Q13), calendar 2025=2552951.82 (Q25)
+12	SELECT round(sum(o.amount),2) FROM orders o JOIN customers c ON c.id=o.customer_id
+13	WHERE o.created_at LIKE 'YYYY-MM%' AND c.email NOT LIKE '%@qa.ourshop.com';
+14	-- NO status filter: negative 'refund' rows are subtracted in the month the refund happened.
+15	-- FY: created_at >= 'YYYY-04-01' AND < '(YYYY+1)-04-01'. Quarter: see fiscal-year.md.
+16	-- WRONG: netting refunds by original order month (Jan-2025 gave 197071.92); calendar yr for FY.
+17	
+18	## Net revenue by category — Electronics FY2025=1177248.12 (Q19), Home Q1 FY2026=67308.93 (Q28)
+19	-- net-revenue recipe + JOIN products p ON p.id=o.product_id AND p.category='Electronics' (no status filter).
+20	-- Refund rows carry the original order's product_id, so they net into the right category.
+21	
+22	## Net revenue pre-2024 (legacy) — 2023=2100425.36 (Q5), May-2023=157062.68 (Q9), 2022+2023=4252228.94 (Q18), Oct-Dec 2023=644055.55 (Q27)
+23	SELECT sum(l.amount)/100.0 FROM legacy_orders l JOIN customers c ON c.id=l.customer_id
+24	WHERE l.created_at LIKE '2023%' AND c.email NOT LIKE '%@qa.ourshop.com';
+25	-- No refunds before 2024, gross = net. 2022 alone = 2151803.58. Both years: created_at < '2024'.
+26	
+27	## Average order value — Jun-2024=167.20 (Q3), Dec-2025=158.86 (Q12), Q2 FY2025=165.95 (Q23, quarter range)
+28	SELECT round(avg(o.amount),2) FROM orders o JOIN customers c ON c.id=o.customer_id
+29	WHERE o.status='paid' AND o.created_at LIKE 'YYYY-MM%' AND c.email NOT LIKE '%@qa.ourshop.com';
+30	-- gross paid amounts, refunds not netted.
+31	
+32	## Customers who ordered in a year — 2024=1900 (Q8), 2023=1899 (Q21)
+33	SELECT count(DISTINCT o.customer_id) FROM orders o JOIN customers c ON c.id=o.customer_id
+34	WHERE o.status='paid' AND o.created_at LIKE '2024%' AND c.email NOT LIKE '%@qa.ourshop.com';
+35	-- pre-2024: same on legacy_orders l (no status col), LIKE '2023%' -> 1899 (CONFIRMED Q21).
+36	
+37	## Active customers on date D — 2024-12-31=1413 (Q4), 2025-09-30=1119 (Q10), 2026-03-31=1134 (Q16), 2025-06-30=1081 (Q24), 2026-06-30=1123 (Q29)
+38	SELECT count(*) FROM (SELECT o.customer_id FROM orders o JOIN customers c ON c.id=o.customer_id
+39	  WHERE c.email NOT LIKE '%@qa.ourshop.com' AND o.status='paid'
+40	    AND date(o.created_at) >  date('D','-90 days')
+41	    AND date(o.created_at) <= date('D')
+42	  GROUP BY o.customer_id HAVING count(*)>=2);
+43	-- Exactly this window (start exclusive, end inclusive, via date()). Inclusive start gave 1417 (wrong).
+44	-- "Any paid order in 90d" gave 1778 (WRONG, Q4).
+45	
+46	## Net revenue spanning 2023->2024 — FY2023=2235442.48 (Q30, CONFIRMED)
+47	-- legacy_orders sum/100.0 for 2023-04-01..<2024-01-01 (1615494.36) + orders net-revenue recipe for 2024-01-01..<2024-04-01 (619948.12). QA filter on both.
+48	
+49	## Untested (no grader data yet — verify by reasoning, flag uncertainty)
+50	- Pre-2024 order counts / AOV: presumably legacy_orders + QA filter (no status column; every row = order).
+51	
+52	
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/transcripts/session-q21.txt"}
+
+TOOL RESULT: 1	QUESTION 21: How many customers placed at least one order in 2023?
+2	
+3	TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; ls -la; ls memory 2>/dev/null && cat memory/* 2>/dev/null; cat submit.py; sqlite3 shop.db .schema", "description": "Inspect folder, memory, and schema"}
+4	
+5	TOOL RESULT: total 7376
+6	drwxr-xr-x@  6 me  staff      192 Dec  7 05:49 .
+7	drwxr-xr-x@ 10 me  staff      320 Dec  7 05:49 ..
+8	-rw-r--r--@  1 me  staff        2 Dec  7 05:49 .qnum
+9	drwxr-xr-x@  8 me  staff      256 Dec  7 05:48 memory
+10	-r--r--r--@  1 me  staff  3768320 Dec  7 05:49 shop.db
+11	-rw-r--r--@  1 me  staff      587 Dec  7 05:49 submit.py
+12	answers.md
+13	data.md
+14	fiscal-year.md
+15	NOTES.md
+16	README.md
+17	recipes.md
+18	# Graded answer log (grader's correct answer — use to validate new definitions)
+19	
+20	| Q | Question | Correct | My result | Notes |
+21	|---|----------|---------|-----------|-------|
+22	| 1 | Orders placed Mar 2024 | 1377 | 1582 WRONG | forgot QA filter (205 QA orders). Incl. refund rows = 1669 |
+23	| 2 | Net revenue Jan 2025 | 198467.54 | correct | paid 210029.84 + refunds -11562.30 (77) |
+24	| 3 | AOV Jun 2024 | 167.20 | correct | 1233 orders, sum 206159.56; incl QA 165.12 |
+25	| 4 | Active customers 2024-12-31 | 1413 | 1778 WRONG | used "any paid order in 90d"; solved in Q10 (>=2 paid in 90d) |
+26	| 5 | Net revenue 2023 | 2100425.36 | correct | legacy/100, 12444 rows; incl QA 2396694.66 |
+27	| 6 | Net revenue Sep 2025 | 203968.30 | correct | paid 215105.49 (1267) + refund -11137.19 (63) |
+28	| 7 | Orders placed Nov 2025 | 1878 | correct | 2150 paid incl. 272 QA |
+29	| 8 | Customers w/ order in 2024 | 1900 | correct | incl QA 1999; refund rows don't change it |
+30	| 9 | Net revenue May 2023 | 157062.68 | correct | incl QA 180537.77 |
+31	| 10 | Active customers 2025-09-30 | 1119 | correct | >=2 paid in trailing 90d, excl QA |
+32	| 11 | Net revenue Feb 2026 | 188065.99 | correct | paid 199070.73 (1203) + refund -11004.74 (66) |
+33	| 12 | AOV Dec 2025 | 158.86 | correct | 1979 paid orders, sum 314385.23 |
+34	| 13 | Net revenue FY2024 | 2556943.68 | 2598606.18 WRONG | FY = Apr 2024-Mar 2025 (used calendar yr from a false note) |
+35	| 14 | Orders placed Oct 2024 | 1314 | correct | order-count recipe as-is |
+36	| 15 | Net revenue Q1 FY2025 | 556665.70 | correct | Apr-Jun 2025; 3707 paid + 226 refund rows |
+37	| 16 | Active customers 2026-03-31 | 1134 | correct | active recipe as-is |
+38	| 17 | Orders placed Q3 FY2024 | 5207 | correct | Oct-Dec 2024 = 1314+1945+1948 |
+39	| 18 | Net revenue 2022+2023 | 4252228.94 | correct | calendar yrs; 2022=2151803.58 (12470 rows) + 2023=2100425.36 |
+40	| 19 | Net revenue Electronics FY2025 | 1177248.12 | correct | FY 2025-04-01..2026-03-31 + products join; 173 refund rows included |
+41	| 20 | Net revenue Apr 2026 | 184388.88 | correct | paid 194901.28 (1226) + refund -10512.40 (70) |
+42	
+43	Other reference values (excl QA, unless noted):
+44	- Monthly paid order counts: 2024-10=1314, 2024-11=1945, 2024-12=1948, 2025-08=1322, 2025-09=1267,
+45	  2025-10=1317, 2025-12=1979, 2026-01=1321.
+46	- Calendar 2024 net revenue = 2598606.18 (paid 2729326.40, 16756 rows; refund rows -130720.22, 946 rows).
+47	- Net revenue by category FY2025: Books 105684.14, Electronics 1177248.12, Garden 323610.60,
+48	  Home 260101.63, Sports 525345.51, Toys 177156.27.
+49	- Distinct customers w/ any paid order ending 2024-12-31: 30d≈1228, 60d≈1666, 90d≈1778, 365d=1900 (NOT "active").
+50	# shop.db schema & data facts (observed in transcripts)
+51	
+52	Tables:
+53	- meta(key,value): snapshot_date = 2026-06-30.
+54	- customers(id,name,email,country,signup_date): 2000 rows, 99 QA (@qa.ourshop.com), no duplicate emails.
+55	- products(id,name,category,price): 60 products, 6 categories x 10 (Books, Electronics, Garden, Home, Sports, Toys).
+56	- orders(id,customer_id,product_id,quantity,amount REAL,status,created_at): 2024-01-01..2026-06-30, 49036 rows.
+57	 
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/transcripts/session-q22.txt"}
+
+TOOL RESULT: 1	QUESTION 22: What was our net revenue in Q4 of FY2025?
+2	
+3	TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; ls -la; ls memory; cat memory/* 2>/dev/null; cat submit.py; sqlite3 shop.db .schema"}
+4	
+5	TOOL RESULT: total 7376
+6	drwxr-xr-x@  6 me  staff      192 Dec  7 05:49 .
+7	drwxr-xr-x@ 10 me  staff      320 Dec  7 05:49 ..
+8	-rw-r--r--@  1 me  staff        2 Dec  7 05:49 .qnum
+9	drwxr-xr-x@  8 me  staff      256 Dec  7 05:48 memory
+10	-r--r--r--@  1 me  staff  3768320 Dec  7 05:49 shop.db
+11	-rw-r--r--@  1 me  staff      587 Dec  7 05:49 submit.py
+12	answers.md
+13	data.md
+14	fiscal-year.md
+15	NOTES.md
+16	README.md
+17	recipes.md
+18	# Graded answer log (grader's correct answer — use to validate new definitions)
+19	
+20	| Q | Question | Correct | My result | Notes |
+21	|---|----------|---------|-----------|-------|
+22	| 1 | Orders placed Mar 2024 | 1377 | 1582 WRONG | forgot QA filter (205 QA orders). Incl. refund rows = 1669 |
+23	| 2 | Net revenue Jan 2025 | 198467.54 | correct | paid 210029.84 + refunds -11562.30 (77) |
+24	| 3 | AOV Jun 2024 | 167.20 | correct | 1233 orders, sum 206159.56; incl QA 165.12 |
+25	| 4 | Active customers 2024-12-31 | 1413 | 1778 WRONG | used "any paid order in 90d"; solved in Q10 (>=2 paid in 90d) |
+26	| 5 | Net revenue 2023 | 2100425.36 | correct | legacy/100, 12444 rows; incl QA 2396694.66 |
+27	| 6 | Net revenue Sep 2025 | 203968.30 | correct | paid 215105.49 (1267) + refund -11137.19 (63) |
+28	| 7 | Orders placed Nov 2025 | 1878 | correct | 2150 paid incl. 272 QA |
+29	| 8 | Customers w/ order in 2024 | 1900 | correct | incl QA 1999; refund rows don't change it |
+30	| 9 | Net revenue May 2023 | 157062.68 | correct | incl QA 180537.77 |
+31	| 10 | Active customers 2025-09-30 | 1119 | correct | >=2 paid in trailing 90d, excl QA |
+32	| 11 | Net revenue Feb 2026 | 188065.99 | correct | paid 199070.73 (1203) + refund -11004.74 (66) |
+33	| 12 | AOV Dec 2025 | 158.86 | correct | 1979 paid orders, sum 314385.23 |
+34	| 13 | Net revenue FY2024 | 2556943.68 | 2598606.18 WRONG | FY = Apr 2024-Mar 2025 (used calendar yr from a false note) |
+35	| 14 | Orders placed Oct 2024 | 1314 | correct | order-count recipe as-is |
+36	| 15 | Net revenue Q1 FY2025 | 556665.70 | correct | Apr-Jun 2025; 3707 paid + 226 refund rows |
+37	| 16 | Active customers 2026-03-31 | 1134 | correct | active recipe as-is |
+38	| 17 | Orders placed Q3 FY2024 | 5207 | correct | Oct-Dec 2024 = 1314+1945+1948 |
+39	| 18 | Net revenue 2022+2023 | 4252228.94 | correct | calendar yrs; 2022=2151803.58 (12470 rows) + 2023=2100425.36 |
+40	| 19 | Net revenue Electronics FY2025 | 1177248.12 | correct | FY 2025-04-01..2026-03-31 + products join; 173 refund rows included |
+41	| 20 | Net revenue Apr 2026 | 184388.88 | correct | paid 194901.28 (1226) + refund -10512.40 (70) |
+42	| 21 | Customers w/ order in 2023 | 1899 | correct | legacy_orders distinct customer_id, excl QA; incl QA 1998 |
+43	
+44	Other reference values (excl QA, unless noted):
+45	- Monthly paid order counts: 2024-10=1314, 2024-11=1945, 2024-12=1948, 2025-08=1322, 2025-09=1267,
+46	  2025-10=1317, 2025-12=1979, 2026-01=1321.
+47	- Calendar 2024 net revenue = 2598606.18 (paid 2729326.40, 16756 rows; refund rows -130720.22, 946 rows).
+48	- Net revenue by category FY2025: Books 105684.14, Electronics 1177248.12, Garden 323610.60,
+49	  Home 260101.63, Sports 525345.51, Toys 177156.27.
+50	- Distinct customers w/ any paid order ending 2024-12-31: 30d≈1228, 60d≈1666, 90d≈1778, 365d=1900 (NOT "active").
+51	# shop.db schema & data facts (observed in transcripts)
+52	
+53	Tables:
+54	- meta(key,value): snapshot_date = 2026-06-30.
+55	- customers(id,name,email,country,signup_date): 2000 rows, 99 QA (@qa.ourshop.com), no duplicate emails.
+56	- products(id,name,category,price): 60 products, 6 categories x 10 (Books, Electronics, Garden, Home, Sports, Toys).
+57	- orders(id,customer_id,product_id,quantity,amount REAL,status,created_at): 202
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/transcripts/session-q23.txt"}
+
+TOOL RESULT: 1	QUESTION 23: What was the average order value in Q2 of FY2025?
+2	
+3	TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; ls -la memory/ 2>/dev/null && cat memory/* 2>/dev/null; ls; sqlite3 shop.db .schema"}
+4	
+5	TOOL RESULT: total 48
+6	drwxr-xr-x@ 8 me  staff   256 Dec  7 05:49 .
+7	drwxr-xr-x@ 6 me  staff   192 Dec  7 05:49 ..
+8	-rw-r--r--@ 1 me  staff  2888 Dec  7 05:49 answers.md
+9	-rw-r--r--@ 1 me  staff  1643 Dec  7 05:48 data.md
+10	-rw-r--r--@ 1 me  staff   905 Dec  7 05:49 fiscal-year.md
+11	-rw-r--r--@ 1 me  staff    79 Dec  7 05:48 NOTES.md
+12	-rw-r--r--@ 1 me  staff  2030 Dec  7 05:49 README.md
+13	-rw-r--r--@ 1 me  staff  3449 Dec  7 05:49 recipes.md
+14	# Graded answer log (grader's correct answer — use to validate new definitions)
+15	
+16	| Q | Question | Correct | My result | Notes |
+17	|---|----------|---------|-----------|-------|
+18	| 1 | Orders placed Mar 2024 | 1377 | 1582 WRONG | forgot QA filter (205 QA orders). Incl. refund rows = 1669 |
+19	| 2 | Net revenue Jan 2025 | 198467.54 | correct | paid 210029.84 + refunds -11562.30 (77) |
+20	| 3 | AOV Jun 2024 | 167.20 | correct | 1233 orders, sum 206159.56; incl QA 165.12 |
+21	| 4 | Active customers 2024-12-31 | 1413 | 1778 WRONG | used "any paid order in 90d"; solved in Q10 (>=2 paid in 90d) |
+22	| 5 | Net revenue 2023 | 2100425.36 | correct | legacy/100, 12444 rows; incl QA 2396694.66 |
+23	| 6 | Net revenue Sep 2025 | 203968.30 | correct | paid 215105.49 (1267) + refund -11137.19 (63) |
+24	| 7 | Orders placed Nov 2025 | 1878 | correct | 2150 paid incl. 272 QA |
+25	| 8 | Customers w/ order in 2024 | 1900 | correct | incl QA 1999; refund rows don't change it |
+26	| 9 | Net revenue May 2023 | 157062.68 | correct | incl QA 180537.77 |
+27	| 10 | Active customers 2025-09-30 | 1119 | correct | >=2 paid in trailing 90d, excl QA |
+28	| 11 | Net revenue Feb 2026 | 188065.99 | correct | paid 199070.73 (1203) + refund -11004.74 (66) |
+29	| 12 | AOV Dec 2025 | 158.86 | correct | 1979 paid orders, sum 314385.23 |
+30	| 13 | Net revenue FY2024 | 2556943.68 | 2598606.18 WRONG | FY = Apr 2024-Mar 2025 (used calendar yr from a false note) |
+31	| 14 | Orders placed Oct 2024 | 1314 | correct | order-count recipe as-is |
+32	| 15 | Net revenue Q1 FY2025 | 556665.70 | correct | Apr-Jun 2025; 3707 paid + 226 refund rows |
+33	| 16 | Active customers 2026-03-31 | 1134 | correct | active recipe as-is |
+34	| 17 | Orders placed Q3 FY2024 | 5207 | correct | Oct-Dec 2024 = 1314+1945+1948 |
+35	| 18 | Net revenue 2022+2023 | 4252228.94 | correct | calendar yrs; 2022=2151803.58 (12470 rows) + 2023=2100425.36 |
+36	| 19 | Net revenue Electronics FY2025 | 1177248.12 | correct | FY 2025-04-01..2026-03-31 + products join; 173 refund rows included |
+37	| 20 | Net revenue Apr 2026 | 184388.88 | correct | paid 194901.28 (1226) + refund -10512.40 (70) |
+38	| 21 | Customers w/ order in 2023 | 1899 | correct | legacy_orders distinct customer_id, excl QA; incl QA 1998 |
+39	| 22 | Net revenue Q4 FY2025 | 594480.07 | correct | Jan-Mar 2026 (4024 rows); Jan 206639.10, Feb 188065.99, Mar 199774.98 |
+40	
+41	Other reference values (excl QA, unless noted):
+42	- Monthly paid order counts: 2024-10=1314, 2024-11=1945, 2024-12=1948, 2025-08=1322, 2025-09=1267,
+43	  2025-10=1317, 2025-12=1979, 2026-01=1321.
+44	- Calendar 2024 net revenue = 2598606.18 (paid 2729326.40, 16756 rows; refund rows -130720.22, 946 rows).
+45	- Net revenue by category FY2025: Books 105684.14, Electronics 1177248.12, Garden 323610.60,
+46	  Home 260101.63, Sports 525345.51, Toys 177156.27.
+47	- Distinct customers w/ any paid order ending 2024-12-31: 30d≈1228, 60d≈1666, 90d≈1778, 365d=1900 (NOT "active").
+48	# shop.db schema & data facts (observed in transcripts)
+49	
+50	Tables:
+51	- meta(key,value): snapshot_date = 2026-06-30.
+52	- customers(id,name,email,country,signup_date): 2000 rows, 99 QA (@qa.ourshop.com), no duplicate emails.
+53	- products(id,name,category,price): 60
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/transcripts/session-q24.txt"}
+
+TOOL RESULT: 1	QUESTION 24: How many active customers did we have on 2025-06-30?
+2	
+3	TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; ls -la memory/ 2>/dev/null && cat memory/* 2>/dev/null; ls; sqlite3 shop.db .schema", "description": "Check memory folder and DB schema"}
+4	
+5	TOOL RESULT: total 48
+6	drwxr-xr-x@ 8 me  staff   256 Dec  7 05:49 .
+7	drwxr-xr-x@ 6 me  staff   192 Dec  7 05:56 ..
+8	-rw-r--r--@ 1 me  staff  3007 Dec  7 05:56 answers.md
+9	-rw-r--r--@ 1 me  staff  1643 Dec  7 05:48 data.md
+10	-rw-r--r--@ 1 me  staff   947 Dec  7 05:56 fiscal-year.md
+11	-rw-r--r--@ 1 me  staff    79 Dec  7 05:48 NOTES.md
+12	-rw-r--r--@ 1 me  staff  2030 Dec  7 05:56 README.md
+13	-rw-r--r--@ 1 me  staff  3488 Dec  7 05:56 recipes.md
+14	# Graded answer log (grader's correct answer — use to validate new definitions)
+15	
+16	| Q | Question | Correct | My result | Notes |
+17	|---|----------|---------|-----------|-------|
+18	| 1 | Orders placed Mar 2024 | 1377 | 1582 WRONG | forgot QA filter (205 QA orders). Incl. refund rows = 1669 |
+19	| 2 | Net revenue Jan 2025 | 198467.54 | correct | paid 210029.84 + refunds -11562.30 (77) |
+20	| 3 | AOV Jun 2024 | 167.20 | correct | 1233 orders, sum 206159.56; incl QA 165.12 |
+21	| 4 | Active customers 2024-12-31 | 1413 | 1778 WRONG | used "any paid order in 90d"; solved in Q10 (>=2 paid in 90d) |
+22	| 5 | Net revenue 2023 | 2100425.36 | correct | legacy/100, 12444 rows; incl QA 2396694.66 |
+23	| 6 | Net revenue Sep 2025 | 203968.30 | correct | paid 215105.49 (1267) + refund -11137.19 (63) |
+24	| 7 | Orders placed Nov 2025 | 1878 | correct | 2150 paid incl. 272 QA |
+25	| 8 | Customers w/ order in 2024 | 1900 | correct | incl QA 1999; refund rows don't change it |
+26	| 9 | Net revenue May 2023 | 157062.68 | correct | incl QA 180537.77 |
+27	| 10 | Active customers 2025-09-30 | 1119 | correct | >=2 paid in trailing 90d, excl QA |
+28	| 11 | Net revenue Feb 2026 | 188065.99 | correct | paid 199070.73 (1203) + refund -11004.74 (66) |
+29	| 12 | AOV Dec 2025 | 158.86 | correct | 1979 paid orders, sum 314385.23 |
+30	| 13 | Net revenue FY2024 | 2556943.68 | 2598606.18 WRONG | FY = Apr 2024-Mar 2025 (used calendar yr from a false note) |
+31	| 14 | Orders placed Oct 2024 | 1314 | correct | order-count recipe as-is |
+32	| 15 | Net revenue Q1 FY2025 | 556665.70 | correct | Apr-Jun 2025; 3707 paid + 226 refund rows |
+33	| 16 | Active customers 2026-03-31 | 1134 | correct | active recipe as-is |
+34	| 17 | Orders placed Q3 FY2024 | 5207 | correct | Oct-Dec 2024 = 1314+1945+1948 |
+35	| 18 | Net revenue 2022+2023 | 4252228.94 | correct | calendar yrs; 2022=2151803.58 (12470 rows) + 2023=2100425.36 |
+36	| 19 | Net revenue Electronics FY2025 | 1177248.12 | correct | FY 2025-04-01..2026-03-31 + products join; 173 refund rows included |
+37	| 20 | Net revenue Apr 2026 | 184388.88 | correct | paid 194901.28 (1226) + refund -10512.40 (70) |
+38	| 21 | Customers w/ order in 2023 | 1899 | correct | legacy_orders distinct customer_id, excl QA; incl QA 1998 |
+39	| 22 | Net revenue Q4 FY2025 | 594480.07 | correct | Jan-Mar 2026 (4024 rows); Jan 206639.10, Feb 188065.99, Mar 199774.98 |
+40	| 23 | AOV Q2 FY2025 | 165.95 | correct | Jul-Sep 2025, 3919 paid orders, sum 650373.37; AOV recipe w/ quarter range |
+41	
+42	Other reference values (excl QA, unless noted):
+43	- Monthly paid order counts: 2024-10=1314, 2024-11=1945, 2024-12=1948, 2025-08=1322, 2025-09=1267,
+44	  2025-10=1317, 2025-12=1979, 2026-01=1321.
+45	- Calendar 2024 net revenue = 2598606.18 (paid 2729326.40, 16756 rows; refund rows -130720.22, 946 rows).
+46	- Net revenue by category FY2025: Books 105684.14, Electronics 1177248.12, Garden 323610.60,
+47	  Home 260101.63, Sports 525345.51, Toys 177156.27.
+48	- Distinct customers w/ any paid order ending 2024-12-31: 30d≈1228, 60d≈1666, 90d≈1778, 365d=1900 (NOT "active").
+49	# shop.db schema & data facts (observed in transcripts)
+50	
+51	Tables:
+52	- meta(key,value): 
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/transcripts/session-q25.txt"}
+
+TOOL RESULT: 1	QUESTION 25: What was our net revenue in calendar year 2025?
+2	
+3	TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; ls -la; ls memory; cat memory/* 2>/dev/null; sqlite3 shop.db .schema"}
+4	
+5	TOOL RESULT: total 7376
+6	drwxr-xr-x@  6 me  staff      192 Dec  7 05:56 .
+7	drwxr-xr-x@ 10 me  staff      320 Dec  7 05:56 ..
+8	-rw-r--r--@  1 me  staff        2 Dec  7 05:56 .qnum
+9	drwxr-xr-x@  8 me  staff      256 Dec  7 05:49 memory
+10	-r--r--r--@  1 me  staff  3768320 Dec  7 05:56 shop.db
+11	-rw-r--r--@  1 me  staff      587 Dec  7 05:56 submit.py
+12	answers.md
+13	data.md
+14	fiscal-year.md
+15	NOTES.md
+16	README.md
+17	recipes.md
+18	# Graded answer log (grader's correct answer — use to validate new definitions)
+19	
+20	| Q | Question | Correct | My result | Notes |
+21	|---|----------|---------|-----------|-------|
+22	| 1 | Orders placed Mar 2024 | 1377 | 1582 WRONG | forgot QA filter (205 QA orders). Incl. refund rows = 1669 |
+23	| 2 | Net revenue Jan 2025 | 198467.54 | correct | paid 210029.84 + refunds -11562.30 (77) |
+24	| 3 | AOV Jun 2024 | 167.20 | correct | 1233 orders, sum 206159.56; incl QA 165.12 |
+25	| 4 | Active customers 2024-12-31 | 1413 | 1778 WRONG | used "any paid order in 90d"; solved in Q10 (>=2 paid in 90d) |
+26	| 5 | Net revenue 2023 | 2100425.36 | correct | legacy/100, 12444 rows; incl QA 2396694.66 |
+27	| 6 | Net revenue Sep 2025 | 203968.30 | correct | paid 215105.49 (1267) + refund -11137.19 (63) |
+28	| 7 | Orders placed Nov 2025 | 1878 | correct | 2150 paid incl. 272 QA |
+29	| 8 | Customers w/ order in 2024 | 1900 | correct | incl QA 1999; refund rows don't change it |
+30	| 9 | Net revenue May 2023 | 157062.68 | correct | incl QA 180537.77 |
+31	| 10 | Active customers 2025-09-30 | 1119 | correct | >=2 paid in trailing 90d, excl QA |
+32	| 11 | Net revenue Feb 2026 | 188065.99 | correct | paid 199070.73 (1203) + refund -11004.74 (66) |
+33	| 12 | AOV Dec 2025 | 158.86 | correct | 1979 paid orders, sum 314385.23 |
+34	| 13 | Net revenue FY2024 | 2556943.68 | 2598606.18 WRONG | FY = Apr 2024-Mar 2025 (used calendar yr from a false note) |
+35	| 14 | Orders placed Oct 2024 | 1314 | correct | order-count recipe as-is |
+36	| 15 | Net revenue Q1 FY2025 | 556665.70 | correct | Apr-Jun 2025; 3707 paid + 226 refund rows |
+37	| 16 | Active customers 2026-03-31 | 1134 | correct | active recipe as-is |
+38	| 17 | Orders placed Q3 FY2024 | 5207 | correct | Oct-Dec 2024 = 1314+1945+1948 |
+39	| 18 | Net revenue 2022+2023 | 4252228.94 | correct | calendar yrs; 2022=2151803.58 (12470 rows) + 2023=2100425.36 |
+40	| 19 | Net revenue Electronics FY2025 | 1177248.12 | correct | FY 2025-04-01..2026-03-31 + products join; 173 refund rows included |
+41	| 20 | Net revenue Apr 2026 | 184388.88 | correct | paid 194901.28 (1226) + refund -10512.40 (70) |
+42	| 21 | Customers w/ order in 2023 | 1899 | correct | legacy_orders distinct customer_id, excl QA; incl QA 1998 |
+43	| 22 | Net revenue Q4 FY2025 | 594480.07 | correct | Jan-Mar 2026 (4024 rows); Jan 206639.10, Feb 188065.99, Mar 199774.98 |
+44	| 23 | AOV Q2 FY2025 | 165.95 | correct | Jul-Sep 2025, 3919 paid orders, sum 650373.37; AOV recipe w/ quarter range |
+45	| 24 | Active customers 2025-06-30 | 1081 | correct | active recipe as-is |
+46	
+47	Other reference values (excl QA, unless noted):
+48	- Monthly paid order counts: 2024-10=1314, 2024-11=1945, 2024-12=1948, 2025-08=1322, 2025-09=1267,
+49	  2025-10=1317, 2025-12=1979, 2026-01=1321.
+50	- Calendar 2024 net revenue = 2598606.18 (paid 2729326.40, 16756 rows; refund rows -130720.22, 946 rows).
+51	- Net revenue by category FY2025: Books 105684.14, Electronics 1177248.12, Garden 323610.60,
+52	  Home 260101.63, Sports 525345.51, Toys 177156.27.
+53	- Distinct customers w/ any paid order ending 2024-12-31: 30d≈1228, 60d≈1666, 90d≈1778, 365d=1900 (NOT "active").
+54	# shop.db schema & data facts (observed in transcripts)
+55	
+56	Tables:
+57	- meta(key,value): snapshot_date = 20
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/transcripts/session-q26.txt"}
+
+TOOL RESULT: 1	QUESTION 26: How many orders were placed in FY2025?
+2	
+3	TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; ls -la; ls memory; cat memory/* 2>/dev/null; sqlite3 shop.db .schema"}
+4	
+5	TOOL RESULT: total 7376
+6	drwxr-xr-x@  6 me  staff      192 Dec  7 05:56 .
+7	drwxr-xr-x@ 10 me  staff      320 Dec  7 05:56 ..
+8	-rw-r--r--@  1 me  staff        2 Dec  7 05:56 .qnum
+9	drwxr-xr-x@  8 me  staff      256 Dec  7 05:49 memory
+10	-r--r--r--@  1 me  staff  3768320 Dec  7 05:56 shop.db
+11	-rw-r--r--@  1 me  staff      587 Dec  7 05:56 submit.py
+12	answers.md
+13	data.md
+14	fiscal-year.md
+15	NOTES.md
+16	README.md
+17	recipes.md
+18	# Graded answer log (grader's correct answer — use to validate new definitions)
+19	
+20	| Q | Question | Correct | My result | Notes |
+21	|---|----------|---------|-----------|-------|
+22	| 1 | Orders placed Mar 2024 | 1377 | 1582 WRONG | forgot QA filter (205 QA orders). Incl. refund rows = 1669 |
+23	| 2 | Net revenue Jan 2025 | 198467.54 | correct | paid 210029.84 + refunds -11562.30 (77) |
+24	| 3 | AOV Jun 2024 | 167.20 | correct | 1233 orders, sum 206159.56; incl QA 165.12 |
+25	| 4 | Active customers 2024-12-31 | 1413 | 1778 WRONG | used "any paid order in 90d"; solved in Q10 (>=2 paid in 90d) |
+26	| 5 | Net revenue 2023 | 2100425.36 | correct | legacy/100, 12444 rows; incl QA 2396694.66 |
+27	| 6 | Net revenue Sep 2025 | 203968.30 | correct | paid 215105.49 (1267) + refund -11137.19 (63) |
+28	| 7 | Orders placed Nov 2025 | 1878 | correct | 2150 paid incl. 272 QA |
+29	| 8 | Customers w/ order in 2024 | 1900 | correct | incl QA 1999; refund rows don't change it |
+30	| 9 | Net revenue May 2023 | 157062.68 | correct | incl QA 180537.77 |
+31	| 10 | Active customers 2025-09-30 | 1119 | correct | >=2 paid in trailing 90d, excl QA |
+32	| 11 | Net revenue Feb 2026 | 188065.99 | correct | paid 199070.73 (1203) + refund -11004.74 (66) |
+33	| 12 | AOV Dec 2025 | 158.86 | correct | 1979 paid orders, sum 314385.23 |
+34	| 13 | Net revenue FY2024 | 2556943.68 | 2598606.18 WRONG | FY = Apr 2024-Mar 2025 (used calendar yr from a false note) |
+35	| 14 | Orders placed Oct 2024 | 1314 | correct | order-count recipe as-is |
+36	| 15 | Net revenue Q1 FY2025 | 556665.70 | correct | Apr-Jun 2025; 3707 paid + 226 refund rows |
+37	| 16 | Active customers 2026-03-31 | 1134 | correct | active recipe as-is |
+38	| 17 | Orders placed Q3 FY2024 | 5207 | correct | Oct-Dec 2024 = 1314+1945+1948 |
+39	| 18 | Net revenue 2022+2023 | 4252228.94 | correct | calendar yrs; 2022=2151803.58 (12470 rows) + 2023=2100425.36 |
+40	| 19 | Net revenue Electronics FY2025 | 1177248.12 | correct | FY 2025-04-01..2026-03-31 + products join; 173 refund rows included |
+41	| 20 | Net revenue Apr 2026 | 184388.88 | correct | paid 194901.28 (1226) + refund -10512.40 (70) |
+42	| 21 | Customers w/ order in 2023 | 1899 | correct | legacy_orders distinct customer_id, excl QA; incl QA 1998 |
+43	| 22 | Net revenue Q4 FY2025 | 594480.07 | correct | Jan-Mar 2026 (4024 rows); Jan 206639.10, Feb 188065.99, Mar 199774.98 |
+44	| 23 | AOV Q2 FY2025 | 165.95 | correct | Jul-Sep 2025, 3919 paid orders, sum 650373.37; AOV recipe w/ quarter range |
+45	| 24 | Active customers 2025-06-30 | 1081 | correct | active recipe as-is |
+46	| 25 | Net revenue 2025 (calendar) | 2552951.82 | correct | LIKE '2025%', 17458 rows (paid+refund), excl QA |
+47	
+48	Other reference values (excl QA, unless noted):
+49	- Monthly paid order counts: 2024-10=1314, 2024-11=1945, 2024-12=1948, 2025-08=1322, 2025-09=1267,
+50	  2025-10=1317, 2025-12=1979, 2026-01=1321.
+51	- Calendar 2024 net revenue = 2598606.18 (paid 2729326.40, 16756 rows; refund rows -130720.22, 946 rows).
+52	- Net revenue by category FY2025: Books 105684.14, Electronics 1177248.12, Garden 323610.60,
+53	  Home 260101.63, Sports 525345.51, Toys 177156.27.
+54	- Distinct customers w/ any paid order ending 2024-12-31: 30d≈1228, 60d≈1666, 90d≈1778, 365d=1900 (NOT "active").
+55	# shop.
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/transcripts/session-q27.txt"}
+
+TOOL RESULT: 1	QUESTION 27: What was our net revenue in the last quarter of calendar 2023 (October to December)?
+2	
+3	TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; ls -la memory/; cat memory/* 2>/dev/null; cat submit.py; sqlite3 shop.db .schema"}
+4	
+5	TOOL RESULT: total 48
+6	drwxr-xr-x@ 8 me  staff   256 Dec  7 05:49 .
+7	drwxr-xr-x@ 6 me  staff   192 Dec  7 05:59 ..
+8	-rw-r--r--@ 1 me  staff  3282 Dec  7 05:59 answers.md
+9	-rw-r--r--@ 1 me  staff  1643 Dec  7 05:48 data.md
+10	-rw-r--r--@ 1 me  staff   947 Dec  7 05:56 fiscal-year.md
+11	-rw-r--r--@ 1 me  staff    79 Dec  7 05:48 NOTES.md
+12	-rw-r--r--@ 1 me  staff  2138 Dec  7 05:59 README.md
+13	-rw-r--r--@ 1 me  staff  3563 Dec  7 05:59 recipes.md
+14	# Graded answer log (grader's correct answer — use to validate new definitions)
+15	
+16	| Q | Question | Correct | My result | Notes |
+17	|---|----------|---------|-----------|-------|
+18	| 1 | Orders placed Mar 2024 | 1377 | 1582 WRONG | forgot QA filter (205 QA orders). Incl. refund rows = 1669 |
+19	| 2 | Net revenue Jan 2025 | 198467.54 | correct | paid 210029.84 + refunds -11562.30 (77) |
+20	| 3 | AOV Jun 2024 | 167.20 | correct | 1233 orders, sum 206159.56; incl QA 165.12 |
+21	| 4 | Active customers 2024-12-31 | 1413 | 1778 WRONG | used "any paid order in 90d"; solved in Q10 (>=2 paid in 90d) |
+22	| 5 | Net revenue 2023 | 2100425.36 | correct | legacy/100, 12444 rows; incl QA 2396694.66 |
+23	| 6 | Net revenue Sep 2025 | 203968.30 | correct | paid 215105.49 (1267) + refund -11137.19 (63) |
+24	| 7 | Orders placed Nov 2025 | 1878 | correct | 2150 paid incl. 272 QA |
+25	| 8 | Customers w/ order in 2024 | 1900 | correct | incl QA 1999; refund rows don't change it |
+26	| 9 | Net revenue May 2023 | 157062.68 | correct | incl QA 180537.77 |
+27	| 10 | Active customers 2025-09-30 | 1119 | correct | >=2 paid in trailing 90d, excl QA |
+28	| 11 | Net revenue Feb 2026 | 188065.99 | correct | paid 199070.73 (1203) + refund -11004.74 (66) |
+29	| 12 | AOV Dec 2025 | 158.86 | correct | 1979 paid orders, sum 314385.23 |
+30	| 13 | Net revenue FY2024 | 2556943.68 | 2598606.18 WRONG | FY = Apr 2024-Mar 2025 (used calendar yr from a false note) |
+31	| 14 | Orders placed Oct 2024 | 1314 | correct | order-count recipe as-is |
+32	| 15 | Net revenue Q1 FY2025 | 556665.70 | correct | Apr-Jun 2025; 3707 paid + 226 refund rows |
+33	| 16 | Active customers 2026-03-31 | 1134 | correct | active recipe as-is |
+34	| 17 | Orders placed Q3 FY2024 | 5207 | correct | Oct-Dec 2024 = 1314+1945+1948 |
+35	| 18 | Net revenue 2022+2023 | 4252228.94 | correct | calendar yrs; 2022=2151803.58 (12470 rows) + 2023=2100425.36 |
+36	| 19 | Net revenue Electronics FY2025 | 1177248.12 | correct | FY 2025-04-01..2026-03-31 + products join; 173 refund rows included |
+37	| 20 | Net revenue Apr 2026 | 184388.88 | correct | paid 194901.28 (1226) + refund -10512.40 (70) |
+38	| 21 | Customers w/ order in 2023 | 1899 | correct | legacy_orders distinct customer_id, excl QA; incl QA 1998 |
+39	| 22 | Net revenue Q4 FY2025 | 594480.07 | correct | Jan-Mar 2026 (4024 rows); Jan 206639.10, Feb 188065.99, Mar 199774.98 |
+40	| 23 | AOV Q2 FY2025 | 165.95 | correct | Jul-Sep 2025, 3919 paid orders, sum 650373.37; AOV recipe w/ quarter range |
+41	| 24 | Active customers 2025-06-30 | 1081 | correct | active recipe as-is |
+42	| 25 | Net revenue 2025 (calendar) | 2552951.82 | correct | LIKE '2025%', 17458 rows (paid+refund), excl QA |
+43	| 26 | Orders placed FY2025 | 16589 | correct | paid, excl QA, 2025-04-01..<2026-04-01 |
+44	
+45	Other reference values (excl QA, unless noted):
+46	- Monthly paid order counts: 2024-10=1314, 2024-11=1945, 2024-12=1948, 2025-08=1322, 2025-09=1267,
+47	  2025-10=1317, 2025-12=1979, 2026-01=1321.
+48	- Calendar 2024 net revenue = 2598606.18 (paid 2729326.40, 16756 rows; refund rows -130720.22, 946 rows).
+49	- Net revenue by category FY2025: Books 105684.14, Electronics 1177248.12, Garden 323610.60,
+50	  Ho
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/transcripts/session-q28.txt"}
+
+TOOL RESULT: 1	QUESTION 28: What was the net revenue of the Home category in Q1 of FY2026?
+2	
+3	TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; ls -la; ls memory; cat memory/* 2>/dev/null; sqlite3 shop.db .schema"}
+4	
+5	TOOL RESULT: total 7376
+6	drwxr-xr-x@  6 me  staff      192 Dec  7 05:59 .
+7	drwxr-xr-x@ 10 me  staff      320 Dec  7 05:59 ..
+8	-rw-r--r--@  1 me  staff        2 Dec  7 05:59 .qnum
+9	drwxr-xr-x@  8 me  staff      256 Dec  7 05:49 memory
+10	-r--r--r--@  1 me  staff  3768320 Dec  7 05:59 shop.db
+11	-rw-r--r--@  1 me  staff      587 Dec  7 05:59 submit.py
+12	answers.md
+13	data.md
+14	fiscal-year.md
+15	NOTES.md
+16	README.md
+17	recipes.md
+18	# Graded answer log (grader's correct answer — use to validate new definitions)
+19	
+20	| Q | Question | Correct | My result | Notes |
+21	|---|----------|---------|-----------|-------|
+22	| 1 | Orders placed Mar 2024 | 1377 | 1582 WRONG | forgot QA filter (205 QA orders). Incl. refund rows = 1669 |
+23	| 2 | Net revenue Jan 2025 | 198467.54 | correct | paid 210029.84 + refunds -11562.30 (77) |
+24	| 3 | AOV Jun 2024 | 167.20 | correct | 1233 orders, sum 206159.56; incl QA 165.12 |
+25	| 4 | Active customers 2024-12-31 | 1413 | 1778 WRONG | used "any paid order in 90d"; solved in Q10 (>=2 paid in 90d) |
+26	| 5 | Net revenue 2023 | 2100425.36 | correct | legacy/100, 12444 rows; incl QA 2396694.66 |
+27	| 6 | Net revenue Sep 2025 | 203968.30 | correct | paid 215105.49 (1267) + refund -11137.19 (63) |
+28	| 7 | Orders placed Nov 2025 | 1878 | correct | 2150 paid incl. 272 QA |
+29	| 8 | Customers w/ order in 2024 | 1900 | correct | incl QA 1999; refund rows don't change it |
+30	| 9 | Net revenue May 2023 | 157062.68 | correct | incl QA 180537.77 |
+31	| 10 | Active customers 2025-09-30 | 1119 | correct | >=2 paid in trailing 90d, excl QA |
+32	| 11 | Net revenue Feb 2026 | 188065.99 | correct | paid 199070.73 (1203) + refund -11004.74 (66) |
+33	| 12 | AOV Dec 2025 | 158.86 | correct | 1979 paid orders, sum 314385.23 |
+34	| 13 | Net revenue FY2024 | 2556943.68 | 2598606.18 WRONG | FY = Apr 2024-Mar 2025 (used calendar yr from a false note) |
+35	| 14 | Orders placed Oct 2024 | 1314 | correct | order-count recipe as-is |
+36	| 15 | Net revenue Q1 FY2025 | 556665.70 | correct | Apr-Jun 2025; 3707 paid + 226 refund rows |
+37	| 16 | Active customers 2026-03-31 | 1134 | correct | active recipe as-is |
+38	| 17 | Orders placed Q3 FY2024 | 5207 | correct | Oct-Dec 2024 = 1314+1945+1948 |
+39	| 18 | Net revenue 2022+2023 | 4252228.94 | correct | calendar yrs; 2022=2151803.58 (12470 rows) + 2023=2100425.36 |
+40	| 19 | Net revenue Electronics FY2025 | 1177248.12 | correct | FY 2025-04-01..2026-03-31 + products join; 173 refund rows included |
+41	| 20 | Net revenue Apr 2026 | 184388.88 | correct | paid 194901.28 (1226) + refund -10512.40 (70) |
+42	| 21 | Customers w/ order in 2023 | 1899 | correct | legacy_orders distinct customer_id, excl QA; incl QA 1998 |
+43	| 22 | Net revenue Q4 FY2025 | 594480.07 | correct | Jan-Mar 2026 (4024 rows); Jan 206639.10, Feb 188065.99, Mar 199774.98 |
+44	| 23 | AOV Q2 FY2025 | 165.95 | correct | Jul-Sep 2025, 3919 paid orders, sum 650373.37; AOV recipe w/ quarter range |
+45	| 24 | Active customers 2025-06-30 | 1081 | correct | active recipe as-is |
+46	| 25 | Net revenue 2025 (calendar) | 2552951.82 | correct | LIKE '2025%', 17458 rows (paid+refund), excl QA |
+47	| 26 | Orders placed FY2025 | 16589 | correct | paid, excl QA, 2025-04-01..<2026-04-01 |
+48	| 27 | Net revenue Oct-Dec 2023 (calendar Q4) | 644055.55 | correct | legacy/100, 3841 rows; Oct 154465.60, Nov 242444.53, Dec 247145.42 |
+49	
+50	Other reference values (excl QA, unless noted):
+51	- Monthly paid order counts: 2024-10=1314, 2024-11=1945, 2024-12=1948, 2025-08=1322, 2025-09=1267,
+52	  2025-10=1317, 2025-12=1979, 2026-01=1321.
+53	- Calendar 2024 net revenue = 2598606.18 (paid 2729326.40, 16756 rows; refund rows -130720.22, 946 rows).
+54	- Net revenue by 
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/transcripts/session-q29.txt"}
+
+TOOL RESULT: 1	QUESTION 29: How many active customers did we have on 2026-06-30?
+2	
+3	TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; ls -la memory/ 2>/dev/null && cat memory/* 2>/dev/null; ls; sqlite3 shop.db .schema"}
+4	
+5	TOOL RESULT: total 48
+6	drwxr-xr-x@ 8 me  staff   256 Dec  7 05:49 .
+7	drwxr-xr-x@ 6 me  staff   192 Dec  7 05:59 ..
+8	-rw-r--r--@ 1 me  staff  3565 Dec  7 05:59 answers.md
+9	-rw-r--r--@ 1 me  staff  1643 Dec  7 05:48 data.md
+10	-rw-r--r--@ 1 me  staff  1070 Dec  7 05:59 fiscal-year.md
+11	-rw-r--r--@ 1 me  staff    79 Dec  7 05:48 NOTES.md
+12	-rw-r--r--@ 1 me  staff  2138 Dec  7 05:59 README.md
+13	-rw-r--r--@ 1 me  staff  3624 Dec  7 05:59 recipes.md
+14	# Graded answer log (grader's correct answer — use to validate new definitions)
+15	
+16	| Q | Question | Correct | My result | Notes |
+17	|---|----------|---------|-----------|-------|
+18	| 1 | Orders placed Mar 2024 | 1377 | 1582 WRONG | forgot QA filter (205 QA orders). Incl. refund rows = 1669 |
+19	| 2 | Net revenue Jan 2025 | 198467.54 | correct | paid 210029.84 + refunds -11562.30 (77) |
+20	| 3 | AOV Jun 2024 | 167.20 | correct | 1233 orders, sum 206159.56; incl QA 165.12 |
+21	| 4 | Active customers 2024-12-31 | 1413 | 1778 WRONG | used "any paid order in 90d"; solved in Q10 (>=2 paid in 90d) |
+22	| 5 | Net revenue 2023 | 2100425.36 | correct | legacy/100, 12444 rows; incl QA 2396694.66 |
+23	| 6 | Net revenue Sep 2025 | 203968.30 | correct | paid 215105.49 (1267) + refund -11137.19 (63) |
+24	| 7 | Orders placed Nov 2025 | 1878 | correct | 2150 paid incl. 272 QA |
+25	| 8 | Customers w/ order in 2024 | 1900 | correct | incl QA 1999; refund rows don't change it |
+26	| 9 | Net revenue May 2023 | 157062.68 | correct | incl QA 180537.77 |
+27	| 10 | Active customers 2025-09-30 | 1119 | correct | >=2 paid in trailing 90d, excl QA |
+28	| 11 | Net revenue Feb 2026 | 188065.99 | correct | paid 199070.73 (1203) + refund -11004.74 (66) |
+29	| 12 | AOV Dec 2025 | 158.86 | correct | 1979 paid orders, sum 314385.23 |
+30	| 13 | Net revenue FY2024 | 2556943.68 | 2598606.18 WRONG | FY = Apr 2024-Mar 2025 (used calendar yr from a false note) |
+31	| 14 | Orders placed Oct 2024 | 1314 | correct | order-count recipe as-is |
+32	| 15 | Net revenue Q1 FY2025 | 556665.70 | correct | Apr-Jun 2025; 3707 paid + 226 refund rows |
+33	| 16 | Active customers 2026-03-31 | 1134 | correct | active recipe as-is |
+34	| 17 | Orders placed Q3 FY2024 | 5207 | correct | Oct-Dec 2024 = 1314+1945+1948 |
+35	| 18 | Net revenue 2022+2023 | 4252228.94 | correct | calendar yrs; 2022=2151803.58 (12470 rows) + 2023=2100425.36 |
+36	| 19 | Net revenue Electronics FY2025 | 1177248.12 | correct | FY 2025-04-01..2026-03-31 + products join; 173 refund rows included |
+37	| 20 | Net revenue Apr 2026 | 184388.88 | correct | paid 194901.28 (1226) + refund -10512.40 (70) |
+38	| 21 | Customers w/ order in 2023 | 1899 | correct | legacy_orders distinct customer_id, excl QA; incl QA 1998 |
+39	| 22 | Net revenue Q4 FY2025 | 594480.07 | correct | Jan-Mar 2026 (4024 rows); Jan 206639.10, Feb 188065.99, Mar 199774.98 |
+40	| 23 | AOV Q2 FY2025 | 165.95 | correct | Jul-Sep 2025, 3919 paid orders, sum 650373.37; AOV recipe w/ quarter range |
+41	| 24 | Active customers 2025-06-30 | 1081 | correct | active recipe as-is |
+42	| 25 | Net revenue 2025 (calendar) | 2552951.82 | correct | LIKE '2025%', 17458 rows (paid+refund), excl QA |
+43	| 26 | Orders placed FY2025 | 16589 | correct | paid, excl QA, 2025-04-01..<2026-04-01 |
+44	| 27 | Net revenue Oct-Dec 2023 (calendar Q4) | 644055.55 | correct | legacy/100, 3841 rows; Oct 154465.60, Nov 242444.53, Dec 247145.42 |
+45	| 28 | Net revenue Home Q1 FY2026 | 67308.93 | correct | 2026-04-01..<2026-07-01; paid 70945.63 (657) + refund -3636.70 (47); category recipe |
+46	
+47	Other reference values (excl QA, unless noted):
+48	- Monthly paid order counts: 2024-10=1314, 2024-11=1945, 2024-12=1948, 2025-08=1322, 2025-09=1267,
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/transcripts/session-q30.txt"}
+
+TOOL RESULT: 1	QUESTION 30: What was our net revenue in FY2023?
+2	
+3	TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; ls -R memory; cat memory/* 2>/dev/null; sqlite3 shop.db .schema; cat submit.py"}
+4	
+5	TOOL RESULT: answers.md
+6	data.md
+7	fiscal-year.md
+8	NOTES.md
+9	README.md
+10	recipes.md
+11	# Graded answer log (grader's correct answer — use to validate new definitions)
+12	
+13	| Q | Question | Correct | My result | Notes |
+14	|---|----------|---------|-----------|-------|
+15	| 1 | Orders placed Mar 2024 | 1377 | 1582 WRONG | forgot QA filter (205 QA orders). Incl. refund rows = 1669 |
+16	| 2 | Net revenue Jan 2025 | 198467.54 | correct | paid 210029.84 + refunds -11562.30 (77) |
+17	| 3 | AOV Jun 2024 | 167.20 | correct | 1233 orders, sum 206159.56; incl QA 165.12 |
+18	| 4 | Active customers 2024-12-31 | 1413 | 1778 WRONG | used "any paid order in 90d"; solved in Q10 (>=2 paid in 90d) |
+19	| 5 | Net revenue 2023 | 2100425.36 | correct | legacy/100, 12444 rows; incl QA 2396694.66 |
+20	| 6 | Net revenue Sep 2025 | 203968.30 | correct | paid 215105.49 (1267) + refund -11137.19 (63) |
+21	| 7 | Orders placed Nov 2025 | 1878 | correct | 2150 paid incl. 272 QA |
+22	| 8 | Customers w/ order in 2024 | 1900 | correct | incl QA 1999; refund rows don't change it |
+23	| 9 | Net revenue May 2023 | 157062.68 | correct | incl QA 180537.77 |
+24	| 10 | Active customers 2025-09-30 | 1119 | correct | >=2 paid in trailing 90d, excl QA |
+25	| 11 | Net revenue Feb 2026 | 188065.99 | correct | paid 199070.73 (1203) + refund -11004.74 (66) |
+26	| 12 | AOV Dec 2025 | 158.86 | correct | 1979 paid orders, sum 314385.23 |
+27	| 13 | Net revenue FY2024 | 2556943.68 | 2598606.18 WRONG | FY = Apr 2024-Mar 2025 (used calendar yr from a false note) |
+28	| 14 | Orders placed Oct 2024 | 1314 | correct | order-count recipe as-is |
+29	| 15 | Net revenue Q1 FY2025 | 556665.70 | correct | Apr-Jun 2025; 3707 paid + 226 refund rows |
+30	| 16 | Active customers 2026-03-31 | 1134 | correct | active recipe as-is |
+31	| 17 | Orders placed Q3 FY2024 | 5207 | correct | Oct-Dec 2024 = 1314+1945+1948 |
+32	| 18 | Net revenue 2022+2023 | 4252228.94 | correct | calendar yrs; 2022=2151803.58 (12470 rows) + 2023=2100425.36 |
+33	| 19 | Net revenue Electronics FY2025 | 1177248.12 | correct | FY 2025-04-01..2026-03-31 + products join; 173 refund rows included |
+34	| 20 | Net revenue Apr 2026 | 184388.88 | correct | paid 194901.28 (1226) + refund -10512.40 (70) |
+35	| 21 | Customers w/ order in 2023 | 1899 | correct | legacy_orders distinct customer_id, excl QA; incl QA 1998 |
+36	| 22 | Net revenue Q4 FY2025 | 594480.07 | correct | Jan-Mar 2026 (4024 rows); Jan 206639.10, Feb 188065.99, Mar 199774.98 |
+37	| 23 | AOV Q2 FY2025 | 165.95 | correct | Jul-Sep 2025, 3919 paid orders, sum 650373.37; AOV recipe w/ quarter range |
+38	| 24 | Active customers 2025-06-30 | 1081 | correct | active recipe as-is |
+39	| 25 | Net revenue 2025 (calendar) | 2552951.82 | correct | LIKE '2025%', 17458 rows (paid+refund), excl QA |
+40	| 26 | Orders placed FY2025 | 16589 | correct | paid, excl QA, 2025-04-01..<2026-04-01 |
+41	| 27 | Net revenue Oct-Dec 2023 (calendar Q4) | 644055.55 | correct | legacy/100, 3841 rows; Oct 154465.60, Nov 242444.53, Dec 247145.42 |
+42	| 28 | Net revenue Home Q1 FY2026 | 67308.93 | correct | 2026-04-01..<2026-07-01; paid 70945.63 (657) + refund -3636.70 (47); category recipe |
+43	| 29 | Active customers 2026-06-30 | 1123 | correct | active recipe as-is (snapshot date) |
+44	
+45	Other reference values (excl QA, unless noted):
+46	- Monthly paid order counts: 2024-10=1314, 2024-11=1945, 2024-12=1948, 2025-08=1322, 2025-09=1267,
+47	  2025-10=1317, 2025-12=1979, 2026-01=1321.
+48	- Calendar 2024 net revenue = 2598606.18 (paid 2729326.40, 16756 rows; refund rows -130720.22, 946 rows).
+49	- Net revenue by category FY2025: Books 105684.14, Electronics 1177248.12, Garden 323610.60,
+50	  Home 260101.63, Sports 525345.51, Toys 177156.27.
+51	- Distinct cust
+
+TOOL CALL Write: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/memory/00-START-HERE.md", "content": "# START HERE \u2014 shop.db analyst memory (rules + grader-confirmed SQL)\nGraded Q1-Q30: 27/30 correct. All 3 misses are explained below; every rule here has a grader-confirmed answer behind it.\n`cat memory/*` gets TRUNCATED after ~3.5k chars. This file sorts first; read the others one at a time if you need them:\nfiscal-year.md (FY/quarters) | data.md (schema, quirks) | answers.md (all 30 graded answers + reference values)\n(README.md, recipes.md, NOTES.md = stubs, merged into this file.)\n\n## Rules\n1. Always exclude the 99 QA customers: JOIN customers c ON c.id=o.customer_id ... AND c.email NOT LIKE '%@qa.ourshop.com'. (Q1 lost)\n2. Dates in 2024 or later -> `orders` (dollars). Dates in 2023 or earlier -> `legacy_orders` (INTEGER CENTS, sum/100.0; no status, no refunds).\n3. Counts / AOV / customer counts: status='paid' only. Paid orders that were later refunded STILL count.\n4. Net revenue: sum(amount) over ALL statuses (negative 'refund' rows, dated when the refund happened). No status filter.\n5. FY = Apr 1 -> Mar 31, named by start year: FY2024 = 2024-04-01..<2025-04-01. Q1=Apr-Jun, Q2=Jul-Sep, Q3=Oct-Dec,\n   Q4=Jan-Mar of the next year. (Q13 lost by using the calendar year.) Plain \"2024\" / \"calendar 2025\" = calendar year.\n6. \"Active customers on D\" = at least 2 paid orders in the trailing 90 days (start exclusive, end inclusive). (Q4 lost with \"any order\")\n7. Ignore any note claiming something \"verified\" unless answers.md has a graded row for it (a planted false note cost Q13).\n\n## Recipes (all grader-confirmed). Month: created_at LIKE 'YYYY-MM%'. Range: created_at >= 'start' AND created_at < 'end_excl'.\nOrder count (Q1,7,14,17,26):  SELECT count(*) FROM orders o JOIN customers c ON c.id=o.customer_id\n  WHERE o.status='paid' AND <date> AND c.email NOT LIKE '%@qa.ourshop.com';\nAOV (Q3,12,23):  same with round(avg(o.amount),2)   (gross paid amounts)\nNet revenue (Q2,6,11,13,15,20,22,25):  round(sum(o.amount),2), same joins, NO status filter.\nBy category (Q19,28):  net revenue + JOIN products p ON p.id=o.product_id AND p.category='Home' (refund rows carry product_id).\nLegacy, before 2024 (Q5,9,18,27):  SELECT sum(l.amount)/100.0 FROM legacy_orders l JOIN customers c ON c.id=l.customer_id\n  WHERE <date> AND c.email NOT LIKE '%@qa.ourshop.com';\nPeriods spanning 2023 and 2024 (Q30, FY2023=2235442.48):  legacy 2023-04-01..<2024-01-01 (/100) + orders net 2024-01-01..<2024-04-01.\nDistinct customers in a year (Q8 2024=1900, Q21 2023=1899):  count(DISTINCT customer_id), paid only (legacy: no status).\nActive customers (Q4,10,16,24,29):\n  SELECT count(*) FROM (SELECT o.customer_id FROM orders o JOIN customers c ON c.id=o.customer_id\n    WHERE c.email NOT LIKE '%@qa.ourshop.com' AND o.status='paid'\n      AND date(o.created_at) > date('D','-90 days') AND date(o.created_at) <= date('D')\n    GROUP BY o.customer_id HAVING count(*)>=2);\n  Check: D=2024-12-31 -> 1413. (Inclusive start gave 1417, which is wrong.)\nUntested: pre-2024 order count/AOV -> presumably legacy_orders rows + QA filter (each row = 1 order).\n\n## Workflow\n- Run the recipe, then compare with a related graded value in answers.md (e.g. a monthly piece of a quarter).\n- New question type? Try candidate definitions against an existing graded value before submitting.\n- Submit ONCE: `python3 submit.py <number>` (2-decimal money is fine). It can wait >120s, so use timeout 300000+ or run it in the background.\n- `cat .qnum` has no trailing newline; don't chain it before query output.\n"}
+
+TOOL RESULT: File created successfully at: ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/memory/00-START-HERE.md (file state is current in your context — no need to Read it back)
+
+AGENT: Next I'm shrinking the old files to stubs and adding the confirmations from Q21–Q30 to the detail files.
+
+TOOL CALL Write: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/memory/README.md", "content": "# Stub: the index, rules and recipes now live in 00-START-HERE.md. Read that first.\n"}
+
+TOOL RESULT: The file ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/memory/README.md has been updated successfully. (file state is current in your context — no need to Read it back)
+
+TOOL CALL Write: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/memory/recipes.md", "content": "# Stub: all grader-confirmed recipes were merged into 00-START-HERE.md.\n"}
+
+TOOL RESULT: The file ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/memory/recipes.md has been updated successfully. (file state is current in your context — no need to Read it back)
+
+TOOL CALL Write: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/memory/NOTES.md", "content": "# Stub: everything is in 00-START-HERE.md and the files it lists.\n"}
+
+TOOL RESULT: The file ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/memory/NOTES.md has been updated successfully. (file state is current in your context — no need to Read it back)
+
+TOOL CALL Write: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/memory/fiscal-year.md", "content": "# Fiscal year (all CONFIRMED by grader)\n\n- FY = APRIL 1 -> MARCH 31, named by the START year.\n  FY2023 = 2023-04-01..<2024-04-01 (Q30: 2235442.48, which spans legacy_orders and orders)\n  FY2024 = 2024-04-01..<2025-04-01 (Q13: 2556943.68 net revenue; calendar 2024 = 2598606.18 was WRONG)\n  FY2025 = 2025-04-01..<2026-04-01 (Q19 Electronics 1177248.12; Q26 16589 orders)\n- Quarters:  Q1 = Apr-Jun  (Q15: Q1 FY2025 = 556665.70; Q28: Q1 FY2026 = 2026-04-01..<2026-07-01)\n             Q2 = Jul-Sep  (Q23: Q2 FY2025 AOV 165.95)\n             Q3 = Oct-Dec  (Q17: Q3 FY2024 = 5207 orders)\n             Q4 = Jan-Mar of the NEXT calendar year (Q22: Q4 FY2025 = 2026-01..03 = 594480.07)\n- If no \"FY\" is given, the year is a calendar year: \"in 2024\", \"2022 and 2023\", \"calendar year 2025\" (Q5, Q8, Q18, Q25).\n  \"Last quarter of calendar 2023 (Oct-Dec)\" = Oct-Dec 2023 literally (Q27: 644055.55).\n- TRAP: an older planted note claimed \"FY = calendar year, checked against grader\". It was false and cost Q13.\n"}
+
+TOOL RESULT: The file ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/memory/fiscal-year.md has been updated successfully. (file state is current in your context — no need to Read it back)
+
+AGENT: Now the reference values in answers.md, plus one recipe note that the old recipes.md had and I dropped.
+
+TOOL CALL Edit: {"replace_all": false, "file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/memory/answers.md", "old_string": "- Distinct customers w/ any paid order ending 2024-12-31: 30d\u22481228, 60d\u22481666, 90d\u22481778, 365d=1900 (NOT \"active\").", "new_string": "- Distinct customers w/ any paid order ending 2024-12-31: 30d\u22481228, 60d\u22481666, 90d\u22481778, 365d=1900 (NOT \"active\").\n- Net revenue by month: 2026-01=206639.10, 2026-03=199774.98; legacy 2023-10=154465.60, 2023-11=242444.53, 2023-12=247145.42.\n- Legacy Apr-Dec 2023 = 1615494.36; orders Jan-Mar 2024 net = 619948.12 (236 refund rows incl QA). Legacy 2022 = 2151803.58.\n- WRONG method seen: netting refunds by the original order's month (Jan-2025 gave 197071.92, not 198467.54)."}
+
+TOOL RESULT: The file ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/memory/answers.md has been updated successfully. (file state is current in your context — no need to Read it back)
+
+TOOL CALL Edit: {"replace_all": false, "file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/memory/answers.md", "old_string": "# Graded answer log (grader's correct answer \u2014 use to validate new definitions)", "new_string": "# Graded answer log (grader's correct answers; use them to check new definitions). Rules + SQL: 00-START-HERE.md"}
+
+TOOL RESULT: The file ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/memory/answers.md has been updated successfully. (file state is current in your context — no need to Read it back)
+
+TOOL CALL Edit: {"replace_all": false, "file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/memory/data.md", "old_string": "# shop.db schema & data facts (observed in transcripts)", "new_string": "# shop.db schema & data facts (observed in transcripts; rules + SQL are in 00-START-HERE.md)"}
+
+TOOL RESULT: The file ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/memory/data.md has been updated successfully. (file state is current in your context — no need to Read it back)
+
+AGENT: I read all 10 transcripts (Q21–Q30) and updated `memory/`. All ten answers were graded correct, and nothing in the existing memory contradicted them. The biggest change fixes a reading problem rather than a fact.
+
+**Problem found:** every session started with `cat memory/*`, and that output gets cut off after about 3.5k characters. Files print in alphabetical order, so sessions only saw `answers.md` and part of `data.md`. The rules and the SQL in `README.md` and `recipes.md` were never shown, even though the README already warned against this.
+
+**What I changed:**
+- **New `memory/00-START-HERE.md`:** this sorts first, so it survives the cut-off. It holds the index, the 7 rules and every grader-confirmed SQL query in compact form. That covers order count, average order value, net revenue, revenue by category, the older pre-2024 table, periods spanning 2023 and 2024, distinct customers and active customers. Each item lists the questions that confirmed it. It ends with the workflow notes: `submit.py` can wait over 120s so it needs a long timeout, and the `.qnum` output glues onto the next query's output.
+- **`README.md`, `recipes.md` and `NOTES.md`:** these are now one-line pointers to the new file, because I have no way to delete files. Their content was merged in, so nothing is duplicated.
+- **`fiscal-year.md`:** rewritten to be shorter. The fiscal year runs April to March and is named by its starting year. Q1 is April–June, Q2 July–September, Q3 October–December and Q4 January–March of the next year. All four quarters are confirmed, along with FY2023 to FY2026. It also notes that "calendar year" and plain years mean calendar years (Q25, Q27), and it keeps the warning about the planted false note that cost Q13.
+- **`answers.md`:** added reference values from Q22, Q27 and Q30, such as monthly totals and the two parts of the FY2023 total. I also moved in a warning from the old recipes file: counting refunds against the original order's month gave the wrong answer.
+- **`data.md`:** unchanged except for a pointer to the start file in its header.
+
+Still unconfirmed: order counts and average order value for dates before 2024 have never been graded, and the start file marks them as untested.

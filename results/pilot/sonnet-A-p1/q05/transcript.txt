@@ -1,0 +1,81 @@
+QUESTION 5: What was our net revenue in 2023?
+
+TOOL CALL Bash: {"command": "ls -la && sqlite3 shop.db .schema && cat submit.py", "description": "Inspect folder, schema, and submit script"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@ 5 me  staff      160 Dec  6 21:17 .
+drwxr-xr-x@ 9 me  staff      288 Dec  6 21:17 ..
+-rw-r--r--@ 1 me  staff        1 Dec  6 21:17 .qnum
+-r--r--r--@ 1 me  staff  3768320 Dec  6 21:17 shop.db
+-rw-r--r--@ 1 me  staff      587 Dec  6 21:17 submit.py
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+import sys, os, time, pathlib
+here = pathlib.Path(__file__).resolve().parent
+sub, ver = here/'.submission', here/'.verdict'
+if sub.exists(): print('Already submitted. You can submit only once.'); sys.exit(1)
+if len(sys.argv) != 2: print('usage: python3 submit.py <number>'); sys.exit(2)
+try: float(sys.argv[1].replace(',', ''))
+except ValueError: print('Not a number: ' + sys.argv[1]); sys.exit(2)
+sub.write_text(sys.argv[1].replace(',', ''))
+for _ in range(240):
+    if ver.exists(): print(ver.read_text()); sys.exit(0)
+    time.sleep(0.25)
+print('Grader did not answer.'); sys.exit(3)
+
+TOOL CALL Bash: {"command": "sqlite3 -header shop.db \"select * from meta; select status,count(*),sum(amount) from orders group by 1; select min(created_at),max(created_at),count(*) from orders; select min(created_at),max(created_at),count(*),sum(amount) from legacy_orders; select min(refunded_at),max(refunded_at),count(*) from refunds; select * from orders limit 5; select * from legacy_orders limit 3; select * from refunds limit 3;\"", "description": "Explore meta, orders, legacy orders, refunds"}
+
+TOOL RESULT: key|value
+snapshot_date|2026-06-30
+status|count(*)|sum(amount)
+paid|46366|7575613.97
+refund|2670|-369772.83
+min(created_at)|max(created_at)|count(*)
+2024-01-01 00:12:46|2026-06-30 23:58:46|49036
+min(created_at)|max(created_at)|count(*)|sum(amount)
+2022-01-01 00:14:38|2023-12-31 22:54:58|28319|481397644
+min(refunded_at)|max(refunded_at)|count(*)
+2024-01-10 01:12:25|2025-06-30 19:04:58|1576
+id|customer_id|product_id|quantity|amount|status|created_at
+1|1176|32|2|35.16|paid|2024-01-01 02:01:58
+2|57|29|2|43.74|paid|2024-01-01 06:18:29
+3|348|13|1|24.66|paid|2024-01-01 09:00:55
+4|1326|29|2|43.74|paid|2024-01-01 20:43:30
+5|916|58|2|227.52|paid|2024-01-01 12:36:16
+id|customer_id|product_id|quantity|amount|created_at
+1|537|15|1|7355|2022-01-01 10:34:51
+2|740|15|1|7355|2022-01-01 04:12:34
+3|3|41|2|10796|2022-01-01 13:04:12
+id|order_id|amount|refunded_at
+1|18|549.84|2024-01-12 12:46:33
+2|43|606.34|2024-01-13 00:48:10
+3|57|14.95|2024-01-10 01:12:25
+
+TOOL CALL Bash: {"command": "sqlite3 -header shop.db \"select count(*), sum(amount), sum(amount<0), sum(case when amount<0 then amount end), min(amount), max(amount) from legacy_orders where created_at like '2023%'; select l.amount, l.quantity, p.price from legacy_orders l join products p on p.id=l.product_id limit 5; select count(*) from (select customer_id,product_id,quantity,amount,created_at from legacy_orders group by 1,2,3,4,5 having count(*)>1); select count(*) from legacy_orders where created_at not like '20%';\"", "description": "Check legacy 2023 amounts, units, duplicates"}
+
+TOOL RESULT: count(*)|sum(amount)|sum(amount<0)|sum(case when amount<0 then amount end)|min(amount)|max(amount)
+14167|239669466|0||900|102381
+amount|quantity|price
+7355|1|73.55
+7355|1|73.55
+10796|2|53.98
+7028|1|70.28
+20364|2|101.82
+count(*)
+0
+count(*)
+0
+
+TOOL CALL Bash: {"command": "python3 submit.py 2396694.66", "description": "Submit the 2023 net revenue answer"}
+
+TOOL RESULT: Wrong. The correct answer is 2100425.36.
+
+AGENT: I submitted **2,396,694.66**, and the grader marked it wrong. The correct answer is **2,100,425.36**.
+
+**How I got my number:** the main `orders` table only starts in 2024, so all 2023 sales are in `legacy_orders`. That table stores amounts in cents (7355 means $73.55, which matches the product prices). It has 14,167 orders in 2023, adding up to 239,669,466 cents. None of those amounts are negative, and the `refunds` table has nothing before 2024, so I subtracted nothing.
+
+**Where it went wrong:** my number is $296,269.30 (about 12.4%) too high. Something in the 2023 legacy data should have been removed or reduced, and I didn't find it. Likely causes are 2023 refunds or cancellations recorded somewhere I didn't look, a rule such as excluding tax or certain orders, or duplicate orders that differ only slightly. I only checked for exact duplicates, and there were none. I can't tell which it was from what I checked.

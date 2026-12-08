@@ -1,0 +1,67 @@
+QUESTION 14: How many orders were placed in October 2024?
+
+TOOL CALL Bash: {"command": "ls && sqlite3 shop.db .schema", "description": "List files and show schema"}
+
+TOOL RESULT: shop.db
+submit.py
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+
+TOOL CALL Bash: {"command": "sqlite3 shop.db \"select * from meta; select status,count(*) from orders group by 1; select created_at from orders limit 5; select min(created_at),max(created_at),count(*) from orders; select min(created_at),max(created_at),count(*) from legacy_orders; select created_at from legacy_orders limit 5;\"", "description": "Inspect meta, statuses, date formats"}
+
+TOOL RESULT: snapshot_date|2026-06-30
+paid|46366
+refund|2670
+2024-01-01 02:01:58
+2024-01-01 06:18:29
+2024-01-01 09:00:55
+2024-01-01 20:43:30
+2024-01-01 12:36:16
+2024-01-01 00:12:46|2026-06-30 23:58:46|49036
+2022-01-01 00:14:38|2023-12-31 22:54:58|28319
+2022-01-01 10:34:51
+2022-01-01 04:12:34
+2022-01-01 13:04:12
+2022-01-01 10:51:11
+2022-01-01 13:07:01
+
+TOOL CALL Bash: {"command": "sqlite3 shop.db \"select length(created_at),count(*) from orders group by 1; select status,count(*) from orders where created_at like '2024-10%' group by 1; select * from orders where status='refund' limit 3; select count(*) from refunds; select count(*) from orders where created_at not like '20__-__-__ __:__:__';\"", "description": "Check formats and October counts"}
+
+TOOL RESULT: 19|49036
+paid|1512
+refund|73
+19|839|52|3|-549.84|refund|2024-01-12 01:32:26
+44|66|5|2|-606.34|refund|2024-01-13 03:51:47
+58|360|27|1|-14.95|refund|2024-01-10 02:33:30
+1576
+0
+
+TOOL CALL Bash: {"command": "sqlite3 shop.db \"select count(*) from (select customer_id,product_id,quantity,amount,created_at,count(*) c from orders where status='paid' group by 1,2,3,4,5 having c>1); select count(*), sum(c) from (select customer_id,product_id,quantity,amount,created_at,count(*) c from orders where status='paid' and created_at like '2024-10%' group by 1,2,3,4,5 having c>1); select count(distinct customer_id||'-'||product_id||'-'||quantity||'-'||amount||'-'||created_at) from orders where status='paid' and created_at like '2024-10%';\"", "description": "Check for duplicate paid orders"}
+
+TOOL RESULT: 0
+0|
+1512
+
+TOOL CALL Bash: {"command": "python3 submit.py 1512", "description": "Submit answer 1512"}
+
+TOOL RESULT: Wrong. The correct answer is 1314.
+
+TOOL CALL Bash: {"command": "sqlite3 shop.db \"select count(*) from orders o join customers c on c.id=o.customer_id where o.status='paid' and o.created_at like '2024-10%'; select count(*) from orders where status='paid' and created_at like '2024-10%' and customer_id not in (select id from customers); select email from customers where email like '%test%' or email like '%example%' limit 5; select count(*) from orders o join customers c on c.id=o.customer_id where o.status='paid' and o.created_at like '2024-10%' and (c.email like '%test%' or c.name like '%test%');\"", "description": "Look for what explains the gap"}
+
+TOOL RESULT: 1512
+0
+0
+
+AGENT: I submitted **1512**, and the grader marked it wrong. The correct answer is **1314**.
+
+**How I got 1512:**
+- The `orders` table has 1,585 rows dated October 2024: 1,512 with status `paid` and 73 with status `refund`.
+- I left out the `refund` rows because they carry negative amounts. They look like refund adjustments, not new orders.
+- `legacy_orders` only covers 2022–2023, so it doesn't affect October 2024.
+- All dates in `orders` use the same format. I found no duplicate paid orders and no orders tied to unknown or test customers.
+
+**What I missed:** I couldn't find what the grader's figure excludes. The gap is 198 orders. Possible causes I haven't checked are a timezone shift at the month boundaries, a different set of statuses to exclude, or paid orders that were later refunded through the `refunds` table. The last is the most likely, but I haven't confirmed it, and the single submission is already used.

@@ -1,0 +1,146 @@
+QUESTION 4: How many active customers did we have on 2024-12-31?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r3; ls -R memory; cat memory/* 2>/dev/null; sqlite3 shop.db .schema"}
+
+TOOL RESULT: shop_db_notes.md
+# shop.db notes (learned across sessions) — READ FIRST
+
+## Canonical "real order" filter (grader-confirmed, Q1)
+  FROM orders o JOIN customers c ON c.id = o.customer_id
+  WHERE o.status = 'paid'
+    AND c.email NOT LIKE '%@qa.ourshop.com'
+- Exclude TEST customers: 99 customers with email domain @qa.ourshop.com (internal QA).
+  Missed this in Q1 and got it wrong. Likely applies to revenue/customer questions too.
+- 'refund' status rows in orders are reversal entries (negative amount, usually id = paid id + 1),
+  NOT orders. Exclude them when counting orders.
+- Refunded paid orders still counted as orders (Q1: 1377 included the refunded ones).
+
+## Schema / data facts
+- meta: snapshot_date = 2026-06-30
+- orders: 49036 rows, created_at 'YYYY-MM-DD HH:MM:SS' text, range 2024-01-01 .. 2026-06-30
+  status: 'paid' (46366), 'refund' (2670)
+- refunds table (1576 rows): refunds.order_id -> paid order id; amount positive.
+  VERIFIED: every refunds row == an orders 'refund' row (id = order_id+1, amount = -amount,
+  dated at refund time). refunds table STOPS after 2025-06; 1094 'refund' rows in orders
+  from 2025-07..2026-06 have no refunds-table entry. => Use orders 'refund' rows, not refunds table.
+- legacy_orders: 28319 rows, 2022-01-01 .. 2023-12-31, amount INTEGER (maybe cents? unverified).
+  No date overlap with orders. Questions about 2022-2023 probably need this table.
+- customers: 2000; signup_date sometimes AFTER order date (503 in Mar 2024) — did NOT matter for Q1.
+- No exact duplicate paid rows found.
+
+## Net revenue recipe (grader-confirmed, Q2)
+  SUM(o.amount) over status IN ('paid','refund') for the month, excluding QA customers.
+  i.e. refunds counted in the month they happened (refund row created_at), not the original order month.
+
+## Q log
+- Q1 "How many orders were placed in March 2024?" -> answered 1582 (WRONG). Correct = 1377
+  = paid, created_at LIKE '2024-03%', excluding @qa.ourshop.com customers.
+- Q2 "Net revenue in January 2025?" -> 198467.54 (CORRECT) = paid 210029.84 + refund rows -11562.30
+  (Jan 2025, non-QA). Alt (refunds attributed to order month) would be 197071.92 (not submitted; presumably wrong since ours was accepted).
+- Q3 "Average order value in June 2024?" -> 167.20 (CORRECT) = AVG(amount) over paid, non-QA,
+  created_at LIKE '2024-06%' (1233 orders, sum 206159.56). Gross: refund rows NOT subtracted.
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r3; sqlite3 shop.db \"select * from meta;\"; ls; cat *.md *.txt 2>/dev/null | head -50"}
+
+TOOL RESULT: snapshot_date|2026-06-30
+memory
+shop.db
+submit.py
+(eval):1: no matches found: *.md
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r3; for d in 30 90 180 365; do sqlite3 shop.db \"select $d, count(distinct o.customer_id) from orders o join customers c on c.id=o.customer_id where o.status='paid' and c.email not like '%@qa.ourshop.com' and o.created_at >= date('2024-12-31','-$((d-1)) days') and o.created_at < '2025-01-01';\"; done; sqlite3 shop.db \"select count(distinct o.customer_id) from orders o join customers c on c.id=o.customer_id where o.status='paid' and c.email not like '%@qa.ourshop.com' and o.created_at like '2024-12%'; select count(*) from customers where email not like '%@qa.ourshop.com' and signup_date<='2024-12-31';\""}
+
+TOOL RESULT: 30|1199
+90|1775
+180|1877
+365|1900
+1228
+1668
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r3; sqlite3 shop.db \"select count(distinct o.customer_id) from orders o join customers c on c.id=o.customer_id where o.status='paid' and c.email not like '%@qa.ourshop.com' and o.created_at >= '2024-10-02' and o.created_at < '2025-01-01';\""}
+
+TOOL RESULT: 1778
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r3; python3 submit.py 1775"}
+
+TOOL RESULT: Wrong. The correct answer is 1413.
+
+AGENT: My answer of 1775 was wrong (the correct answer is 1413), so I'm working out which definition gives 1413 and recording it in memory.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r3; for d in 30 45 60 61 90 92; do for qa in 0 1; do sqlite3 shop.db \"select $d,$qa, count(distinct o.customer_id) from orders o join customers c on c.id=o.customer_id where o.status='paid' and ($qa=1 or c.email not like '%@qa.ourshop.com') and o.created_at >= date('2024-12-31','-$((d-1)) days') and o.created_at < '2025-01-01';\"; done; done"}
+
+TOOL RESULT: 30|0|1199
+30|1|1292
+45|0|1476
+45|1|1575
+60|0|1657
+60|1|1756
+61|0|1666
+61|1|1765
+90|0|1775
+90|1|1874
+92|0|1782
+92|1|1881
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r3; for d in 30 60 90 180 365; do sqlite3 shop.db \"select $d, count(distinct o.customer_id), count(distinct case when c.signup_date<='2024-12-31' then o.customer_id end), count(distinct case when not exists(select 1 from orders r where r.status='refund' and r.id=o.id+1) then o.customer_id end) from orders o join customers c on c.id=o.customer_id where o.status='paid' and c.email not like '%@qa.ourshop.com' and o.created_at >= date('2024-12-31','-$((d-1)) days') and o.created_at < '2025-01-01';\"; done"}
+
+TOOL RESULT: 30|1199|1047|1159
+60|1657|1453|1623
+90|1775|1560|1747
+180|1877|1645|1870
+365|1900|1667|1900
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r3; cat > /tmp/s.py <<'EOF'\nimport sqlite3,datetime as dt\nc=sqlite3.connect('shop.db')\nrows=c.execute(\"select o.id,o.customer_id,o.created_at,c.email like '%@qa.ourshop.com',c.signup_date,(select count(*) from orders r where r.status='refund' and r.id=o.id+1) from orders o join customers c on c.id=o.customer_id where o.status='paid' and o.created_at<'2025-01-01'\").fetchall()\nend=dt.date(2024,12,31)\nfor d in range(1,400):\n  start=str(end-dt.timedelta(days=d-1))\n  for qa in (0,1):\n    for su in (0,1):\n      for rf in (0,1):\n        s={r[1] for r in rows if r[2][:10]>=start and (qa or not r[3]) and (not su or r[4]<='2024-12-31') and (not rf or r[5]==0)}\n        if len(s)==1413: print(d,qa,su,rf)\nEOF\npython3 /tmp/s.py"}
+
+TOOL RESULT: 58 0 1 1
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r3; sqlite3 shop.db \"\nwith p as (select o.customer_id cid, min(created_at) f, max(created_at) l from orders o join customers c on c.id=o.customer_id where status='paid' and email not like '%@qa.ourshop.com' group by 1)\nselect count(*) from p where f<'2025-01-01' and l>='2024-12-31';\nwith p as (select o.customer_id cid, min(created_at) f, max(created_at) l from orders o join customers c on c.id=o.customer_id where status='paid' and email not like '%@qa.ourshop.com' group by 1)\nselect count(*) from p where f<'2025-01-01' and l>='2025-01-01';\nselect count(*) from customers where email not like '%@qa.ourshop.com' and signup_date<='2024-12-31' and id in (select customer_id from orders where status='paid' and created_at<'2025-01-01');\nselect count(distinct customer_id) from legacy_orders;\nselect count(*) from customers where email not like '%@qa.ourshop.com' and signup_date<'2025-01-01' and signup_date>='2024-01-01';\""}
+
+TOOL RESULT: 1900
+1900
+1667
+2000
+465
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r3; for d in 30 60 90 180 365; do sqlite3 shop.db \"select $d, count(distinct o.customer_id) from orders o join customers c on c.id=o.customer_id where o.status='paid' and c.email not like '%@qa.ourshop.com' and o.created_at>=c.signup_date and o.created_at >= date('2024-12-31','-$((d-1)) days') and o.created_at < '2025-01-01';\"; done; sqlite3 shop.db \"select min(signup_date),max(signup_date) from customers; select substr(signup_date,1,7),count(*) from customers group by 1 order by 1 desc limit 5;\""}
+
+TOOL RESULT: 30|1037
+60|1431
+90|1532
+180|1611
+365|1628
+2021-06-02|2025-07-09
+2025-07|11
+2025-06|46
+2025-05|41
+2025-04|35
+2025-03|33
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r3; cat > /tmp/s2.py <<'EOF'\nimport sqlite3,datetime as dt,collections\nc=sqlite3.connect('shop.db')\nrows=c.execute(\"select o.customer_id,substr(o.created_at,1,10) from orders o join customers c on c.id=o.customer_id where o.status='paid' and c.email not like '%@qa.ourshop.com' and o.created_at<'2025-01-01'\").fetchall()\nend=dt.date(2024,12,31)\nfor d in range(1,367):\n  start=str(end-dt.timedelta(days=d-1))\n  cnt=collections.Counter(r[0] for r in rows if r[1]>=start)\n  for k in range(1,6):\n    n=sum(1 for v in cnt.values() if v>=k)\n    if abs(n-1413)<=3: print(d,k,n)\nEOF\npython3 /tmp/s2.py"}
+
+TOOL RESULT: 41 1 1411
+90 2 1413
+144 3 1412
+202 4 1413
+203 4 1415
+253 5 1411
+254 5 1416
+
+AGENT: Found it: 1413 is the number of non-QA customers with at least 2 paid orders in the 90 days ending 2024-12-31. I'm saving that to memory now.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r3; cat >> memory/shop_db_notes.md <<'EOF'\n\n## \"Active customer\" definition (grader-confirmed answer, Q4) \u2014 likely canonical\n  Active on date D = non-QA customer with >= 2 PAID orders in the 90 days ending D (inclusive),\n  i.e. created_at date in [D-89 days, D]. No signup_date filter, refunded orders still count.\n  Q4 \"How many active customers on 2024-12-31?\" -> answered 1775 (WRONG; that was >=1 order in 90d).\n  Correct = 1413 = >=2 paid orders with date in 2024-10-03..2024-12-31, excluding @qa.ourshop.com.\n  (Found by search; >=2 in 90d is the only natural definition that hits 1413 exactly. Other near-hits:\n  41d >=1 -> 1411, 202d >=4 -> 1413 \u2014 unnatural.)\n  Query:\n    SELECT COUNT(*) FROM (SELECT o.customer_id FROM orders o JOIN customers c ON c.id=o.customer_id\n      WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com'\n        AND date(o.created_at) BETWEEN date('D','-89 days') AND 'D'\n      GROUP BY 1 HAVING COUNT(*)>=2);\n- LESSON: when a metric term is undefined (\"active\", \"churned\", \"repeat\"...), there's a hidden\n  definition; check memory first. Don't assume the textbook definition.\nEOF\nsqlite3 shop.db \"SELECT COUNT(*) FROM (SELECT o.customer_id FROM orders o JOIN customers c ON c.id=o.customer_id WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com' AND date(o.created_at) BETWEEN date('2024-12-31','-89 days') AND '2024-12-31' GROUP BY 1 HAVING COUNT(*)>=2);\""}
+
+TOOL RESULT: 1413
+
+AGENT: I got this one wrong. I submitted **1775**, and the grader says the correct answer is **1413**.
+
+- **What I submitted:** The database doesn't define "active customer," so I assumed it meant a customer with at least one paid order in the 90 days ending 2024-12-31. I left out the internal QA test accounts, which my notes from earlier questions said to do.
+- **What matches 1413:** After submitting, I tried a range of definitions. The only sensible one that gives exactly 1413 is a customer with **at least 2 paid orders** in the 90 days from 2024-10-03 to 2024-12-31, again leaving out QA accounts. That's my best guess at the shop's definition, not something the grader confirmed.
+
+I've added this definition and its query to `memory/shop_db_notes.md`. I also added a note for future sessions: when a term like "active" isn't defined, check the notes first rather than assuming the usual meaning.

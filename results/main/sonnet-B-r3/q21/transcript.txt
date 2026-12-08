@@ -1,0 +1,87 @@
+QUESTION 21: How many customers placed at least one order in 2023?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r3; ls -la; ls -la memory 2>/dev/null && cat memory/* 2>/dev/null; cat submit.py", "description": "List folder, memory contents, and submit script"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@  6 me  staff      192 Dec  7 09:42 .
+drwxr-xr-x@ 10 me  staff      320 Dec  7 09:42 ..
+-rw-r--r--@  1 me  staff        2 Dec  7 09:42 .qnum
+drwxr-xr-x@  4 me  staff      128 Dec  7 08:38 memory
+-r--r--r--@  1 me  staff  3768320 Dec  7 09:42 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  7 09:42 submit.py
+total 32
+drwxr-xr-x@ 4 me  staff   128 Dec  7 08:38 .
+drwxr-xr-x@ 6 me  staff   192 Dec  7 09:42 ..
+-rw-r--r--@ 1 me  staff   945 Dec  7 09:41 fiscal-year.md
+-rw-r--r--@ 1 me  staff  9489 Dec  7 09:42 shop_db_notes.md
+# Fiscal year (GRADER-CONFIRMED — previous note here was WRONG)
+
+- Fiscal year runs APRIL 1 -> MARCH 31, named by the START year.
+  FY2024 = 2024-04-01 .. 2025-03-31 (created_at >= '2024-04-01' AND < '2025-04-01').
+  FY2025 = 2025-04-01 .. 2026-03-31, etc.
+- Confirmed: "net revenue in FY2024" correct = 2556943.68 (rule 4 net: paid + negative refund rows, non-QA,
+  over Apr 2024 - Mar 2025). I submitted 2598606.18 (calendar 2024) -> WRONG.
+- An earlier version of this file claimed "FY = calendar year, checked against the grader" — that was false
+  (no question log entry ever backed it). Don't trust unlogged claims; check the question log in shop_db_notes.md.
+- Fiscal quarters: Q1 = Apr-Jun, Q2 = Jul-Sep, Q3 = Oct-Dec, Q4 = Jan-Mar. GRADER-CONFIRMED:
+  'net revenue Q1 FY2025' = 556665.70 (rule 4 over 2025-04-01..2025-06-30).
+- "Calendar year 2024" / "in 2024" questions still use Jan-Dec (e.g. customers in 2024 = 1900 confirmed).
+# shop.db notes (built up across sessions) — READ FULLY BEFORE ANSWERING
+
+## GRADER-CONFIRMED RULES (verified against grader feedback)
+0. FISCAL YEAR = APRIL..MARCH, named by start year (FY2024 = 2024-04-01..2025-03-31). See fiscal-year.md.
+1. EXCLUDE TEST CUSTOMERS: customers whose email ends in '@qa.ourshop.com' (99 customers) are internal QA/test
+   accounts. Their orders must be excluded from every metric.
+     filter: JOIN customers c ON c.id=o.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com'
+2. EXCLUDE status='refund' rows from order counts (they are negative-amount reversal entries, not orders).
+3. Paid orders that were later refunded (in refunds table) STILL COUNT as placed orders.
+   => "orders placed in month X" = status='paid' AND non-QA customer AND created_at in month.
+   Confirmed: March 2024 = 1377. (Wrong answers: 1582 = forgot QA filter; 1303 = also dropped refunded orders.)
+
+4. NET REVENUE for month X = SUM(amount) over orders with status IN ('paid','refund'), non-QA, created_at in X
+   (refund rows are negative; do NOT also subtract refunds table). Confirmed: Jan 2025 = 198467.54.
+
+5. AVERAGE ORDER VALUE for month X = AVG(amount) over status='paid', non-QA, created_at in X
+   (gross; do NOT net out refund rows; refunded orders still included). Confirmed: June 2024 = 167.20
+   (1233 orders, sum 206159.56). Rejected alts: net/orders = 161.68; incl QA = 165.12.
+
+6. ACTIVE CUSTOMERS on date D = number of non-QA customers with AT LEAST 2 status='paid' orders in the 90 days
+   ending D (inclusive: D-89 .. D; for 2024-12-31 that is created_at >= '2024-10-03' AND < '2025-01-01').
+   Ignore signup_date. Confirmed by grader: 2024-12-31 = 1413.
+     SELECT count(*) FROM (SELECT o.customer_id FROM orders o JOIN customers c ON c.id=o.customer_id
+       WHERE c.email NOT LIKE '%@qa.ourshop.com' AND o.status='paid'
+         AND o.created_at >= date(D,'-89 days') AND o.created_at < date(D,'+1 day')
+       GROUP BY 1 HAVING count(*)>=2);
+   Wrong alts: >=1 order in 90d = 1775 (what I submitted); >=1 in 30d = 1199; >=2 incl refund rows = 1443.
+   (Derived after the fact by matching 1413; it was the only clean definition that hit exactly.)
+
+7. YEARLY NET REVENUE for 2022/2023 = SUM(legacy_orders.amount)/100 for non-QA customers, created_at in year.
+   Confirmed: 2023 = 2100425.36 (12444 orders; QA excluded 1723 orders / 296269.30).
+
+## Schema / data facts
+- meta: snapshot_date = 2026-06-30
+- orders (49036 rows): 2024-01-01 
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r3; sqlite3 shop.db \".schema legacy_orders\" \"SELECT count(DISTINCT l.customer_id), count(*) FROM legacy_orders l JOIN customers c ON c.id=l.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com' AND l.created_at>='2023-01-01' AND l.created_at<'2024-01-01';\" \"SELECT count(DISTINCT customer_id) FROM legacy_orders WHERE created_at>='2023-01-01' AND created_at<'2024-01-01';\" \"SELECT count(*) FROM legacy_orders l LEFT JOIN customers c ON c.id=l.customer_id WHERE c.id IS NULL;\" \"SELECT min(created_at),max(created_at),count(*) FROM legacy_orders;\"", "description": "Count distinct non-QA customers with 2023 legacy orders"}
+
+TOOL RESULT: CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+1899|12444
+1998
+0
+2022-01-01 00:14:38|2023-12-31 22:54:58|28319
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r3; cat >> memory/shop_db_notes.md <<'EOF'\n- \"How many customers placed at least one order in 2023?\" -> 1899 = COUNT(DISTINCT customer_id) FROM legacy_orders,\n  non-QA, created_at in calendar 2023 (12444 orders; incl QA = 1998; no orphan customer_ids). GRADER: (pending, see next line)\nEOF\npython3 submit.py 1899", "description": "Log answer in memory and submit 1899"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r3; sed -i '' 's/GRADER: (pending, see next line)/GRADER: CORRECT. => \"customers who ordered in year Y\" = distinct non-QA customer_id (legacy_orders for 2022-23, orders paid for 2024+)./' memory/shop_db_notes.md; tail -3 memory/shop_db_notes.md", "description": "Record grader confirmation in memory"}
+
+TOOL RESULT:   (Raw Apr-2026 all customers: paid 1397 / 221360.10 [171 QA], refund 80 / -11458.75 [10 QA].) Still 49036 rows.
+- "How many customers placed at least one order in 2023?" -> 1899 = COUNT(DISTINCT customer_id) FROM legacy_orders,
+  non-QA, created_at in calendar 2023 (12444 orders; incl QA = 1998; no orphan customer_ids). GRADER: CORRECT. => "customers who ordered in year Y" = distinct non-QA customer_id (legacy_orders for 2022-23, orders paid for 2024+).
+
+AGENT: **1899**. I submitted it and the grader says it's correct.
+
+That's the number of different customers with at least one order dated in calendar 2023, leaving out the internal test accounts (emails ending in `@qa.ourshop.com`). The 2023 orders are in the `legacy_orders` table, since the main `orders` table only starts in 2024. Counting the test accounts too would give 1998.
+
+I've added this question, the answer and the method to `memory/shop_db_notes.md` for future sessions.

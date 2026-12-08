@@ -1,0 +1,62 @@
+QUESTION 14: How many orders were placed in October 2024?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; ls; sqlite3 shop.db .schema; sqlite3 shop.db \"select * from orders limit 5; select count(*) from orders;\""}
+
+TOOL RESULT: shop.db
+submit.py
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+1|1176|32|2|35.16|paid|2024-01-01 02:01:58
+2|57|29|2|43.74|paid|2024-01-01 06:18:29
+3|348|13|1|24.66|paid|2024-01-01 09:00:55
+4|1326|29|2|43.74|paid|2024-01-01 20:43:30
+5|916|58|2|227.52|paid|2024-01-01 12:36:16
+49036
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; sqlite3 shop.db \"select * from meta; select status,count(*) from orders group by 1; select min(created_at),max(created_at),count(*) from legacy_orders; select count(*) from orders where created_at like '2024-10%'; select count(*) from orders where created_at not like '____-__-__ __:__:__'; select created_at from orders where created_at not like '____-__-__ __:__:__' limit 10;\""}
+
+TOOL RESULT: snapshot_date|2026-06-30
+paid|46366
+refund|2670
+2022-01-01 00:14:38|2023-12-31 22:54:58|28319
+1585
+0
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; sqlite3 shop.db \"select * from orders where status='refund' limit 5; select status,count(*) from orders where created_at like '2024-10%' group by 1; select count(*) from refunds; select count(*) from orders o join refunds r on r.order_id=o.id where o.status='refund'; select count(*) , count(distinct customer_id||'-'||product_id||'-'||created_at) from orders where created_at like '2024-10%';\""}
+
+TOOL RESULT: 19|839|52|3|-549.84|refund|2024-01-12 01:32:26
+44|66|5|2|-606.34|refund|2024-01-13 03:51:47
+58|360|27|1|-14.95|refund|2024-01-10 02:33:30
+60|883|52|2|-366.56|refund|2024-01-18 06:50:14
+71|750|9|2|-641.64|refund|2024-01-18 14:39:32
+paid|1512
+refund|73
+1576
+0
+1585|1585
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; python3 submit.py 1512"}
+
+TOOL RESULT: Wrong. The correct answer is 1314.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; sqlite3 shop.db \"select count(*) from (select distinct customer_id,product_id,quantity,amount,date(created_at) from orders where status='paid' and created_at like '2024-10%'); select count(*) from orders o where status='paid' and created_at like '2024-10%' and not exists(select 1 from orders r where r.status='refund' and r.customer_id=o.customer_id and r.product_id=o.product_id);\""}
+
+TOOL RESULT: 1512
+1406
+
+AGENT: I submitted **1512**, which was wrong. The grader says the correct answer is **1314**.
+
+How I got 1512:
+- The `orders` table has 1,585 rows dated October 2024. 1,512 are `paid` and 73 are `refund`.
+- I didn't count the `refund` rows because they have negative amounts, so they look like refund entries rather than orders.
+- `legacy_orders` only covers 2022–2023, so it doesn't affect October 2024.
+
+I don't know what produces 1314. Two quick checks didn't get there:
+- There are no duplicate rows in October, so removing duplicates still gives 1512.
+- Dropping paid orders that have a matching refund row gives 1406.
+
+My best guesses are that the intended answer uses a different timezone for `created_at`, or leaves out some other group of orders. I haven't checked either.

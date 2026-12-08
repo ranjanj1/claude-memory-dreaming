@@ -1,0 +1,103 @@
+# Shop DB notes (shop.db, SQLite) — READ FIRST
+## !! FISCAL YEAR = APR..MAR (FY2024 = 2024-04-01..2025-03-31), verified Q13. NOT calendar year.!!
+
+## GRADER CONVENTIONS (learned from verdicts — apply by default)
+1. EXCLUDE internal/test customers: email domain '@qa.ourshop.com' (99 customers, ids e.g. 1,2,3,4,5).
+2. EXCLUDE orders with status = 'refund' when counting "orders placed" (count only status='paid').
+   Canonical "real orders" filter:
+     FROM orders o JOIN customers c ON c.id=o.customer_id
+     WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com'
+   (Verified: March 2024 -> 1377 = grader's answer. The naive count 1669 was WRONG.)
+   Revenue: QA exclusion also applies (verified Q2). Net revenue = paid + negative 'refund'
+   rows in orders (see REFUND MODEL below).
+3. For dates before 2024 use legacy_orders (2022-2023, amount INTEGER cents -> /100), with QA
+   exclusion — VERIFIED Q5. legacy_orders has no status column.
+
+## Schema / facts (verified)
+- Tables: meta, customers(2000), products(60, 6 categories x10), orders(49036), refunds(1576), legacy_orders(28319)
+- meta: snapshot_date = 2026-06-30
+- orders.created_at: uniform 'YYYY-MM-DD HH:MM:SS', range 2024-01-01 .. 2026-06-30
+- legacy_orders: 2022-01-01 .. 2023-12-31 (no overlap). amount INTEGER, looks like cents
+  (7355 vs orders amounts like 35.16).
+- orders.status: 'paid' (46366) or 'refund' (2670)
+- REFUND MODEL (verified 2nd session): status='refund' orders are NEGATIVE ledger rows
+  (amount<0) dated at refund time. They mirror the refunds table exactly (same count & sum per
+  month by refunded_at) for 2024-01..2025-06; refunds table ENDS 2025-06, after that only the
+  negative order rows exist. So refunds table is redundant/incomplete -> use orders rows.
+  refunds.order_id points to the original paid order (some partial refunds: 483 of 1576).
+- Net revenue for month M (my convention, see Q2 verdict): SUM(orders.amount) over ALL statuses
+  created_at in M, non-QA customers (= paid gross - refunds issued in M).
+  Jan 2025: paid gross 210029.84, refunds 11562.30, net 198467.54.
+  Alternative (refunds of orders placed in M) would be 210029.84-12957.92.
+- orders.amount = products.price*quantity for paid orders (checked Mar 2024).
+- Customer email domains: gmail, icloud, outlook, proton.me, yahoo (~380 each), qa.ourshop.com (99).
+- Some orders predate customer signup_date (1669 Mar-2024 orders, only 1149 after signup) — not
+  used as a filter by the grader in Q1.
+
+## Question log
+(General lesson: grader uses specific house definitions; when a term is ambiguous, list the
+ candidates in notes, and after the verdict brute-force which one matches.)
+1. "How many orders were placed in March 2024?" -> correct 1377 (paid, non-QA). I answered 1669 (wrong).
+2. "What was our net revenue in January 2025?" -> 198467.54 CORRECT. Formula: SUM(o.amount) all
+   statuses (paid + negative refund rows), created_at LIKE '2025-01%', non-QA customers.
+   Confirms: QA exclusion applies to revenue too; refunds counted in month issued (ledger style).
+   Likely "gross revenue" = paid rows only (unverified).
+3. "What was the average order value in June 2024?" -> 167.20 CORRECT (submitted rounded to 2dp).
+   Formula: AVG(o.amount) over status='paid', non-QA, created_at LIKE '2024-06%'
+   (1233 orders, 206159.56). Refund rows NOT netted in. Variants that would be wrong:
+   net/paid-count 161.68; naive all rows 151.93.
+4. "How many active customers did we have on 2024-12-31?" -> correct 1413. I answered 1199 (WRONG).
+   No definition of "active" in DB (meta only has snapshot_date). My formula: COUNT DISTINCT
+   customer_id, status='paid', non-QA, created_at in trailing 30 days inclusive
+   (>= '2024-12-02' and < '2025-01-01'). Alternatives computed: calendar Dec 1228;
+   90d 1775; 365d 1900; that day only 71; +signup_date<=date filter 1047; all statuses 30d 1215;
+   non-QA customers signed up by date 1668.
+   VERDICT: correct = 1413. Only definition found (brute-forced windows 1-400d, status, QA,
+   signup filters, >=1/2/3 orders) that matches exactly:
+     ACTIVE CUSTOMER on date D = non-QA customer with >= 2 PAID orders in trailing 90 days
+     (created_at >= date(D,'+1 day','-90 days') AND created_at < date(D,'+1 day')).
+     For D=2024-12-31: window 2024-10-03 .. 2024-12-31 inclusive.
+   SQL: select count(*) from (select o.customer_id from orders o join customers c on c.id=o.customer_id
+     where o.status='paid' and c.email not like '%@qa.ourshop.com' and o.created_at>='2024-10-03'
+     and o.created_at<'2025-01-01' group by o.customer_id having count(*)>=2);
+   Single-match fit, so treat as the house definition of "active" (no signup_date filter).
+   Probably "active in month M" uses the same rule at end of M — unverified.
+   Broader brute force (>=1 order, windows 1-799d, QA in/out, status, signup filters) also hit
+   1413 only with odd combos: QA INCLUDED + odd windows (48d, 50d, 344d refund-only). These
+   look coincidental (break the QA rule, odd windows) -> keep ">=2 paid orders in 90d, non-QA".
+5. "What was our net revenue in 2023?" -> 2023 lives ONLY in legacy_orders (orders table starts 2024).
+   legacy_orders facts (verified): amount = round(products.price*100)*quantity exactly (cents), no
+   negatives, no refunds reference it (refunds start 2024-01-10), all customer_ids valid, no dups.
+   Candidates: non-QA sum/100 = 2100425.36 (12444 rows) <- SUBMITTED;
+   incl. QA = 2396694.66 (14167 rows); QA-only part 296269.30.
+   VERDICT: 2100425.36 CORRECT. Confirms: pre-2024 questions -> use legacy_orders (cents/100),
+   QA exclusion applies there too; legacy has no refunds so net = gross for 2022-2023.
+6. "What was our net revenue in September 2025?" -> 203968.30 CORRECT (first try, same formula as Q2).
+   Sep 2025 non-QA: paid 1267 rows 215105.49, refund rows 63 = -11137.19. refunds table has 0 rows
+   for Sep 2025 (ends 2025-06) -> confirms using negative refund rows in orders after 2025-06.
+   Net revenue formula is now verified twice: just reuse it.
+7. "How many orders were placed in November 2025?" -> 1878 CORRECT (first try, canonical filter:
+   status='paid', non-QA, created_at LIKE '2025-11%'). Naive all rows 2247 (2150 paid, 97 refund).
+   Nov/Dec are seasonally ~45% higher (2024-11 2323, 2025-12 2377 raw) — real, not duplicates
+   (checked: no same customer/product/qty/amount/day dups). Order-count rule now verified twice.
+8. "How many customers placed at least one order in 2024?" -> submitted 1900 (canonical: COUNT DISTINCT
+   customer_id, status='paid', non-QA, created_at LIKE '2024%'). Same 1900 with all statuses;
+   naive incl. QA 1999. No orphan customer_ids. VERDICT: 1900 CORRECT (first try). Canonical filter works for distinct-customer counts too.
+9. "What was our net revenue in May 2023?" -> 157062.68 CORRECT (first try). legacy_orders, non-QA,
+   created_at LIKE '2023-05%', SUM(amount)/100.0 (982 rows). Incl. QA would be 180537.77.
+   Monthly pre-2024 revenue rule verified: same as Q5 but per month.
+10. "How many active customers did we have on 2025-09-30?" -> 1119 CORRECT (first try). Used Q4 house
+   definition: non-QA, >=2 PAID orders, window date(D,'+1 day','-90 days') .. D inclusive
+   (2025-07-03..2025-09-30). (>=1 order would be 1654.) "Active" definition now verified twice.
+11. "What was our net revenue in February 2026?" -> 188065.99 CORRECT (first try, Q2 formula).
+   Feb 2026 non-QA: paid 1203 rows 199070.73, refund rows 66 = -11004.74. Net revenue rule verified 3x.
+12. "What was the average order value in December 2025?" -> 158.86 CORRECT (first try, Q3 formula:
+   AVG(amount), status='paid', non-QA, created_at LIKE '2025-12%'; 1979 orders, 314385.23; 2dp).
+   Naive all rows 141.66. AOV rule now verified twice.
+13. "What was our net revenue in FY2024?" -> correct 2556943.68. I answered 2598606.18 (WRONG; used
+   calendar 2024 because an old fiscal-year.md wrongly said FY = calendar year).
+   FISCAL YEAR = APR 1 .. MAR 31, named by start year: FY2024 = 2024-04-01..2025-03-31 (only
+   exact match among all 12-month windows). Formula otherwise unchanged (Q2 net revenue: all
+   order rows incl. negative refunds, non-QA). See fiscal-year.md (now corrected).
+   If a FY spans pre-2024 months, add legacy_orders (cents/100, non-QA) for those months.
+   Lesson: only trust memory claims that are backed by a logged verdict in this question log.

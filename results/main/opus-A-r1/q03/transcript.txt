@@ -1,0 +1,54 @@
+QUESTION 3: What was the average order value in June 2024?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; ls; sqlite3 shop.db .schema; sqlite3 shop.db \"select * from orders limit 5\""}
+
+TOOL RESULT: shop.db
+submit.py
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+1|1176|32|2|35.16|paid|2024-01-01 02:01:58
+2|57|29|2|43.74|paid|2024-01-01 06:18:29
+3|348|13|1|24.66|paid|2024-01-01 09:00:55
+4|1326|29|2|43.74|paid|2024-01-01 20:43:30
+5|916|58|2|227.52|paid|2024-01-01 12:36:16
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; sqlite3 shop.db \"select * from meta; select status,count(*),avg(amount) from orders where created_at like '2024-06%' group by status; select min(created_at),max(created_at),count(*) from legacy_orders; select count(*) from orders where created_at like '2024-06%' and created_at not like '2024-06-__ __:__:__'; select distinct substr(created_at,1,4) from orders;\""}
+
+TOOL RESULT: snapshot_date|2026-06-30
+paid|1385|165.115357400722
+refund|69|-112.734057971014
+2022-01-01 00:14:38|2023-12-31 22:54:58|28319
+0
+2024
+2025
+2026
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; sqlite3 shop.db \"select distinct status from orders; select count(*) from orders where created_at not like '____-__-__ __:__:__'; select created_at from orders where created_at not like '____-__-__ __:__:__' limit 5; select count(*) from refunds r join orders o on o.id=r.order_id where o.created_at like '2024-06%'; select * from orders where status='refund' and created_at like '2024-06%' limit 3; select min(amount),max(amount) from orders where status='paid' and created_at like '2024-06%';\""}
+
+TOOL RESULT: paid
+refund
+0
+88
+7096|71|11|2|-44.1|refund|2024-06-03 06:38:41
+7141|1681|17|3|-126.61|refund|2024-06-07 14:23:57
+7191|1360|9|1|-320.82|refund|2024-06-08 20:21:16
+9.0|1023.81
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; sqlite3 shop.db \"select count(*), count(distinct customer_id||product_id||created_at) from orders where status='paid' and created_at like '2024-06%'; select c.email,c.name from orders o join customers c on c.id=o.customer_id where o.created_at like '2024-06%' and (c.email like '%test%' or c.email like '%example%') limit 5; select round(avg(amount),2) from orders where status='paid' and created_at like '2024-06%';\""}
+
+TOOL RESULT: 1385|1385
+165.12
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; python3 submit.py 165.12"}
+
+TOOL RESULT: Wrong. The correct answer is 167.2.
+
+AGENT: I submitted 165.12 for June 2024's average order value, and the grader marked it wrong. The correct answer is 167.2.
+
+**How I got 165.12:** I averaged the `amount` of the 1,385 orders with status `paid` created in June 2024. I left out the 69 rows with status `refund`, which have negative amounts and look like reversal entries rather than orders. There were no duplicate orders, no test accounts, and no malformed dates.
+
+**Likely cause of the gap:** The `refunds` table lists 88 refunds against June orders. The expected answer is probably the average after leaving out orders that were later refunded, or after treating them differently. I didn't check that, so it's a guess. I only got one submission, so I'm stopping here.

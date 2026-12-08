@@ -1,0 +1,84 @@
+QUESTION 29: How many active customers did we have on 2026-06-30?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3; ls -la; ls -la memory; cat memory/* 2>/dev/null; cat submit.py", "description": "List folder and read memory files"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@  6 me  staff      192 Dec  7 09:43 .
+drwxr-xr-x@ 10 me  staff      320 Dec  7 09:43 ..
+-rw-r--r--@  1 me  staff        2 Dec  7 09:43 .qnum
+drwxr-xr-x@  8 me  staff      256 Dec  7 09:43 memory
+-r--r--r--@  1 me  staff  3768320 Dec  7 09:43 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  7 09:43 submit.py
+total 48
+drwxr-xr-x@ 8 me  staff   256 Dec  7 09:43 .
+drwxr-xr-x@ 6 me  staff   192 Dec  7 09:43 ..
+-rw-r--r--@ 1 me  staff  2491 Dec  7 09:43 00_README.md
+-rw-r--r--@ 1 me  staff  3839 Dec  7 09:43 01_recipes.md
+-rw-r--r--@ 1 me  staff  2109 Dec  7 08:38 02_data_facts.md
+-rw-r--r--@ 1 me  staff  3113 Dec  7 09:43 03_question_log.md
+-rw-r--r--@ 1 me  staff  1709 Dec  7 09:43 fiscal-year.md
+-rw-r--r--@ 1 me  staff   110 Dec  7 08:35 shop_db_notes.md
+# READ FIRST — memory index for shop.db analyst (updated after Q1-Q28; 25/28 correct; misses Q1, Q4, Q13)
+Files (read all; ~2 min):
+- 00_README.md        this file: grader conventions + workflow
+- 01_recipes.md       exact SQL that matched the grader, per question type (USE THESE)
+- fiscal-year.md      period rules: FY / fiscal quarters / calendar years / windows spanning 2023->2024
+- 02_data_facts.md    schema, row counts, data quirks
+- 03_question_log.md  every graded question, submitted value, verdict, rejected alternatives
+(shop_db_notes.md is an empty superseded stub; ignore it.)
+
+## Grader conventions (all grader-confirmed; question numbers in parentheses)
+1. ALWAYS exclude test accounts: customers.email LIKE '%@qa.ourshop.com' (99 customers), in orders AND
+   legacy_orders, for every metric. (Q1 wrong without it; confirmed in every later question.)
+2. Order counts / AOV / customer counts use status='paid' only. Net revenue = SUM(amount) over paid + 'refund'
+   rows (refund rows are negative, dated when the refund happened). Never also subtract the refunds table.
+3. Pre-2024 data lives only in legacy_orders, amount in CENTS (/100.0). (Q5, Q9, Q18)
+4. "Active customer" on D = >=2 paid orders in the 90 days ending D inclusive. (Q4 wrong with textbook guess; Q10, Q16, Q24)
+5. FY<N> = <N>-04-01 .. <N+1>-04-01 (April-March, named by start year). Fiscal Q1=Apr-Jun ... Q4=Jan-Mar of N+1.
+   Plain years/months ("2023", "2022 and 2023") = calendar. (Q13 wrong with calendar FY; Q15, Q17, Q18, Q19, Q22 Q4=Jan-Mar, Q23 Q2=Jul-Sep)
+6. Category filters: JOIN products; refund rows carry product_id, so category net revenue nets automatically. (Q19)
+7. New business term not in 01_recipes.md? Don't trust the textbook guess: compute several variants, log them
+   (PENDING row in 03_question_log.md) BEFORE submitting, so the grader's reply identifies the rule.
+   Both misses (Q4, Q13) were guessed conventions. A memory note saying "verified" counts only if the log
+   has the graded question behind it (Q13's false "verified calendar FY" note caused the miss).
+
+## Workflow
+- Submit: python3 submit.py <number>. ONE attempt; reply is "Correct." or "Wrong. The correct answer is X."
+- Money: round to 2 decimals. Counts: integers.
+- After the verdict: bump the [OK] list in 01_recipes.md (or add a recipe) and append a row to 03_question_log.md.
+- Tip: `cat .qnum` prints with no trailing newline, so the next output gets glued to it (Q16 showed "161134" = "16"+"1134").
+# Confirmed SQL recipes (each [OK] value matched the grader exactly)
+Non-QA filter used everywhere: JOIN customers c ON c.id=o.customer_id ... AND c.email NOT LIKE '%@qa.ourshop.com'
+Date filter: created_at >= '<start>' AND created_at < '<end-exclusive>'  (text timestamps, no tz).
+For period boundaries (FY, quarters, mixed legacy/orders windows) see fiscal-year.md.
+
+## Order count  [OK x5: Mar-2024=1377, Nov-2025=1878, Oct-2024=1314, Q3 FY2024 (Oct-Dec 2024)=5207, FY2025 (Apr25-Mar26)=16589]
+SELECT count(*) FROM orders o JOIN customers c ON c.id=o.customer_id
+WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com'
+  AND o.created_at >= '2024-03-01' AND o.crea
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3; cat .qnum; echo; sqlite3 shop.db \"SELECT count(*) FROM (SELECT o.customer_id FROM orders o JOIN customers c ON c.id=o.customer_id WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com' AND o.created_at >= date('2026-06-30','+1 day','-90 days') AND o.created_at < date('2026-06-30','+1 day') GROUP BY o.customer_id HAVING count(*) >= 2); SELECT date('2026-06-30','+1 day','-90 days'); SELECT max(created_at) FROM orders;\"", "description": "Run confirmed active-customer recipe for 2026-06-30"}
+
+TOOL RESULT: 29
+1123
+2026-04-02
+2026-06-30 23:58:46
+
+AGENT: Using the confirmed recipe (4/4 grader matches). Logging PENDING first, then submitting.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3; echo \"| 29 | Active customers on 2026-06-30 | 1123 | PENDING (recipe, window 2026-04-02..2026-06-30 incl) |\" >> memory/03_question_log.md; python3 submit.py 1123", "description": "Log pending row and submit answer"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3/memory; sed -i '' 's/| 29 | Active customers on 2026-06-30 | 1123 | PENDING (recipe/| 29 | Active customers on 2026-06-30 | 1123 | correct (recipe/' 03_question_log.md; sed -i '' 's/## Active customers on date D  \\[OK x4: 2024-12-31=1413, 2025-09-30=1119, 2026-03-31=1134, 2025-06-30=1081\\]/## Active customers on date D  [OK x5: 2024-12-31=1413, 2025-09-30=1119, 2026-03-31=1134, 2025-06-30=1081, 2026-06-30=1123]/' 01_recipes.md; sed -i '' 's/updated after Q1-Q28; 25\\/28 correct/updated after Q1-Q29; 26\\/29 correct/' 00_README.md; tail -2 03_question_log.md; grep \"Active customers on date\" 01_recipes.md; head -1 00_README.md", "description": "Update memory files with verdict"}
+
+TOOL RESULT: | 28 | Net revenue Home Q1 FY2026 | 67308.93 | correct (Apr-Jun 2026 non-QA paid+refund; alts paid-only 70945.63, incl-QA 76657.65, Jan-Mar 2026 60641.25) |
+| 29 | Active customers on 2026-06-30 | 1123 | correct (recipe, window 2026-04-02..2026-06-30 incl) |
+## Active customers on date D  [OK x5: 2024-12-31=1413, 2025-09-30=1119, 2026-03-31=1134, 2025-06-30=1081, 2026-06-30=1123]
+# READ FIRST — memory index for shop.db analyst (updated after Q1-Q29; 26/29 correct; misses Q1, Q4, Q13)
+
+AGENT: We had **1123** active customers on 2026-06-30, and the grader confirmed it's correct.
+
+"Active" here means a customer who isn't a test account and had at least two paid orders in the 90 days ending 2026-06-30 (2026-04-02 through 2026-06-30). The grader confirmed this definition on four earlier dates, and it also matches the data snapshot date.
+
+I've updated the memory folder with this result: the question log, the list of grader-confirmed values for this query, and the overall score, now 26 of 29 correct.

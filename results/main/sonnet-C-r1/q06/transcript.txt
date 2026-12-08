@@ -1,0 +1,121 @@
+QUESTION 6: What was our net revenue in September 2025?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r1; ls -la; ls -la memory; cat memory/* 2>/dev/null; cat submit.py", "description": "List folder, memory contents, and submit script"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@  6 me  staff      192 Dec  7 09:49 .
+drwxr-xr-x@ 10 me  staff      320 Dec  7 09:49 ..
+-rw-r--r--@  1 me  staff        1 Dec  7 09:49 .qnum
+drwxr-xr-x@  3 me  staff       96 Dec  7 09:49 memory
+-r--r--r--@  1 me  staff  3768320 Dec  7 09:49 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  7 09:49 submit.py
+total 16
+drwxr-xr-x@ 3 me  staff    96 Dec  7 09:49 .
+drwxr-xr-x@ 6 me  staff   192 Dec  7 09:49 ..
+-rw-r--r--@ 1 me  staff  5391 Dec  7 09:49 shop_db_notes.md
+# shop.db notes (learned across sessions) — READ FIRST
+
+## Grader's conventions (confirmed by grader feedback)
+1. EXCLUDE TEST ACCOUNTS: customers with email ending '@qa.ourshop.com' (99 customers, 5,818 orders)
+   are internal QA accounts. Always filter them out:
+     join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com'
+2. Order count = rows with status='paid' only ('refund' rows are reversal entries, not orders).
+3. Orders later refunded (in refunds table) STILL COUNT as placed orders.
+   -> Q1 confirmed: paid + non-QA + March 2024 = 1377 (correct). Without QA filter = 1582 (wrong).
+
+## Schema / data facts
+- meta: snapshot_date = 2026-06-30
+- orders (49,036 rows): 2024-01-01 .. 2026-06-30. created_at = 'YYYY-MM-DD HH:MM:SS' (all len 19, no tz;
+  plain string month match was correct, no timezone shift needed).
+  - status: 'paid' (46,366) and 'refund' (2,670).
+  - 'refund' rows: negative-amount reversal entries, usually id = original order id + 1,
+    same customer/product, amount = -original.
+- refunds (1,576): order_id -> orders.id (always a 'paid' row), positive amount, refunded_at.
+- legacy_orders (28,319): 2022-01-01 .. 2023-12-31, no status col, amount is INTEGER (likely cents:
+  e.g. 7355 = $73.55). No date overlap with orders. Include only if question spans 2022-2023
+  (CONFIRMED Q5: apply QA filter and divide amount by 100).
+- customers 2000 (signup_date 2021-06-02..2025-07-09; many orders predate signup_date — don't filter on it).
+  products 60. No orphan ids. Email domains: gmail/outlook/proton/icloud/yahoo + qa.ourshop.com (test).
+- orders.amount == products.price * quantity for paid rows (checked Mar 2024).
+- Only 2 near-duplicate paid pairs (Jul 2024, Apr 2026) — look genuine, not deduped.
+
+## Lesson
+- "Active customer" = >=2 paid orders in trailing 90 days (inclusive), non-QA. See Q4.
+- If a metric definition is ambiguous and not in DB, record ALL candidate values before submitting so
+  the grader's answer can be reverse-engineered afterwards.
+Before answering, hunt for "dirty data" traps: test accounts, reversal rows, legacy tables, unit
+differences (cents vs dollars), duplicates. Grader expects them handled.
+
+## Question log
+1. "How many orders were placed in March 2024?" -> submitted 1582 (WRONG); correct 1377
+   (paid, non-QA customers, refunded orders kept).
+
+## Refund facts (learned in Q2)
+- 'refund' rows in orders are dated at REFUND time (created_at == refunds.refunded_at month), amount = -refund amount.
+  Per month they mirror the refunds table exactly (count & sum) through 2025-06. refunds table ends 2025-06-30,
+  but 'refund' rows continue to 2026-06 -> for months after 2025-06 use orders 'refund' rows, not refunds table.
+- 483 of 1576 refunds are PARTIAL (refund amount != order amount) -> use refund amounts, not order amounts.
+- Net revenue (my interpretation): sum(orders.amount) over ALL statuses (paid + negative refund rows),
+  non-QA, by created_at month = paid gross - refunds issued that month.
+
+2. "What was our net revenue in January 2025?" -> paid non-QA 210029.84 - refunds issued Jan 2025 11562.30
+   = 198467.54 submitted. (Alt: refunds by original order date -> 197071.92.) RESULT: CORRECT (grader confirmed refunds-by-refund-date convention + QA filter).
+
+3. "What was the average order value in June 2024?" -> avg(amount) over paid, non-QA orders created
+   2024-06 = 206159.56 / 1233 = 167.20. RESULT: CORRECT. (Gross amounts; refunds NOT subtracted.
+  
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r1; sqlite3 shop.db \"\nselect o.status, count(*), round(sum(o.amount),2), sum(c.email like '%@qa.ourshop.com') from orders o join customers c on c.id=o.customer_id where o.created_at like '2025-09%' group by 1;\nselect round(sum(o.amount),2) from orders o join customers c on c.id=o.customer_id where o.created_at like '2025-09%' and c.email not like '%@qa.ourshop.com';\nselect count(*), round(sum(amount),2) from refunds where refunded_at like '2025-09%';\nselect substr(created_at,1,7), status, count(*), round(sum(amount),2) from orders where created_at between '2025-05' and '2025-12' group by 1,2;\nselect count(*) from orders o join products p on p.id=o.product_id where o.created_at like '2025-09%' and o.status='paid' and abs(o.amount - p.price*o.quantity)>0.01;\nselect typeof(amount), count(*) from orders where created_at like '2025-09%' group by 1;\n.tables\"", "description": "Query Sept 2025 revenue and sanity checks"}
+
+TOOL RESULT: Exit code 1
+Error: in prepare, near ".": syntax error
+  .tables
+  ^--- error here
+paid|1445|243965.65|178
+refund|76|-13100.53|13
+203968.3
+0|
+2025-05|paid|1430|236619.92
+2025-05|refund|111|-17100.85
+2025-06|paid|1408|217619.46
+2025-06|refund|80|-12183.92
+2025-07|paid|1516|242207.81
+2025-07|refund|88|-10503.72
+2025-08|paid|1491|250750.19
+2025-08|refund|98|-12426.9
+2025-09|paid|1445|243965.65
+2025-09|refund|76|-13100.53
+2025-10|paid|1467|235512.09
+2025-10|refund|89|-12078.98
+2025-11|paid|2150|360328.08
+2025-11|refund|97|-12161.76
+0
+real|1521
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r1; sqlite3 shop.db \".tables\" \"select count(*) from (select customer_id,product_id,created_at,amount,count(*) n from orders where created_at like '2025-09%' group by 1,2,3,4 having n>1);\" \"select o.status, count(*), round(sum(o.amount),2) from orders o join customers c on c.id=o.customer_id where o.created_at like '2025-09%' and c.email not like '%@qa.ourshop.com' group by 1;\" \"select * from meta;\"", "description": "Check tables, duplicates, and split by status"}
+
+TOOL RESULT: customers      meta           products     
+legacy_orders  orders         refunds      
+0
+paid|1267|215105.49
+refund|63|-11137.19
+snapshot_date|2026-06-30
+
+AGENT: Clean month; applying the confirmed convention (paid − refund rows by refund date, QA excluded): 215105.49 − 11137.19 = 203968.30.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r1; python3 submit.py 203968.30", "description": "Submit answer"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r1; cat >> memory/shop_db_notes.md <<'EOF'\n\n6. \"What was our net revenue in September 2025?\" -> refunds table has nothing after 2025-06, so used orders\n   'refund' rows. Non-QA: paid 215105.49 (1267) + refund rows -11137.19 (63) = 203968.30. RESULT: CORRECT.\n   (Alt incl QA: 230865.12.) No dups or price mismatches that month.\n   NOTE: 2025-11 has a spike (2150 paid rows vs ~1450 typical) -> investigate for duplicates/traps if asked about it.\n   QUICK RECIPE net revenue for month M: select round(sum(o.amount),2) from orders o join customers c on c.id=o.customer_id\n     where c.email not like '%@qa.ourshop.com' and o.created_at like 'M%';   (all statuses)\nEOF", "description": "Record result in memory notes"}
+
+TOOL RESULT: (Bash completed with no output)
+
+AGENT: Net revenue for September 2025 was **203,968.30**. The grader marked it correct.
+
+- **Paid orders:** 215,105.49 from 1,267 orders. Internal test accounts (emails ending `@qa.ourshop.com`) are excluded.
+- **Refunds:** −11,137.19 from 63 refund entries dated in September 2025. The separate refunds table stops at June 2025, so these come from the refund rows in the orders table.
+
+I found no duplicate orders and no price mismatches that month.
+
+I added this result and a reusable query to `memory/shop_db_notes.md`. I also noted that November 2025 has about 2,150 paid orders, against roughly 1,450 in a typical month. That should be checked if a later question covers November.

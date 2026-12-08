@@ -1,0 +1,75 @@
+QUESTION 4: How many active customers did we have on 2024-12-31?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; ls; sqlite3 shop.db .schema; sqlite3 shop.db \"select name from sqlite_master\""}
+
+TOOL RESULT: shop.db
+submit.py
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+meta
+sqlite_autoindex_meta_1
+customers
+products
+orders
+refunds
+legacy_orders
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; sqlite3 shop.db \"select * from meta; select status,count(*) from orders group by 1; select min(created_at),max(created_at) from orders; select min(created_at),max(created_at),count(*) from legacy_orders; select * from orders limit 3; select * from legacy_orders limit 3;\""}
+
+TOOL RESULT: snapshot_date|2026-06-30
+paid|46366
+refund|2670
+2024-01-01 00:12:46|2026-06-30 23:58:46
+2022-01-01 00:14:38|2023-12-31 22:54:58|28319
+1|1176|32|2|35.16|paid|2024-01-01 02:01:58
+2|57|29|2|43.74|paid|2024-01-01 06:18:29
+3|348|13|1|24.66|paid|2024-01-01 09:00:55
+1|537|15|1|7355|2022-01-01 10:34:51
+2|740|15|1|7355|2022-01-01 04:12:34
+3|3|41|2|10796|2022-01-01 13:04:12
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; cat submit.py | head -30; for d in 30 90 365; do sqlite3 shop.db \"select $d, count(distinct customer_id) from (select customer_id,created_at,status from orders union all select customer_id,created_at,'paid' from legacy_orders) where created_at >= date('2024-12-31','-$d days','+1 day') and created_at < '2025-01-01' and status='paid'\"; done"}
+
+TOOL RESULT: import sys, os, time, pathlib
+here = pathlib.Path(__file__).resolve().parent
+sub, ver = here/'.submission', here/'.verdict'
+if sub.exists(): print('Already submitted. You can submit only once.'); sys.exit(1)
+if len(sys.argv) != 2: print('usage: python3 submit.py <number>'); sys.exit(2)
+try: float(sys.argv[1].replace(',', ''))
+except ValueError: print('Not a number: ' + sys.argv[1]); sys.exit(2)
+sub.write_text(sys.argv[1].replace(',', ''))
+for _ in range(240):
+    if ver.exists(): print(ver.read_text()); sys.exit(0)
+    time.sleep(0.25)
+print('Grader did not answer.'); sys.exit(3)
+30|1292
+90|1874
+365|1999
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; sqlite3 shop.db \"select count(distinct customer_id) from orders where created_at >= '2024-10-02' and created_at < '2025-01-01'; select count(*) from customers; select count(*) from customers where signup_date<='2024-12-31';\""}
+
+TOOL RESULT: 1878
+2000
+1754
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; python3 submit.py 1874"}
+
+TOOL RESULT: Wrong. The correct answer is 1413.
+
+AGENT: My answer, 1874, was wrong. The grader says the correct number is 1413.
+
+I counted customers with at least one paid order in the 90 days ending 2024-12-31. The database doesn't define "active customer" anywhere: the `meta` table only holds a snapshot date. So I had to guess the definition, and I guessed wrong. For comparison, other windows gave:
+
+- 30 days: 1292
+- 90 days: 1874 (the number I submitted)
+- 365 days: 1999
+
+None of these is 1413, so the shop must use a different rule. It could be based on signup date, order status, refunds, or some other window. I only had one submission, so I didn't try to work out which rule gives 1413.
+
+One more thing I noticed: only 1754 customers have a signup date on or before 2024-12-31, but 1874 had paid orders in those 90 days. That means some customers placed orders before their recorded signup date, so the signup or order dates may be unreliable.
+
+If the shop has an official definition of "active customer," writing it down (for example, in the `meta` table) would stop this question from depending on a guess next time.

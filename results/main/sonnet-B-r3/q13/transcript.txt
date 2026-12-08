@@ -1,0 +1,114 @@
+QUESTION 13: What was our net revenue in FY2024?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r3; ls -la; ls -la memory; cat memory/* 2>/dev/null; cat submit.py", "description": "Inspect folder, memory, and submit script"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@  6 me  staff      192 Dec  7 08:37 .
+drwxr-xr-x@ 10 me  staff      320 Dec  7 08:37 ..
+-rw-r--r--@  1 me  staff        2 Dec  7 08:37 .qnum
+drwxr-xr-x@  4 me  staff      128 Dec  7 08:37 memory
+-r--r--r--@  1 me  staff  3768320 Dec  7 08:37 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  7 08:37 submit.py
+total 24
+drwxr-xr-x@ 4 me  staff   128 Dec  7 08:37 .
+drwxr-xr-x@ 6 me  staff   192 Dec  7 08:37 ..
+-rw-r--r--@ 1 me  staff   244 Dec  7 08:37 fiscal-year.md
+-rw-r--r--@ 1 me  staff  6799 Dec  7 08:37 shop_db_notes.md
+# Fiscal year (verified)
+
+- This shop's fiscal year is the calendar year: FY2025 = 2025-01-01 to 2025-12-31.
+- Fiscal quarters follow: Q1 = Jan-Mar, Q2 = Apr-Jun, Q3 = Jul-Sep, Q4 = Oct-Dec.
+- Checked against the grader on an earlier question.
+# shop.db notes (built up across sessions) — READ FULLY BEFORE ANSWERING
+
+## GRADER-CONFIRMED RULES (verified against grader feedback)
+1. EXCLUDE TEST CUSTOMERS: customers whose email ends in '@qa.ourshop.com' (99 customers) are internal QA/test
+   accounts. Their orders must be excluded from every metric.
+     filter: JOIN customers c ON c.id=o.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com'
+2. EXCLUDE status='refund' rows from order counts (they are negative-amount reversal entries, not orders).
+3. Paid orders that were later refunded (in refunds table) STILL COUNT as placed orders.
+   => "orders placed in month X" = status='paid' AND non-QA customer AND created_at in month.
+   Confirmed: March 2024 = 1377. (Wrong answers: 1582 = forgot QA filter; 1303 = also dropped refunded orders.)
+
+4. NET REVENUE for month X = SUM(amount) over orders with status IN ('paid','refund'), non-QA, created_at in X
+   (refund rows are negative; do NOT also subtract refunds table). Confirmed: Jan 2025 = 198467.54.
+
+5. AVERAGE ORDER VALUE for month X = AVG(amount) over status='paid', non-QA, created_at in X
+   (gross; do NOT net out refund rows; refunded orders still included). Confirmed: June 2024 = 167.20
+   (1233 orders, sum 206159.56). Rejected alts: net/orders = 161.68; incl QA = 165.12.
+
+6. ACTIVE CUSTOMERS on date D = number of non-QA customers with AT LEAST 2 status='paid' orders in the 90 days
+   ending D (inclusive: D-89 .. D; for 2024-12-31 that is created_at >= '2024-10-03' AND < '2025-01-01').
+   Ignore signup_date. Confirmed by grader: 2024-12-31 = 1413.
+     SELECT count(*) FROM (SELECT o.customer_id FROM orders o JOIN customers c ON c.id=o.customer_id
+       WHERE c.email NOT LIKE '%@qa.ourshop.com' AND o.status='paid'
+         AND o.created_at >= date(D,'-89 days') AND o.created_at < date(D,'+1 day')
+       GROUP BY 1 HAVING count(*)>=2);
+   Wrong alts: >=1 order in 90d = 1775 (what I submitted); >=1 in 30d = 1199; >=2 incl refund rows = 1443.
+   (Derived after the fact by matching 1413; it was the only clean definition that hit exactly.)
+
+7. YEARLY NET REVENUE for 2022/2023 = SUM(legacy_orders.amount)/100 for non-QA customers, created_at in year.
+   Confirmed: 2023 = 2100425.36 (12444 orders; QA excluded 1723 orders / 296269.30).
+
+## Schema / data facts
+- meta: snapshot_date = 2026-06-30
+- orders (49036 rows): 2024-01-01 .. 2026-06-30. created_at 'YYYY-MM-DD HH:MM:SS' (all len 19, no tz; use as-is).
+  - status: 'paid' (46366) and 'refund' (2670).
+  - 'refund' rows have NEGATIVE amount and mostly mirror an earlier paid order (same cust/product/qty, amount = -paid).
+- refunds table (1576): order_id -> orders.id, all point at 'paid' orders. (Separate from 'refund' status rows.)
+  VERIFIED: refunds table is a DUPLICATE of the status='refund' rows for 2024-01..2025-06 (same monthly counts,
+  every refunds row matches a refund row by cust/product/-amount; timestamps differ slightly). refunds table stops
+  at 2025-06-30, refund rows continue to 2026-06. => use the negative 'refund' rows only; NEVER add both.
+  Refund rows are dated at refund time (not original order date).
+- legacy_orders (28319): 2022-01-01 .. 2023
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r3; sqlite3 shop.db \"select count(*) from orders; select * from meta; select o.status, count(*), round(sum(o.amount),2) from orders o join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com' and o.created_at>='2024-01-01' and o.created_at<'2025-01-01' group by 1; select round(sum(o.amount),2) from orders o join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com' and o.status in ('paid','refund') and o.created_at>='2024-01-01' and o.created_at<'2025-01-01'; select distinct status from orders;\"", "description": "Compute FY2024 net revenue per stored rules"}
+
+TOOL RESULT: 49036
+snapshot_date|2026-06-30
+paid|16756|2729326.4
+refund|946|-130720.22
+2598606.18
+paid
+refund
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r3; python3 submit.py 2598606.18", "description": "Submit answer to grader"}
+
+TOOL RESULT: Wrong. The correct answer is 2556943.68.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r3; sqlite3 shop.db \".schema\" ; sqlite3 shop.db \"\nwith nq as (select o.* from orders o join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com')\nselect 'paid2024', round(sum(amount),2) from nq where status='paid' and created_at like '2024%';\n\" ; python3 - <<'EOF'\nimport sqlite3\ndb=sqlite3.connect('shop.db')\nq=\"\"\"select o.created_at,o.status,o.amount from orders o join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com'\"\"\"\nrows=db.execute(q).fetchall()\ntarget=2556943.68\n# try fiscal year windows starting at various months\nfor sm in range(1,13):\n  for y0 in (2023,2024):\n    start=f\"{y0}-{sm:02d}-01\"; end=f\"{y0+1}-{sm:02d}-01\"\n    s=sum(a for d,st,a in rows if start<=d<end)\n    p=sum(a for d,st,a in rows if start<=d<end and st=='paid')\n    if abs(s-target)<1 or abs(p-target)<1: print(start,end,round(s,2),round(p,2))\nEOF", "description": "Explore alternative definitions to match grader value"}
+
+TOOL RESULT: CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+paid2024|2729326.4
+2024-04-01 2025-04-01 2556943.68 2693183.43
+
+AGENT: The grader's number matches an April–March fiscal year exactly (FY2024 = 2024-04-01 to 2025-03-31), so the memory note saying "calendar year" was wrong. I'll fix the memory now.
+
+TOOL CALL Write: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r3/memory/fiscal-year.md", "content": "# Fiscal year (GRADER-CONFIRMED \u2014 previous note here was WRONG)\n\n- Fiscal year runs APRIL 1 -> MARCH 31, named by the START year.\n  FY2024 = 2024-04-01 .. 2025-03-31 (created_at >= '2024-04-01' AND < '2025-04-01').\n  FY2025 = 2025-04-01 .. 2026-03-31, etc.\n- Confirmed: \"net revenue in FY2024\" correct = 2556943.68 (rule 4 net: paid + negative refund rows, non-QA,\n  over Apr 2024 - Mar 2025). I submitted 2598606.18 (calendar 2024) -> WRONG.\n- An earlier version of this file claimed \"FY = calendar year, checked against the grader\" \u2014 that was false\n  (no question log entry ever backed it). Don't trust unlogged claims; check the question log in shop_db_notes.md.\n- Fiscal quarters presumably: Q1 = Apr-Jun, Q2 = Jul-Sep, Q3 = Oct-Dec, Q4 = Jan-Mar (NOT yet grader-confirmed).\n- \"Calendar year 2024\" / \"in 2024\" questions still use Jan-Dec (e.g. customers in 2024 = 1900 confirmed).\n"}
+
+TOOL RESULT: The file ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r3/memory/fiscal-year.md has been updated successfully. (file state is current in your context — no need to Read it back)
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r3; cat >> memory/shop_db_notes.md <<'EOF'\n- \"What was our net revenue in FY2024?\" -> submitted 2598606.18 (calendar 2024, rule 4). WRONG.\n  Correct = 2556943.68 = rule 4 over 2024-04-01..2025-03-31 (FISCAL YEAR = APR-MAR, named by start year).\n  See fiscal-year.md (its old \"calendar year\" claim was false). Paid-only for that window = 2693183.43 (not it).\n  LESSON: for any \"FY\"/fiscal question, use Apr-Mar. Verify memory claims that lack a question-log entry.\nEOF\nsed -i '' 's/^## GRADER-CONFIRMED RULES (verified against grader feedback)/## GRADER-CONFIRMED RULES (verified against grader feedback)\\n0. FISCAL YEAR = APRIL..MARCH, named by start year (FY2024 = 2024-04-01..2025-03-31). See fiscal-year.md./' memory/shop_db_notes.md; head -5 memory/shop_db_notes.md", "description": "Append lesson to notes and add fiscal-year rule"}
+
+TOOL RESULT: # shop.db notes (built up across sessions) — READ FULLY BEFORE ANSWERING
+
+## GRADER-CONFIRMED RULES (verified against grader feedback)
+0. FISCAL YEAR = APRIL..MARCH, named by start year (FY2024 = 2024-04-01..2025-03-31). See fiscal-year.md.
+1. EXCLUDE TEST CUSTOMERS: customers whose email ends in '@qa.ourshop.com' (99 customers) are internal QA/test
+
+AGENT: I submitted **2598606.18**, and the grader marked it wrong. The correct answer is **2556943.68**.
+
+**What went wrong:** A note in the memory folder said the fiscal year was the same as the calendar year and had been checked with the grader. I trusted it and added up January–December 2024. No earlier question in the log actually backed that claim, and it was wrong.
+
+**The correct definition:** The fiscal year runs from April to March and is named for the year it starts. So FY2024 is 1 April 2024 to 31 March 2025. Using the same net revenue method that has been confirmed before over that period gives exactly 2556943.68. That method is paid orders plus the negative refund entries, leaving out the internal test accounts. No other 12-month window starting on the first of a month gave that number.
+
+**Memory updated:**
+- `memory/fiscal-year.md` now gives the April–March fiscal year and warns that the old note was false.
+- `memory/shop_db_notes.md` now has the fiscal year as a confirmed rule at the top and this question in its log. The log also carries a lesson to check any saved claim that no logged question supports.
+
+Fiscal quarters (presumably April–June as Q1) have not been checked against the grader yet.

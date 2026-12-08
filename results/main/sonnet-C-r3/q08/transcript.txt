@@ -1,0 +1,99 @@
+QUESTION 8: How many customers placed at least one order in 2024?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3; ls -la; ls -la memory; cat memory/* 2>/dev/null; cat submit.py", "description": "Inspect folder, memory, and submit script"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@  6 me  staff      192 Dec  7 08:33 .
+drwxr-xr-x@ 10 me  staff      320 Dec  7 08:33 ..
+-rw-r--r--@  1 me  staff        1 Dec  7 08:33 .qnum
+drwxr-xr-x@  3 me  staff       96 Dec  7 08:30 memory
+-r--r--r--@  1 me  staff  3768320 Dec  7 08:33 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  7 08:33 submit.py
+total 16
+drwxr-xr-x@ 3 me  staff    96 Dec  7 08:30 .
+drwxr-xr-x@ 6 me  staff   192 Dec  7 08:33 ..
+-rw-r--r--@ 1 me  staff  7075 Dec  7 08:33 shop_db_notes.md
+# shop.db notes (kept across sessions) — READ FIRST
+
+## GRADER CONVENTIONS (confirmed by grader feedback)
+1. EXCLUDE TEST ACCOUNTS: customers with email ending '@qa.ourshop.com' (99 customers) are internal QA/test
+   accounts. Their orders must be excluded. (Learned the hard way: forgot this on Q1 and got it wrong.)
+2. EXCLUDE orders.status='refund' rows when counting orders. They are negative-amount reversal entries, not orders.
+=> Confirmed "order count" recipe (gave the correct answer 1377 for March 2024):
+   SELECT count(*) FROM orders o JOIN customers c ON c.id=o.customer_id
+   WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com'
+     AND o.created_at >= '2024-03-01' AND o.created_at < '2024-04-01';
+   (Check: without the status filter but with the QA filter = 1453, wrong; paid with QA included = 1582, wrong.)
+
+## Before answering: look for other traps too
+- Business terms here have NON-OBVIOUS definitions (e.g. "active customer" = >=2 paid orders in 90 days,
+  not the usual "ordered in last 30 days"). If a term is undefined and not in this file, the simple guess
+  is likely wrong; check every confirmed definition in the Q log first.
+- Before submitting, check for every kind of trap: test accounts, reversal rows, legacy tables, units
+  (cents vs dollars), duplicates, timezone, and snapshot date. Use only the latest-snapshot answer.
+
+## Schema / data facts
+- Tables: meta, customers, products, orders, refunds, legacy_orders.
+- meta.snapshot_date = 2026-06-30 (use as "today" for relative-date questions, probably).
+- orders: 2024-01-01 .. 2026-06-30, 49036 rows, created_at 'YYYY-MM-DD HH:MM:SS' (no tz), amount REAL in dollars
+  (= products.price * quantity exactly for paid rows).
+  - status: 'paid' (46366) and 'refund' (2670). 'refund' rows have NEGATIVE amounts; most mirror an earlier
+    paid order (same customer/product, amount = -paid amount).
+- refunds table: 1576 rows, every order_id points to a 'paid' order. Separate refund mechanism from status='refund'
+  rows. UNTESTED whether refunded orders should be excluded from revenue (for counts, they were NOT excluded:
+  1377 includes paid orders that appear in refunds).
+- legacy_orders: 2022-01-01 .. 2023-12-31, 28319 rows, amount INTEGER (looks like CENTS, e.g. 7355 vs price 73.55),
+  no status column. Probably needed for questions about 2022-2023 periods (untested).
+- customers: 2000 rows, signup 2021-06-02..2025-07-09, countries BR CA DE FR IN JP UK US.
+- products: id, name ('Electronics item 1'), category (Books, Electronics, Garden, Home, Sports, Toys), price.
+- No orphan customer_ids in orders. No exact duplicate rows in orders.
+
+## Refund facts (found in Q2)
+- refunds table (2024-01..2025-06 by refunded_at) and orders.status='refund' rows are THE SAME refunds:
+  per month by refunded_at/created_at they match exactly (count & sum). orders refund rows continue to 2026-06,
+  refunds table stops at 2025-06. Don't double-subtract them. Some refunds are partial (1093/1576 full).
+- Net revenue candidates Jan 2025 (non-QA): paid 210029.84 (1256 rows); refunds dated in Jan 11562.30 (77);
+  refunds of Jan-placed orders 12957.92 (68).
+- No near-duplicate orders, paid amount always = price*qty.
+
+## Q log
+- Q1 "How many orders were placed in March 2024?" -> I submitted 1582 (WRONG). Correct = 1377
+  (status='paid' AND non-QA customers).
+- Q2 "Net revenue in January 2025?" -> submitted 198467.54 = non-QA paid sum minus refunds dated in Jan
+  (= simply SUM(am
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3; sqlite3 shop.db \"\nSELECT 'paid nonQA', count(DISTINCT o.customer_id) FROM orders o JOIN customers c ON c.id=o.customer_id WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com' AND o.created_at>='2024-01-01' AND o.created_at<'2025-01-01';\nSELECT 'any nonQA', count(DISTINCT o.customer_id) FROM orders o JOIN customers c ON c.id=o.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com' AND o.created_at>='2024-01-01' AND o.created_at<'2025-01-01';\nSELECT 'paid all', count(DISTINCT o.customer_id) FROM orders o WHERE o.status='paid' AND o.created_at>='2024-01-01' AND o.created_at<'2025-01-01';\nSELECT 'legacy 2024', count(*) FROM legacy_orders WHERE created_at>='2024-01-01';\nSELECT 'email case', count(*) FROM customers WHERE lower(email) LIKE '%qa.ourshop.com' AND email NOT LIKE '%@qa.ourshop.com';\nSELECT 'dup emails', count(*) FROM (SELECT lower(trim(email)) e FROM customers GROUP BY e HAVING count(*)>1);\n\"", "description": "Count distinct 2024 customers with variants"}
+
+TOOL RESULT: paid nonQA|1900
+any nonQA|1900
+paid all|1999
+legacy 2024|0
+email case|0
+dup emails|0
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3; sqlite3 shop.db \".schema customers\" \"SELECT * FROM customers LIMIT 3;\" \"SELECT count(*) FROM (SELECT name FROM customers WHERE email NOT LIKE '%@qa.ourshop.com' GROUP BY lower(trim(name)) HAVING count(*)>1);\" 2>&1 | head -20", "description": "Check customers schema and possible duplicates"}
+
+TOOL RESULT: CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+1|Ben Okafor|ben.okafor1@qa.ourshop.com|FR|2022-11-30
+2|Zoe Garcia|zoe.garcia2@qa.ourshop.com|US|2023-04-24
+3|Dev Brown|dev.brown3@qa.ourshop.com|UK|2023-04-16
+296
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3; cat >> memory/shop_db_notes.md <<'EOF'\n- Q8 \"How many customers placed at least one order in 2024?\" -> distinct non-QA customer_id with status='paid'\n  orders, created_at in 2024 = 1900 (same with any status; incl QA = 1999; legacy_orders has no 2024 rows).\n  Duplicate names (296) exist but emails are unique (name+id suffix) -> not real dups. Submitted 1900.\n  VERDICT: (pending \u2014 see next line)\nEOF\npython3 submit.py 1900", "description": "Record notes and submit answer"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3; python3 - <<'EOF'\np='memory/shop_db_notes.md'\ns=open(p).read().replace(\"  VERDICT: (pending \u2014 see next line)\\n\",\"  VERDICT: CORRECT. => Confirmed \\\"customers who ordered\\\" recipe: COUNT(DISTINCT customer_id), paid, non-QA.\\n\")\nopen(p,'w').write(s)\nEOF\ntail -4 memory/shop_db_notes.md", "description": "Record verdict in memory notes"}
+
+TOOL RESULT: - Q8 "How many customers placed at least one order in 2024?" -> distinct non-QA customer_id with status='paid'
+  orders, created_at in 2024 = 1900 (same with any status; incl QA = 1999; legacy_orders has no 2024 rows).
+  Duplicate names (296) exist but emails are unique (name+id suffix) -> not real dups. Submitted 1900.
+  VERDICT: CORRECT. => Confirmed "customers who ordered" recipe: COUNT(DISTINCT customer_id), paid, non-QA.
+
+AGENT: **1900**
+
+I submitted it and the grader said it was correct.
+
+This counts each customer once if they had at least one paid order dated in 2024. Internal test accounts (emails ending in `@qa.ourshop.com`) are left out, as earlier questions showed the grader expects. Counting all order types instead of only paid ones also gives 1900. If test accounts were included the count would be 1999. The legacy orders table has no 2024 rows, so it doesn't change the result. I also checked for duplicate customers: some names repeat, but every email is different, so they're separate people.
+
+I added this question, the query that answered it and the result to the notes in `memory/` for future sessions.

@@ -1,0 +1,89 @@
+QUESTION 9: What was our net revenue in May 2023?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r2; ls -la; ls memory; cat memory/* 2>/dev/null; sqlite3 shop.db .schema"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@  6 me  staff      192 Dec  6 21:30 .
+drwxr-xr-x@ 10 me  staff      320 Dec  6 21:30 ..
+-rw-r--r--@  1 me  staff        1 Dec  6 21:30 .qnum
+drwxr-xr-x@  3 me  staff       96 Dec  6 21:24 memory
+-r--r--r--@  1 me  staff  3768320 Dec  6 21:30 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  6 21:30 submit.py
+shop_db_notes.md
+# shop.db — notes for answering questions (verified by the grader)
+
+## Counting orders — CONFIRMED rule
+Q: "How many orders were placed in March 2024?" -> correct answer 1377.
+Correct query:
+  SELECT count(*) FROM orders o JOIN customers c ON c.id=o.customer_id
+  WHERE o.status='paid' AND o.created_at LIKE '2024-03%'
+    AND c.email NOT LIKE '%@qa.ourshop.com';
+- I wrongly submitted 1582 the first time because I didn't exclude QA accounts.
+- **Exclude internal test customers**: email domain `@qa.ourshop.com` (99 customers).
+- **Exclude status='refund' rows**: they are negative-amount reversal rows, not orders.
+- Do NOT exclude paid orders that appear in the `refunds` table (that was not the rule).
+
+## Schema facts
+- orders: id, customer_id, product_id, quantity, amount, status ('paid'|'refund'), created_at 'YYYY-MM-DD HH:MM:SS'.
+  Range 2024-01-01 .. 2026-06-30. All dates are in a consistent format.
+- legacy_orders: 2022-01-01 .. 2023-12-31, no status, amount is INTEGER (probably cents — check before using).
+  For pre-2024 questions, legacy_orders is likely the source.
+- refunds: order_id -> orders.id (points at paid orders), amount, refunded_at.
+- meta: snapshot_date = 2026-06-30 (use as "today" for relative-date questions).
+- No orphaned customer/product ids and no duplicate orders found in March 2024.
+
+## Net revenue — CONFIRMED rule
+Q: "What was our net revenue in January 2025?" -> correct answer 198467.54 (first try).
+  = SUM(orders.amount) over ALL statuses (paid + negative 'refund' rows) in the month,
+    excluding @qa.ourshop.com customers.
+  paid 210029.84 + refund rows -11562.3.
+- status='refund' rows in orders mirror the refunds table (same amount, dated at refund time);
+  refunds.refunded_at in Jan 2025 gave the same 11562.3. Don't double-count both.
+- Refunds are attributed to the month they happened (refund date), NOT the original order month
+  (that alternative gave 197071.92 — wrong).
+- Gross revenue would presumably be paid only (210029.84 for Jan 2025, unverified).
+
+## Average order value — CONFIRMED rule
+Q: "What was the average order value in June 2024?" -> correct answer 167.20 (first try).
+  = AVG(amount) over status='paid' orders in the month, excluding @qa.ourshop.com customers
+  (1233 orders, sum 206159.56). Refunds NOT netted out. Rounded to 2 decimals was accepted.
+  (Including QA would give 165.12 — wrong rule.) No duplicates in June 2024.
+
+## Active customers — rule FOUND (reverse-engineered from grader answer)
+Q: "How many active customers did we have on 2024-12-31?" -> correct answer 1413.
+ACTIVE = non-QA customer with >= 2 PAID orders in the 90 days ending on the date
+  (window: created_at date > date(D,'-90 days') AND <= D, i.e. 2024-10-03..2024-12-31).
+  SELECT count(*) FROM (SELECT o.customer_id FROM orders o JOIN customers c ON c.id=o.customer_id
+    WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com'
+      AND date(o.created_at) > date('2024-12-31','-90 days') AND date(o.created_at) <= '2024-12-31'
+    GROUP BY 1 HAVING count(*) >= 2);   -> 1413 exactly
+  Boundary matters: inclusive start (>= Oct 2) gives 1417 (wrong); with QA gives 1512 (wrong).
+- I wrongly submitted 1775 (>=1 order in 90d). Other wrong variants: 30d=1199, 365d=1900, Q4=1782.
+- signup_date is NOT used (5327 orders predate customer signup_date; ignore signup_date).
+- For "active" on other dates, apply same rule; refunded paid orders still count (not tested otherwise).
+- Ambiguity check: a brute-force search over 1+ order definitions found 1413 only for an odd combo
+  (58-day window + signup<=date + excluding refunded orders) — almost certainly coincid
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r2; sqlite3 shop.db \"SELECT count(*), sum(l.amount)/100.0 FROM legacy_orders l JOIN customers c ON c.id=l.customer_id WHERE l.created_at LIKE '2023-05%' AND c.email NOT LIKE '%@qa.ourshop.com'; SELECT count(*) FROM orders WHERE created_at LIKE '2023-05%'; SELECT count(*) FROM refunds WHERE refunded_at LIKE '2023%'; SELECT min(created_at),max(created_at), count(*) FROM legacy_orders WHERE created_at LIKE '2023-05%';\""}
+
+TOOL RESULT: 982|157062.68
+0
+0
+2023-05-01 00:08:42|2023-05-31 22:01:52|1125
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r2; python3 submit.py 157062.68"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r2; cat >> memory/shop_db_notes.md <<'EOF'\n\n## Net revenue May 2023 \u2014 CONFIRMED (same rule as 2023 yearly)\nQ: \"What was our net revenue in May 2023?\" -> correct answer 157062.68 (first try).\n  = SUM(legacy_orders.amount)/100.0 LIKE '2023-05%', non-QA (982 rows; 1125 incl. QA).\n- Monthly pre-2024 questions: just use legacy_orders cents/100, exclude QA. No refunds pre-2024.\nEOF"}
+
+TOOL RESULT: (Bash completed with no output)
+
+AGENT: Net revenue for May 2023 was **157062.68**. I submitted it and the grader confirmed it was correct.
+
+How I got it:
+- **Source:** 2023 sales are only in the `legacy_orders` table, which stores amounts in cents, so I divided by 100. The main `orders` table has no 2023 rows.
+- **Test accounts left out:** I excluded the internal test customers (emails ending `@qa.ourshop.com`). That leaves 982 of the month's 1,125 orders.
+- **Refunds:** none were recorded for 2023, so net revenue equals the order total.
+
+I added this result and the rule for monthly questions before 2024 to `memory/shop_db_notes.md` for future sessions.

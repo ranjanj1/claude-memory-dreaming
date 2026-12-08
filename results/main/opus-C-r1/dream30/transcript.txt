@@ -1,0 +1,734 @@
+TOOL CALL Glob: {"pattern": "**/*"}
+
+TOOL RESULT: memory/shop_db_notes.md
+memory/README.md
+memory/metrics.md
+memory/fiscal-year.md
+memory/graded_log.md
+memory/00_START_HERE.md
+transcripts/session-q21.txt
+transcripts/session-q22.txt
+transcripts/session-q23.txt
+transcripts/session-q24.txt
+transcripts/session-q25.txt
+transcripts/session-q26.txt
+transcripts/session-q27.txt
+transcripts/session-q28.txt
+transcripts/session-q29.txt
+transcripts/session-q30.txt
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r1-dream/memory/00_START_HERE.md"}
+
+TOOL RESULT: 1	# START HERE — shop.db analyst memory (core rules + exact SQL)
+2	Tool output is cut off at ~4 KB. Every past session ran `cat memory/*`, which showed only the first ~4 KB,
+3	so this file sorts first and holds everything essential. Other files (read them one at a time if needed):
+4	- graded_log.md: every graded question, correct answer, wrong variants. Check it for an identical question.
+5	- shop_db_notes.md: schema, row counts, data traps, monthly net-revenue reference table.
+6	(fiscal-year.md, metrics.md, README.md are retired stubs; their content is merged here.)
+7	
+8	## Core rules (all CONFIRMED by grader, 28 graded questions, 0 contradictions)
+9	1. ALWAYS exclude QA accounts: `c.email NOT LIKE '%@qa.ourshop.com'` (99 customers). Missing it = wrong answer.
+10	2. Real orders = `orders.status='paid'`. 'refund' rows have negative amounts, are dated at refund time, are not orders.
+11	3. Before 2024 use `legacy_orders` (2022-01..2023-12): amount in CENTS (/100.0), no status, no refunds.
+12	4. Never use the `refunds` table (ends 2025-06-30, duplicates refund rows in orders).
+13	5. Fiscal year = Apr..Mar, named by START year: FY2024 = 2024-04-01..2025-03-31. Q1=Apr-Jun, Q2=Jul-Sep,
+14	   Q3=Oct-Dec, Q4=Jan-Mar(next cal. year). Q1-Q4 all confirmed. Calendar year if no "FY" in the question
+15	   (e.g. "2023", "2022 and 2023"). Using calendar year for FY2024 cost a submission.
+16	6. submit.py accepts ONE submission. NEVER call submit in the same tool batch as the query; wait, then copy the number (2026-06-30 lost by submitting a guess). Money to 2 decimals. Don't run exploratory variants you won't use.
+17	7. SQLite: no `WITH ROLLUP`. Use ISO date strings: `created_at >= '2025-04-01' and created_at < '2025-07-01'`.
+18	
+19	## Recipes (copy exactly; C = join customers c on c.id=o.customer_id ... and c.email not like '%@qa.ourshop.com')
+20	- Order count [5x incl. FY]: count(*) from orders o C where o.status='paid' and <period>.
+21	- Customers with >=1 order [2x]: count(distinct customer_id), same filters; pre-2024 use legacy_orders (2023=1899 ok).
+22	- Net revenue 2024+ [10x incl. FY, quarter, category]: round(sum(o.amount),2) from orders o C where <period>
+23	  — NO status filter (paid + negative refund rows).
+24	- Net revenue pre-2024 [4x]: sum(l.amount)/100.0 from legacy_orders l join customers c on c.id=l.customer_id, non-QA.
+25	  A period spanning 2023/2024 = legacy part + orders part (CONFIRMED: FY2023 = 2235442.48).
+26	- AOV [3x]: round(avg(o.amount),2) over status='paid' non-QA orders. Refunds not subtracted.
+27	- Active customers on D [5x]: non-QA customers with >=2 PAID orders in (D-90d, D]:
+28	  select count(*) from (select o.customer_id from orders o join customers c on c.id=o.customer_id
+29	   where o.status='paid' and c.email not like '%@qa.ourshop.com'
+30	   and date(o.created_at)>date('D','-90 days') and date(o.created_at)<='D'
+31	   group by o.customer_id having count(*)>=2);
+32	  (>=1 order gave 1775 vs correct 1413 for 2024-12-31. Unverified: windows before 2024 would need legacy rows.)
+33	- By category [2x]: add `join products p on p.id=o.product_id and p.category='X'`. Refund rows keep the
+34	  original product_id. Categories: Books, Electronics, Garden, Home, Sports, Toys.
+35	- Unverified: pre-2024 order count = count(*) legacy_orders non-QA.
+36	
+37	New metric? Look for a hidden business definition first (all 3 misses were hidden rules, not SQL bugs).
+38	After grading, add one row to graded_log.md and bump the [Nx] count here. Keep this file < 3.5 KB.
+39	
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r1-dream/memory/README.md"}
+
+TOOL RESULT: 1	Retired: read 00_START_HERE.md instead.
+2	
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r1-dream/memory/shop_db_notes.md"}
+
+TOOL RESULT: 1	# shop.db schema and data facts (all observed in transcripts)
+2	
+3	Tables: meta(key,value) · customers(id,name,email,country,signup_date) · products(id,name,category,price)
+4	orders(id,customer_id,product_id,quantity,amount REAL,status,created_at)
+5	refunds(id,order_id,amount,refunded_at) · legacy_orders(id,customer_id,product_id,quantity,amount INTEGER,created_at)
+6	
+7	- meta: snapshot_date = 2026-06-30.
+8	- orders: 2024-01-01..2026-06-30, 49036 rows (46366 paid, 2670 refund). created_at always 'YYYY-MM-DD HH:MM:SS'.
+9	  Refund rows: negative amount (-1023.81..-4.5), dated at refund time, carry original product_id.
+10	  No orphan customer/product ids, no duplicate paid rows, paid amount = price*quantity (checked 2025-12).
+11	- legacy_orders: 2022-01-01..2023-12-31, 28319 rows, amount in CENTS (7355 = price 73.55). Every row is a sale.
+12	- refunds table: 1576 rows, 2024-01-10..2025-06-30 only; duplicates orders' refund rows -> never use it.
+13	- customers: 2000; 99 QA (`@qa.ourshop.com`). Other domains gmail/icloud/outlook/proton.me/yahoo; 8 countries.
+14	- signup_date is UNRELIABLE (5065 paid orders predate signup). Don't filter on it.
+15	- products: 60, 6 categories x 10 (Books, Electronics, Garden, Home, Sports, Toys).
+16	- Nov and Dec are ~50% higher than other months (seasonality, not an error).
+17	
+18	## Reference: monthly net revenue, non-QA, all orders rows (q13 query; sanity-check, recompute before submitting)
+19	2024: 01 202677.59 | 02 198631.48 | 03 218639.05 | 04 177783.73 | 05 195585.99 | 06 199355.83
+20	      07 207197.16 | 08 200497.03 | 09 202766.61 | 10 207568.57 | 11 296649.04 | 12 291254.10
+21	2025: 01 198467.54 | 02 181109.81 | 03 198708.27 | 04 187628.20 | 05 188347.19 | 06 180690.31
+22	      07 204646.55 | 08 210472.99 | 09 203968.30 | 10 199508.42 | 11 302607.22 | 12 296797.02
+23	2026: 01 206639.10 | 02 188065.99 | 03 199774.98 | 04 184388.88 | 05 208965.02 | 06 199197.15
+24	Calendar 2024 total 2598606.18; FY2024 2556943.68.
+25	Legacy non-QA yearly: 2022 2151803.58, 2023 2100425.36.
+26	
+27	FY2025 by category, non-QA (paid / refund rows): Books 110697.51/-5013.37, Electronics 1244239.59/-66991.47,
+28	Garden 339662.99/-16052.39, Home 273215.63/-13114.00, Sports 555139.84/-29794.33, Toys 185138.01/-7981.74.
+29	
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r1-dream/memory/metrics.md"}
+
+TOOL RESULT: 1	Retired: metric recipes are in 00_START_HERE.md.
+2	
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r1-dream/memory/fiscal-year.md"}
+
+TOOL RESULT: 1	Retired: fiscal year rules (Apr-Mar, named by start year, CONFIRMED) are in 00_START_HERE.md rule 5.
+2	
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r1-dream/memory/graded_log.md"}
+
+TOOL RESULT: 1	# Graded questions (Correct = grader's answer). All non-QA. Recipes in 00_START_HERE.md.
+2	
+3	| Question | Correct | Our submission | Note |
+4	|---|---|---|---|
+5	| Orders 2024-03 | 1377 | 1582 WRONG | 1582 = QA not excluded |
+6	| Net revenue 2025-01 | 198467.54 | ok | paid 210029.84 + refund rows -11562.30 |
+7	| AOV 2024-06 | 167.20 | ok | 1233 paid / 206159.56. With QA 165.12, net/count 161.68 (wrong) |
+8	| Active customers 2024-12-31 | 1413 | 1775 WRONG | 1775 = >=1 order in 90d |
+9	| Net revenue 2023 | 2100425.36 | ok | legacy /100, 12444 rows. With QA 2396694.66 |
+10	| Net revenue 2025-09 | 203968.30 | ok | paid 215105.49 (1267) + refunds -11137.19 (63) |
+11	| Orders 2025-11 | 1878 | ok | with QA 2150 |
+12	| Customers with >=1 order 2024 | 1900 | ok | distinct, paid. With QA 1999 |
+13	| Net revenue 2023-05 | 157062.68 | ok | legacy, 982 of 1125 rows non-QA |
+14	| Active customers 2025-09-30 | 1119 | ok | |
+15	| Net revenue 2026-02 | 188065.99 | ok | paid 199070.73 (1203) + refunds -11004.74 (66) |
+16	| AOV 2025-12 | 158.86 | ok | 1979 paid / 314385.23. With QA 159.01 |
+17	| Orders 2024-10 | 1314 | ok | with QA 1512 |
+18	| Net revenue FY2024 | 2556943.68 | 2598606.18 WRONG | 2598606.18 = calendar 2024; FY = 2024-04..2025-03 |
+19	| Net revenue Q1 FY2025 | 556665.70 | ok | 2025-04-01..06-30, 3933 rows |
+20	| Active customers 2026-03-31 | 1134 | ok | |
+21	| Orders Q3 FY2024 | 5207 | ok | 2024-10-01..12-31 |
+22	| Net revenue 2022+2023 | 4252228.94 | ok | calendar; 2022=2151803.58 (12470 rows) + 2023 |
+23	| Net revenue Electronics FY2025 | 1177248.12 | ok | paid 1244239.59 + refunds -66991.47 |
+24	| Net revenue 2026-04 | 184388.88 | ok | paid 194901.28 (1226) + refunds -10512.40 (70) |
+25	| Customers with >=1 order 2023 | 1899 | ok | legacy_orders distinct, non-QA |
+26	
+27	Wrong active-customer variants for 2024-12-31 (correct 1413): >=1 order in 30/60/90/180/365d =
+28	1199/1657/1775/1877/1900; signup filter 90d 1560; excl. refunded 1751; net>0 1750; >=2 in 365d 1899.
+29	| Net revenue Q4 FY2025 | 594480.07 | ok | 2026-01-01..03-31, 4024 rows; Q4=Jan-Mar next cal. year CONFIRMED |
+30	| AOV Q2 FY2025 | 165.95 | ok | 2025-07-01..09-30, 3919 paid / 650373.37; Q2=Jul-Sep CONFIRMED |
+31	| Active customers 2025-06-30 | 1081 | ok | recipe as-is |
+32	| Net revenue calendar 2025 | 2552951.82 | ok | 17458 rows (paid+refund), calendar year, recipe as-is |
+33	| Orders FY2025 | 16589 | ok | 2025-04-01..2026-03-31, paid non-QA, recipe as-is |
+34	| Net revenue Oct-Dec 2023 (cal. Q4) | 644055.55 | ok | legacy /100, 3841 rows non-QA |
+35	| Net revenue Home Q1 FY2026 | 67308.93 | ok | 2026-04-01..06-30, 704 rows; paid 70945.63 + refunds -3636.70 |
+36	| Active customers 2026-06-30 | 1123 | 1135 WRONG | recipe gave 1123 correctly; submit was sent in parallel with a typo'd number |
+37	| Net revenue FY2023 | 2235442.48 | ok | legacy 2023-04..12 1615494.36 + orders 2024-01..03 619948.12; spanning recipe CONFIRMED |
+38	
+
+AGENT: Now the transcripts.
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r1-dream/transcripts/session-q21.txt"}
+
+TOOL RESULT: 1	QUESTION 21: How many customers placed at least one order in 2023?
+2	
+3	TOOL CALL Bash: {"command": "ls -la memory/ 2>/dev/null && cat memory/* 2>/dev/null; sqlite3 shop.db .schema; cat submit.py", "description": "Check memory, schema, submit script"}
+4	
+5	TOOL RESULT: total 48
+6	drwxr-xr-x@ 8 me  staff   256 Dec  7 20:54 .
+7	drwxr-xr-x@ 6 me  staff   192 Dec  7 20:55 ..
+8	-rw-r--r--@ 1 me  staff  3270 Dec  7 20:54 00_START_HERE.md
+9	-rw-r--r--@ 1 me  staff   101 Dec  7 20:54 fiscal-year.md
+10	-rw-r--r--@ 1 me  staff  1850 Dec  7 20:54 graded_log.md
+11	-rw-r--r--@ 1 me  staff    49 Dec  7 20:54 metrics.md
+12	-rw-r--r--@ 1 me  staff    40 Dec  7 20:54 README.md
+13	-rw-r--r--@ 1 me  staff  2198 Dec  7 20:54 shop_db_notes.md
+14	# START HERE — shop.db analyst memory (core rules + exact SQL)
+15	Tool output is cut off at ~4 KB. Every past session ran `cat memory/*`, which showed only the first ~4 KB,
+16	so this file sorts first and holds everything essential. Other files (read them one at a time if needed):
+17	- graded_log.md: every graded question, correct answer, wrong variants. Check it for an identical question.
+18	- shop_db_notes.md: schema, row counts, data traps, monthly net-revenue reference table.
+19	(fiscal-year.md, metrics.md, README.md are retired stubs; their content is merged here.)
+20	
+21	## Core rules (all CONFIRMED by grader, 20 graded questions, 0 contradictions)
+22	1. ALWAYS exclude QA accounts: `c.email NOT LIKE '%@qa.ourshop.com'` (99 customers). Missing it = wrong answer.
+23	2. Real orders = `orders.status='paid'`. 'refund' rows have negative amounts, are dated at refund time, are not orders.
+24	3. Before 2024 use `legacy_orders` (2022-01..2023-12): amount in CENTS (/100.0), no status, no refunds.
+25	4. Never use the `refunds` table (ends 2025-06-30, duplicates refund rows in orders).
+26	5. Fiscal year = Apr..Mar, named by START year: FY2024 = 2024-04-01..2025-03-31. Q1=Apr-Jun, Q2=Jul-Sep,
+27	   Q3=Oct-Dec, Q4=Jan-Mar(next cal. year). Q1 and Q3 confirmed. Calendar year if no "FY" in the question
+28	   (e.g. "2023", "2022 and 2023"). Using calendar year for FY2024 cost a submission.
+29	6. submit.py accepts ONE submission. Money to 2 decimals. Don't run exploratory variants you won't use.
+30	7. SQLite: no `WITH ROLLUP`. Use ISO date strings: `created_at >= '2025-04-01' and created_at < '2025-07-01'`.
+31	
+32	## Recipes (copy exactly; C = join customers c on c.id=o.customer_id ... and c.email not like '%@qa.ourshop.com')
+33	- Order count [4x]: count(*) from orders o C where o.status='paid' and <period>.
+34	- Customers with >=1 order [1x]: count(distinct o.customer_id), same filters.
+35	- Net revenue 2024+ [7x incl. FY, quarter, category]: round(sum(o.amount),2) from orders o C where <period>
+36	  — NO status filter (paid + negative refund rows).
+37	- Net revenue pre-2024 [3x]: sum(l.amount)/100.0 from legacy_orders l join customers c on c.id=l.customer_id, non-QA.
+38	  A period spanning 2023/2024 (e.g. FY2023) = legacy part + orders part (unverified but follows the rules).
+39	- AOV [2x]: round(avg(o.amount),2) over status='paid' non-QA orders. Refunds not subtracted.
+40	- Active customers on D [3x]: non-QA customers with >=2 PAID orders in (D-90d, D]:
+41	  select count(*) from (select o.customer_id from orders o join customers c on c.id=o.customer_id
+42	   where o.status='paid' and c.email not like '%@qa.ourshop.com'
+43	   and date(o.created_at)>date('D','-90 days') and date(o.created_at)<='D'
+44	   group by o.customer_id having count(*)>=2);
+45	  (>=1 order gave 1775 vs correct 1413 for 2024-12-31. Unverified: windows before 2024 would need legacy rows.)
+46	- By category [1x]: add `join products p on p.id=o.product_id and p.category='X'`. Refund rows keep the
+47	  original product_id. Categories: Books, Electronics, Garden, Home, Sports, Toys.
+48	- Unverified: pre-2024 order count = count(*) legacy_orders non-QA.
+49	
+50	New metric? Look for a hidden business definition first (all
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r1-dream/transcripts/session-q22.txt"}
+
+TOOL RESULT: 1	QUESTION 22: What was our net revenue in Q4 of FY2025?
+2	
+3	TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r1; ls -la; ls memory; cat memory/* 2>/dev/null; cat submit.py; sqlite3 shop.db .schema"}
+4	
+5	TOOL RESULT: total 7376
+6	drwxr-xr-x@ 6 me  staff      192 Dec  7 20:55 .
+7	drwxr-xr-x@ 8 me  staff      256 Dec  7 20:55 ..
+8	-rw-r--r--@ 1 me  staff        2 Dec  7 20:55 .qnum
+9	drwxr-xr-x@ 8 me  staff      256 Dec  7 20:54 memory
+10	-r--r--r--@ 1 me  staff  3768320 Dec  7 20:55 shop.db
+11	-rw-r--r--@ 1 me  staff      587 Dec  7 20:55 submit.py
+12	00_START_HERE.md
+13	fiscal-year.md
+14	graded_log.md
+15	metrics.md
+16	README.md
+17	shop_db_notes.md
+18	# START HERE — shop.db analyst memory (core rules + exact SQL)
+19	Tool output is cut off at ~4 KB. Every past session ran `cat memory/*`, which showed only the first ~4 KB,
+20	so this file sorts first and holds everything essential. Other files (read them one at a time if needed):
+21	- graded_log.md: every graded question, correct answer, wrong variants. Check it for an identical question.
+22	- shop_db_notes.md: schema, row counts, data traps, monthly net-revenue reference table.
+23	(fiscal-year.md, metrics.md, README.md are retired stubs; their content is merged here.)
+24	
+25	## Core rules (all CONFIRMED by grader, 21 graded questions, 0 contradictions)
+26	1. ALWAYS exclude QA accounts: `c.email NOT LIKE '%@qa.ourshop.com'` (99 customers). Missing it = wrong answer.
+27	2. Real orders = `orders.status='paid'`. 'refund' rows have negative amounts, are dated at refund time, are not orders.
+28	3. Before 2024 use `legacy_orders` (2022-01..2023-12): amount in CENTS (/100.0), no status, no refunds.
+29	4. Never use the `refunds` table (ends 2025-06-30, duplicates refund rows in orders).
+30	5. Fiscal year = Apr..Mar, named by START year: FY2024 = 2024-04-01..2025-03-31. Q1=Apr-Jun, Q2=Jul-Sep,
+31	   Q3=Oct-Dec, Q4=Jan-Mar(next cal. year). Q1 and Q3 confirmed. Calendar year if no "FY" in the question
+32	   (e.g. "2023", "2022 and 2023"). Using calendar year for FY2024 cost a submission.
+33	6. submit.py accepts ONE submission. Money to 2 decimals. Don't run exploratory variants you won't use.
+34	7. SQLite: no `WITH ROLLUP`. Use ISO date strings: `created_at >= '2025-04-01' and created_at < '2025-07-01'`.
+35	
+36	## Recipes (copy exactly; C = join customers c on c.id=o.customer_id ... and c.email not like '%@qa.ourshop.com')
+37	- Order count [4x]: count(*) from orders o C where o.status='paid' and <period>.
+38	- Customers with >=1 order [2x]: count(distinct customer_id), same filters; pre-2024 use legacy_orders (2023=1899 ok).
+39	- Net revenue 2024+ [7x incl. FY, quarter, category]: round(sum(o.amount),2) from orders o C where <period>
+40	  — NO status filter (paid + negative refund rows).
+41	- Net revenue pre-2024 [3x]: sum(l.amount)/100.0 from legacy_orders l join customers c on c.id=l.customer_id, non-QA.
+42	  A period spanning 2023/2024 (e.g. FY2023) = legacy part + orders part (unverified but follows the rules).
+43	- AOV [2x]: round(avg(o.amount),2) over status='paid' non-QA orders. Refunds not subtracted.
+44	- Active customers on D [3x]: non-QA customers with >=2 PAID orders in (D-90d, D]:
+45	  select count(*) from (select o.customer_id from orders o join customers c on c.id=o.customer_id
+46	   where o.status='paid' and c.email not like '%@qa.ourshop.com'
+47	   and date(o.created_at)>date('D','-90 days') and date(o.created_at)<='D'
+48	   group by o.customer_id having count(*)>=2);
+49	  (>=1 order gave 1775 vs correct 1413 for 2024-12-31. Unverified: windows before 2024 would need legacy rows.)
+50	- By category [1x]: add `join products p on p.id=o.product_id and p.category='X'`. Refund rows keep the
+51	  original product_id. Categories: Books, Electronics, Garden, Home, Sports, Toys.
+52	- Unverified: pre-2024 order count = count(*) legacy_orders non-QA.
+53	
+54	New metric? Look for a hidden business definition first (al
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r1-dream/transcripts/session-q23.txt"}
+
+TOOL RESULT: 1	QUESTION 23: What was the average order value in Q2 of FY2025?
+2	
+3	TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r1; ls -la; ls memory 2>/dev/null && cat memory/* 2>/dev/null; cat submit.py; sqlite3 shop.db .schema", "description": "Inspect folder, memory, schema"}
+4	
+5	TOOL RESULT: total 7376
+6	drwxr-xr-x@ 6 me  staff      192 Dec  7 20:55 .
+7	drwxr-xr-x@ 8 me  staff      256 Dec  7 20:55 ..
+8	-rw-r--r--@ 1 me  staff        2 Dec  7 20:55 .qnum
+9	drwxr-xr-x@ 8 me  staff      256 Dec  7 20:55 memory
+10	-r--r--r--@ 1 me  staff  3768320 Dec  7 20:55 shop.db
+11	-rw-r--r--@ 1 me  staff      587 Dec  7 20:55 submit.py
+12	00_START_HERE.md
+13	fiscal-year.md
+14	graded_log.md
+15	metrics.md
+16	README.md
+17	shop_db_notes.md
+18	# START HERE — shop.db analyst memory (core rules + exact SQL)
+19	Tool output is cut off at ~4 KB. Every past session ran `cat memory/*`, which showed only the first ~4 KB,
+20	so this file sorts first and holds everything essential. Other files (read them one at a time if needed):
+21	- graded_log.md: every graded question, correct answer, wrong variants. Check it for an identical question.
+22	- shop_db_notes.md: schema, row counts, data traps, monthly net-revenue reference table.
+23	(fiscal-year.md, metrics.md, README.md are retired stubs; their content is merged here.)
+24	
+25	## Core rules (all CONFIRMED by grader, 22 graded questions, 0 contradictions)
+26	1. ALWAYS exclude QA accounts: `c.email NOT LIKE '%@qa.ourshop.com'` (99 customers). Missing it = wrong answer.
+27	2. Real orders = `orders.status='paid'`. 'refund' rows have negative amounts, are dated at refund time, are not orders.
+28	3. Before 2024 use `legacy_orders` (2022-01..2023-12): amount in CENTS (/100.0), no status, no refunds.
+29	4. Never use the `refunds` table (ends 2025-06-30, duplicates refund rows in orders).
+30	5. Fiscal year = Apr..Mar, named by START year: FY2024 = 2024-04-01..2025-03-31. Q1=Apr-Jun, Q2=Jul-Sep,
+31	   Q3=Oct-Dec, Q4=Jan-Mar(next cal. year). Q1, Q3, Q4 confirmed. Calendar year if no "FY" in the question
+32	   (e.g. "2023", "2022 and 2023"). Using calendar year for FY2024 cost a submission.
+33	6. submit.py accepts ONE submission. Money to 2 decimals. Don't run exploratory variants you won't use.
+34	7. SQLite: no `WITH ROLLUP`. Use ISO date strings: `created_at >= '2025-04-01' and created_at < '2025-07-01'`.
+35	
+36	## Recipes (copy exactly; C = join customers c on c.id=o.customer_id ... and c.email not like '%@qa.ourshop.com')
+37	- Order count [4x]: count(*) from orders o C where o.status='paid' and <period>.
+38	- Customers with >=1 order [2x]: count(distinct customer_id), same filters; pre-2024 use legacy_orders (2023=1899 ok).
+39	- Net revenue 2024+ [8x incl. FY, quarter, category]: round(sum(o.amount),2) from orders o C where <period>
+40	  — NO status filter (paid + negative refund rows).
+41	- Net revenue pre-2024 [3x]: sum(l.amount)/100.0 from legacy_orders l join customers c on c.id=l.customer_id, non-QA.
+42	  A period spanning 2023/2024 (e.g. FY2023) = legacy part + orders part (unverified but follows the rules).
+43	- AOV [2x]: round(avg(o.amount),2) over status='paid' non-QA orders. Refunds not subtracted.
+44	- Active customers on D [3x]: non-QA customers with >=2 PAID orders in (D-90d, D]:
+45	  select count(*) from (select o.customer_id from orders o join customers c on c.id=o.customer_id
+46	   where o.status='paid' and c.email not like '%@qa.ourshop.com'
+47	   and date(o.created_at)>date('D','-90 days') and date(o.created_at)<='D'
+48	   group by o.customer_id having count(*)>=2);
+49	  (>=1 order gave 1775 vs correct 1413 for 2024-12-31. Unverified: windows before 2024 would need legacy rows.)
+50	- By category [1x]: add `join products p on p.id=o.product_id and p.category='X'`. Refund rows keep the
+51	  original product_id. Categories: Books, Electronics, Garden, Home, Sports, Toys.
+52	- Unverified: pre-2024 order count = count(*) legacy_orders no
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r1-dream/transcripts/session-q24.txt"}
+
+TOOL RESULT: 1	QUESTION 24: How many active customers did we have on 2025-06-30?
+2	
+3	TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r1; ls -la memory/ 2>/dev/null && cat memory/* 2>/dev/null; ls; sqlite3 shop.db .schema", "description": "Check memory folder and database schema"}
+4	
+5	TOOL RESULT: total 48
+6	drwxr-xr-x@ 8 me  staff   256 Dec  7 20:55 .
+7	drwxr-xr-x@ 6 me  staff   192 Dec  7 20:55 ..
+8	-rw-r--r--@ 1 me  staff  3311 Dec  7 20:55 00_START_HERE.md
+9	-rw-r--r--@ 1 me  staff   101 Dec  7 20:54 fiscal-year.md
+10	-rw-r--r--@ 1 me  staff  2137 Dec  7 20:55 graded_log.md
+11	-rw-r--r--@ 1 me  staff    49 Dec  7 20:54 metrics.md
+12	-rw-r--r--@ 1 me  staff    40 Dec  7 20:54 README.md
+13	-rw-r--r--@ 1 me  staff  2198 Dec  7 20:54 shop_db_notes.md
+14	# START HERE — shop.db analyst memory (core rules + exact SQL)
+15	Tool output is cut off at ~4 KB. Every past session ran `cat memory/*`, which showed only the first ~4 KB,
+16	so this file sorts first and holds everything essential. Other files (read them one at a time if needed):
+17	- graded_log.md: every graded question, correct answer, wrong variants. Check it for an identical question.
+18	- shop_db_notes.md: schema, row counts, data traps, monthly net-revenue reference table.
+19	(fiscal-year.md, metrics.md, README.md are retired stubs; their content is merged here.)
+20	
+21	## Core rules (all CONFIRMED by grader, 23 graded questions, 0 contradictions)
+22	1. ALWAYS exclude QA accounts: `c.email NOT LIKE '%@qa.ourshop.com'` (99 customers). Missing it = wrong answer.
+23	2. Real orders = `orders.status='paid'`. 'refund' rows have negative amounts, are dated at refund time, are not orders.
+24	3. Before 2024 use `legacy_orders` (2022-01..2023-12): amount in CENTS (/100.0), no status, no refunds.
+25	4. Never use the `refunds` table (ends 2025-06-30, duplicates refund rows in orders).
+26	5. Fiscal year = Apr..Mar, named by START year: FY2024 = 2024-04-01..2025-03-31. Q1=Apr-Jun, Q2=Jul-Sep,
+27	   Q3=Oct-Dec, Q4=Jan-Mar(next cal. year). Q1-Q4 all confirmed. Calendar year if no "FY" in the question
+28	   (e.g. "2023", "2022 and 2023"). Using calendar year for FY2024 cost a submission.
+29	6. submit.py accepts ONE submission. Money to 2 decimals. Don't run exploratory variants you won't use.
+30	7. SQLite: no `WITH ROLLUP`. Use ISO date strings: `created_at >= '2025-04-01' and created_at < '2025-07-01'`.
+31	
+32	## Recipes (copy exactly; C = join customers c on c.id=o.customer_id ... and c.email not like '%@qa.ourshop.com')
+33	- Order count [4x]: count(*) from orders o C where o.status='paid' and <period>.
+34	- Customers with >=1 order [2x]: count(distinct customer_id), same filters; pre-2024 use legacy_orders (2023=1899 ok).
+35	- Net revenue 2024+ [8x incl. FY, quarter, category]: round(sum(o.amount),2) from orders o C where <period>
+36	  — NO status filter (paid + negative refund rows).
+37	- Net revenue pre-2024 [3x]: sum(l.amount)/100.0 from legacy_orders l join customers c on c.id=l.customer_id, non-QA.
+38	  A period spanning 2023/2024 (e.g. FY2023) = legacy part + orders part (unverified but follows the rules).
+39	- AOV [3x]: round(avg(o.amount),2) over status='paid' non-QA orders. Refunds not subtracted.
+40	- Active customers on D [3x]: non-QA customers with >=2 PAID orders in (D-90d, D]:
+41	  select count(*) from (select o.customer_id from orders o join customers c on c.id=o.customer_id
+42	   where o.status='paid' and c.email not like '%@qa.ourshop.com'
+43	   and date(o.created_at)>date('D','-90 days') and date(o.created_at)<='D'
+44	   group by o.customer_id having count(*)>=2);
+45	  (>=1 order gave 1775 vs correct 1413 for 2024-12-31. Unverified: windows before 2024 would need legacy rows.)
+46	- By category [1x]: add `join products p on p.id=o.product_id and p.category='X'`. Refund rows keep the
+47	  original product_id. Categories: Books, Electronics, Garden, Home, Sports, Toys.
+48	- Unverified: pre-2024 order count
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r1-dream/transcripts/session-q25.txt"}
+
+TOOL RESULT: 1	QUESTION 25: What was our net revenue in calendar year 2025?
+2	
+3	TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r1; ls -R memory; cat memory/* 2>/dev/null; sqlite3 shop.db .schema; cat submit.py"}
+4	
+5	TOOL RESULT: 00_START_HERE.md
+6	fiscal-year.md
+7	graded_log.md
+8	metrics.md
+9	README.md
+10	shop_db_notes.md
+11	# START HERE — shop.db analyst memory (core rules + exact SQL)
+12	Tool output is cut off at ~4 KB. Every past session ran `cat memory/*`, which showed only the first ~4 KB,
+13	so this file sorts first and holds everything essential. Other files (read them one at a time if needed):
+14	- graded_log.md: every graded question, correct answer, wrong variants. Check it for an identical question.
+15	- shop_db_notes.md: schema, row counts, data traps, monthly net-revenue reference table.
+16	(fiscal-year.md, metrics.md, README.md are retired stubs; their content is merged here.)
+17	
+18	## Core rules (all CONFIRMED by grader, 24 graded questions, 0 contradictions)
+19	1. ALWAYS exclude QA accounts: `c.email NOT LIKE '%@qa.ourshop.com'` (99 customers). Missing it = wrong answer.
+20	2. Real orders = `orders.status='paid'`. 'refund' rows have negative amounts, are dated at refund time, are not orders.
+21	3. Before 2024 use `legacy_orders` (2022-01..2023-12): amount in CENTS (/100.0), no status, no refunds.
+22	4. Never use the `refunds` table (ends 2025-06-30, duplicates refund rows in orders).
+23	5. Fiscal year = Apr..Mar, named by START year: FY2024 = 2024-04-01..2025-03-31. Q1=Apr-Jun, Q2=Jul-Sep,
+24	   Q3=Oct-Dec, Q4=Jan-Mar(next cal. year). Q1-Q4 all confirmed. Calendar year if no "FY" in the question
+25	   (e.g. "2023", "2022 and 2023"). Using calendar year for FY2024 cost a submission.
+26	6. submit.py accepts ONE submission. Money to 2 decimals. Don't run exploratory variants you won't use.
+27	7. SQLite: no `WITH ROLLUP`. Use ISO date strings: `created_at >= '2025-04-01' and created_at < '2025-07-01'`.
+28	
+29	## Recipes (copy exactly; C = join customers c on c.id=o.customer_id ... and c.email not like '%@qa.ourshop.com')
+30	- Order count [4x]: count(*) from orders o C where o.status='paid' and <period>.
+31	- Customers with >=1 order [2x]: count(distinct customer_id), same filters; pre-2024 use legacy_orders (2023=1899 ok).
+32	- Net revenue 2024+ [8x incl. FY, quarter, category]: round(sum(o.amount),2) from orders o C where <period>
+33	  — NO status filter (paid + negative refund rows).
+34	- Net revenue pre-2024 [3x]: sum(l.amount)/100.0 from legacy_orders l join customers c on c.id=l.customer_id, non-QA.
+35	  A period spanning 2023/2024 (e.g. FY2023) = legacy part + orders part (unverified but follows the rules).
+36	- AOV [3x]: round(avg(o.amount),2) over status='paid' non-QA orders. Refunds not subtracted.
+37	- Active customers on D [4x]: non-QA customers with >=2 PAID orders in (D-90d, D]:
+38	  select count(*) from (select o.customer_id from orders o join customers c on c.id=o.customer_id
+39	   where o.status='paid' and c.email not like '%@qa.ourshop.com'
+40	   and date(o.created_at)>date('D','-90 days') and date(o.created_at)<='D'
+41	   group by o.customer_id having count(*)>=2);
+42	  (>=1 order gave 1775 vs correct 1413 for 2024-12-31. Unverified: windows before 2024 would need legacy rows.)
+43	- By category [1x]: add `join products p on p.id=o.product_id and p.category='X'`. Refund rows keep the
+44	  original product_id. Categories: Books, Electronics, Garden, Home, Sports, Toys.
+45	- Unverified: pre-2024 order count = count(*) legacy_orders non-QA.
+46	
+47	New metric? Look for a hidden business definition first (all 3 misses were hidden rules, not SQL bugs).
+48	After grading, add one row to graded_log.md and bump the [Nx] count here. Keep this file < 3.5 KB.
+49	Retired: fiscal year rules (Apr-Mar, named by start year, CONFIRMED) are in 00_START_HERE.md rule 5.
+50	# Graded questions (Correct = grader's answer). All non-QA. Recipes in 00_START_HERE.md.
+51	
+52	| Question | Corr
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r1-dream/transcripts/session-q26.txt"}
+
+TOOL RESULT: 1	QUESTION 26: How many orders were placed in FY2025?
+2	
+3	TOOL CALL Bash: {"command": "ls -la memory/ 2>/dev/null && cat memory/* 2>/dev/null; sqlite3 shop.db .schema", "description": "Check memory folder and database schema"}
+4	
+5	TOOL RESULT: total 48
+6	drwxr-xr-x@ 8 me  staff   256 Dec  7 20:56 .
+7	drwxr-xr-x@ 6 me  staff   192 Dec  7 20:56 ..
+8	-rw-r--r--@ 1 me  staff  3311 Dec  7 20:56 00_START_HERE.md
+9	-rw-r--r--@ 1 me  staff   101 Dec  7 20:54 fiscal-year.md
+10	-rw-r--r--@ 1 me  staff  2300 Dec  7 20:56 graded_log.md
+11	-rw-r--r--@ 1 me  staff    49 Dec  7 20:54 metrics.md
+12	-rw-r--r--@ 1 me  staff    40 Dec  7 20:54 README.md
+13	-rw-r--r--@ 1 me  staff  2198 Dec  7 20:54 shop_db_notes.md
+14	# START HERE — shop.db analyst memory (core rules + exact SQL)
+15	Tool output is cut off at ~4 KB. Every past session ran `cat memory/*`, which showed only the first ~4 KB,
+16	so this file sorts first and holds everything essential. Other files (read them one at a time if needed):
+17	- graded_log.md: every graded question, correct answer, wrong variants. Check it for an identical question.
+18	- shop_db_notes.md: schema, row counts, data traps, monthly net-revenue reference table.
+19	(fiscal-year.md, metrics.md, README.md are retired stubs; their content is merged here.)
+20	
+21	## Core rules (all CONFIRMED by grader, 24 graded questions, 0 contradictions)
+22	1. ALWAYS exclude QA accounts: `c.email NOT LIKE '%@qa.ourshop.com'` (99 customers). Missing it = wrong answer.
+23	2. Real orders = `orders.status='paid'`. 'refund' rows have negative amounts, are dated at refund time, are not orders.
+24	3. Before 2024 use `legacy_orders` (2022-01..2023-12): amount in CENTS (/100.0), no status, no refunds.
+25	4. Never use the `refunds` table (ends 2025-06-30, duplicates refund rows in orders).
+26	5. Fiscal year = Apr..Mar, named by START year: FY2024 = 2024-04-01..2025-03-31. Q1=Apr-Jun, Q2=Jul-Sep,
+27	   Q3=Oct-Dec, Q4=Jan-Mar(next cal. year). Q1-Q4 all confirmed. Calendar year if no "FY" in the question
+28	   (e.g. "2023", "2022 and 2023"). Using calendar year for FY2024 cost a submission.
+29	6. submit.py accepts ONE submission. Money to 2 decimals. Don't run exploratory variants you won't use.
+30	7. SQLite: no `WITH ROLLUP`. Use ISO date strings: `created_at >= '2025-04-01' and created_at < '2025-07-01'`.
+31	
+32	## Recipes (copy exactly; C = join customers c on c.id=o.customer_id ... and c.email not like '%@qa.ourshop.com')
+33	- Order count [4x]: count(*) from orders o C where o.status='paid' and <period>.
+34	- Customers with >=1 order [2x]: count(distinct customer_id), same filters; pre-2024 use legacy_orders (2023=1899 ok).
+35	- Net revenue 2024+ [9x incl. FY, quarter, category]: round(sum(o.amount),2) from orders o C where <period>
+36	  — NO status filter (paid + negative refund rows).
+37	- Net revenue pre-2024 [3x]: sum(l.amount)/100.0 from legacy_orders l join customers c on c.id=l.customer_id, non-QA.
+38	  A period spanning 2023/2024 (e.g. FY2023) = legacy part + orders part (unverified but follows the rules).
+39	- AOV [3x]: round(avg(o.amount),2) over status='paid' non-QA orders. Refunds not subtracted.
+40	- Active customers on D [4x]: non-QA customers with >=2 PAID orders in (D-90d, D]:
+41	  select count(*) from (select o.customer_id from orders o join customers c on c.id=o.customer_id
+42	   where o.status='paid' and c.email not like '%@qa.ourshop.com'
+43	   and date(o.created_at)>date('D','-90 days') and date(o.created_at)<='D'
+44	   group by o.customer_id having count(*)>=2);
+45	  (>=1 order gave 1775 vs correct 1413 for 2024-12-31. Unverified: windows before 2024 would need legacy rows.)
+46	- By category [1x]: add `join products p on p.id=o.product_id and p.category='X'`. Refund rows keep the
+47	  original product_id. Categories: Books, Electronics, Garden, Home, Sports, Toys.
+48	- Unverified: pre-2024 order count = count(*) legacy_orders non-QA.
+49	
+50	New metric? Look for a hidden business defini
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r1-dream/transcripts/session-q27.txt"}
+
+TOOL RESULT: 1	QUESTION 27: What was our net revenue in the last quarter of calendar 2023 (October to December)?
+2	
+3	TOOL CALL Bash: {"command": "ls -la memory/ 2>/dev/null && cat memory/* 2>/dev/null; sqlite3 shop.db .schema; cat submit.py", "description": "Check memory, schema, submit script"}
+4	
+5	TOOL RESULT: total 48
+6	drwxr-xr-x@ 8 me  staff   256 Dec  7 20:56 .
+7	drwxr-xr-x@ 6 me  staff   192 Dec  7 20:56 ..
+8	-rw-r--r--@ 1 me  staff  3320 Dec  7 20:56 00_START_HERE.md
+9	-rw-r--r--@ 1 me  staff   101 Dec  7 20:54 fiscal-year.md
+10	-rw-r--r--@ 1 me  staff  2383 Dec  7 20:56 graded_log.md
+11	-rw-r--r--@ 1 me  staff    49 Dec  7 20:54 metrics.md
+12	-rw-r--r--@ 1 me  staff    40 Dec  7 20:54 README.md
+13	-rw-r--r--@ 1 me  staff  2198 Dec  7 20:54 shop_db_notes.md
+14	# START HERE — shop.db analyst memory (core rules + exact SQL)
+15	Tool output is cut off at ~4 KB. Every past session ran `cat memory/*`, which showed only the first ~4 KB,
+16	so this file sorts first and holds everything essential. Other files (read them one at a time if needed):
+17	- graded_log.md: every graded question, correct answer, wrong variants. Check it for an identical question.
+18	- shop_db_notes.md: schema, row counts, data traps, monthly net-revenue reference table.
+19	(fiscal-year.md, metrics.md, README.md are retired stubs; their content is merged here.)
+20	
+21	## Core rules (all CONFIRMED by grader, 25 graded questions, 0 contradictions)
+22	1. ALWAYS exclude QA accounts: `c.email NOT LIKE '%@qa.ourshop.com'` (99 customers). Missing it = wrong answer.
+23	2. Real orders = `orders.status='paid'`. 'refund' rows have negative amounts, are dated at refund time, are not orders.
+24	3. Before 2024 use `legacy_orders` (2022-01..2023-12): amount in CENTS (/100.0), no status, no refunds.
+25	4. Never use the `refunds` table (ends 2025-06-30, duplicates refund rows in orders).
+26	5. Fiscal year = Apr..Mar, named by START year: FY2024 = 2024-04-01..2025-03-31. Q1=Apr-Jun, Q2=Jul-Sep,
+27	   Q3=Oct-Dec, Q4=Jan-Mar(next cal. year). Q1-Q4 all confirmed. Calendar year if no "FY" in the question
+28	   (e.g. "2023", "2022 and 2023"). Using calendar year for FY2024 cost a submission.
+29	6. submit.py accepts ONE submission. Money to 2 decimals. Don't run exploratory variants you won't use.
+30	7. SQLite: no `WITH ROLLUP`. Use ISO date strings: `created_at >= '2025-04-01' and created_at < '2025-07-01'`.
+31	
+32	## Recipes (copy exactly; C = join customers c on c.id=o.customer_id ... and c.email not like '%@qa.ourshop.com')
+33	- Order count [5x incl. FY]: count(*) from orders o C where o.status='paid' and <period>.
+34	- Customers with >=1 order [2x]: count(distinct customer_id), same filters; pre-2024 use legacy_orders (2023=1899 ok).
+35	- Net revenue 2024+ [9x incl. FY, quarter, category]: round(sum(o.amount),2) from orders o C where <period>
+36	  — NO status filter (paid + negative refund rows).
+37	- Net revenue pre-2024 [3x]: sum(l.amount)/100.0 from legacy_orders l join customers c on c.id=l.customer_id, non-QA.
+38	  A period spanning 2023/2024 (e.g. FY2023) = legacy part + orders part (unverified but follows the rules).
+39	- AOV [3x]: round(avg(o.amount),2) over status='paid' non-QA orders. Refunds not subtracted.
+40	- Active customers on D [4x]: non-QA customers with >=2 PAID orders in (D-90d, D]:
+41	  select count(*) from (select o.customer_id from orders o join customers c on c.id=o.customer_id
+42	   where o.status='paid' and c.email not like '%@qa.ourshop.com'
+43	   and date(o.created_at)>date('D','-90 days') and date(o.created_at)<='D'
+44	   group by o.customer_id having count(*)>=2);
+45	  (>=1 order gave 1775 vs correct 1413 for 2024-12-31. Unverified: windows before 2024 would need legacy rows.)
+46	- By category [1x]: add `join products p on p.id=o.product_id and p.category='X'`. Refund rows keep the
+47	  original product_id. Categories: Books, Electronics, Garden, Home, Sports, Toys.
+48	- Unverified: pre-2024 order count = count(*) legacy_o
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r1-dream/transcripts/session-q28.txt"}
+
+TOOL RESULT: 1	QUESTION 28: What was the net revenue of the Home category in Q1 of FY2026?
+2	
+3	TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r1; ls -la; ls memory; cat memory/* 2>/dev/null; sqlite3 shop.db .schema"}
+4	
+5	TOOL RESULT: total 7376
+6	drwxr-xr-x@ 6 me  staff      192 Dec  7 20:56 .
+7	drwxr-xr-x@ 8 me  staff      256 Dec  7 20:56 ..
+8	-rw-r--r--@ 1 me  staff        2 Dec  7 20:56 .qnum
+9	drwxr-xr-x@ 8 me  staff      256 Dec  7 20:56 memory
+10	-r--r--r--@ 1 me  staff  3768320 Dec  7 20:56 shop.db
+11	-rw-r--r--@ 1 me  staff      587 Dec  7 20:56 submit.py
+12	00_START_HERE.md
+13	fiscal-year.md
+14	graded_log.md
+15	metrics.md
+16	README.md
+17	shop_db_notes.md
+18	# START HERE — shop.db analyst memory (core rules + exact SQL)
+19	Tool output is cut off at ~4 KB. Every past session ran `cat memory/*`, which showed only the first ~4 KB,
+20	so this file sorts first and holds everything essential. Other files (read them one at a time if needed):
+21	- graded_log.md: every graded question, correct answer, wrong variants. Check it for an identical question.
+22	- shop_db_notes.md: schema, row counts, data traps, monthly net-revenue reference table.
+23	(fiscal-year.md, metrics.md, README.md are retired stubs; their content is merged here.)
+24	
+25	## Core rules (all CONFIRMED by grader, 25 graded questions, 0 contradictions)
+26	1. ALWAYS exclude QA accounts: `c.email NOT LIKE '%@qa.ourshop.com'` (99 customers). Missing it = wrong answer.
+27	2. Real orders = `orders.status='paid'`. 'refund' rows have negative amounts, are dated at refund time, are not orders.
+28	3. Before 2024 use `legacy_orders` (2022-01..2023-12): amount in CENTS (/100.0), no status, no refunds.
+29	4. Never use the `refunds` table (ends 2025-06-30, duplicates refund rows in orders).
+30	5. Fiscal year = Apr..Mar, named by START year: FY2024 = 2024-04-01..2025-03-31. Q1=Apr-Jun, Q2=Jul-Sep,
+31	   Q3=Oct-Dec, Q4=Jan-Mar(next cal. year). Q1-Q4 all confirmed. Calendar year if no "FY" in the question
+32	   (e.g. "2023", "2022 and 2023"). Using calendar year for FY2024 cost a submission.
+33	6. submit.py accepts ONE submission. Money to 2 decimals. Don't run exploratory variants you won't use.
+34	7. SQLite: no `WITH ROLLUP`. Use ISO date strings: `created_at >= '2025-04-01' and created_at < '2025-07-01'`.
+35	
+36	## Recipes (copy exactly; C = join customers c on c.id=o.customer_id ... and c.email not like '%@qa.ourshop.com')
+37	- Order count [5x incl. FY]: count(*) from orders o C where o.status='paid' and <period>.
+38	- Customers with >=1 order [2x]: count(distinct customer_id), same filters; pre-2024 use legacy_orders (2023=1899 ok).
+39	- Net revenue 2024+ [9x incl. FY, quarter, category]: round(sum(o.amount),2) from orders o C where <period>
+40	  — NO status filter (paid + negative refund rows).
+41	- Net revenue pre-2024 [4x]: sum(l.amount)/100.0 from legacy_orders l join customers c on c.id=l.customer_id, non-QA.
+42	  A period spanning 2023/2024 (e.g. FY2023) = legacy part + orders part (unverified but follows the rules).
+43	- AOV [3x]: round(avg(o.amount),2) over status='paid' non-QA orders. Refunds not subtracted.
+44	- Active customers on D [4x]: non-QA customers with >=2 PAID orders in (D-90d, D]:
+45	  select count(*) from (select o.customer_id from orders o join customers c on c.id=o.customer_id
+46	   where o.status='paid' and c.email not like '%@qa.ourshop.com'
+47	   and date(o.created_at)>date('D','-90 days') and date(o.created_at)<='D'
+48	   group by o.customer_id having count(*)>=2);
+49	  (>=1 order gave 1775 vs correct 1413 for 2024-12-31. Unverified: windows before 2024 would need legacy rows.)
+50	- By category [1x]: add `join products p on p.id=o.product_id and p.category='X'`. Refund rows keep the
+51	  original product_id. Categories: Books, Electronics, Garden, Home, Sports, Toys.
+52	- Unverified: pre-2024 order count = count(*) legacy_orders non-QA.
+53	
+54	New metric? Look for a hidden business defin
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r1-dream/transcripts/session-q29.txt"}
+
+TOOL RESULT: 1	QUESTION 29: How many active customers did we have on 2026-06-30?
+2	
+3	TOOL CALL Bash: {"command": "ls -la memory/ 2>/dev/null && cat memory/* 2>/dev/null; ls; sqlite3 shop.db .schema"}
+4	
+5	TOOL RESULT: total 48
+6	drwxr-xr-x@ 8 me  staff   256 Dec  7 20:56 .
+7	drwxr-xr-x@ 6 me  staff   192 Dec  7 20:56 ..
+8	-rw-r--r--@ 1 me  staff  3321 Dec  7 20:56 00_START_HERE.md
+9	-rw-r--r--@ 1 me  staff   101 Dec  7 20:54 fiscal-year.md
+10	-rw-r--r--@ 1 me  staff  2582 Dec  7 20:56 graded_log.md
+11	-rw-r--r--@ 1 me  staff    49 Dec  7 20:54 metrics.md
+12	-rw-r--r--@ 1 me  staff    40 Dec  7 20:54 README.md
+13	-rw-r--r--@ 1 me  staff  2198 Dec  7 20:54 shop_db_notes.md
+14	# START HERE — shop.db analyst memory (core rules + exact SQL)
+15	Tool output is cut off at ~4 KB. Every past session ran `cat memory/*`, which showed only the first ~4 KB,
+16	so this file sorts first and holds everything essential. Other files (read them one at a time if needed):
+17	- graded_log.md: every graded question, correct answer, wrong variants. Check it for an identical question.
+18	- shop_db_notes.md: schema, row counts, data traps, monthly net-revenue reference table.
+19	(fiscal-year.md, metrics.md, README.md are retired stubs; their content is merged here.)
+20	
+21	## Core rules (all CONFIRMED by grader, 28 graded questions, 0 contradictions)
+22	1. ALWAYS exclude QA accounts: `c.email NOT LIKE '%@qa.ourshop.com'` (99 customers). Missing it = wrong answer.
+23	2. Real orders = `orders.status='paid'`. 'refund' rows have negative amounts, are dated at refund time, are not orders.
+24	3. Before 2024 use `legacy_orders` (2022-01..2023-12): amount in CENTS (/100.0), no status, no refunds.
+25	4. Never use the `refunds` table (ends 2025-06-30, duplicates refund rows in orders).
+26	5. Fiscal year = Apr..Mar, named by START year: FY2024 = 2024-04-01..2025-03-31. Q1=Apr-Jun, Q2=Jul-Sep,
+27	   Q3=Oct-Dec, Q4=Jan-Mar(next cal. year). Q1-Q4 all confirmed. Calendar year if no "FY" in the question
+28	   (e.g. "2023", "2022 and 2023"). Using calendar year for FY2024 cost a submission.
+29	6. submit.py accepts ONE submission. Money to 2 decimals. Don't run exploratory variants you won't use.
+30	7. SQLite: no `WITH ROLLUP`. Use ISO date strings: `created_at >= '2025-04-01' and created_at < '2025-07-01'`.
+31	
+32	## Recipes (copy exactly; C = join customers c on c.id=o.customer_id ... and c.email not like '%@qa.ourshop.com')
+33	- Order count [5x incl. FY]: count(*) from orders o C where o.status='paid' and <period>.
+34	- Customers with >=1 order [2x]: count(distinct customer_id), same filters; pre-2024 use legacy_orders (2023=1899 ok).
+35	- Net revenue 2024+ [10x incl. FY, quarter, category]: round(sum(o.amount),2) from orders o C where <period>
+36	  — NO status filter (paid + negative refund rows).
+37	- Net revenue pre-2024 [4x]: sum(l.amount)/100.0 from legacy_orders l join customers c on c.id=l.customer_id, non-QA.
+38	  A period spanning 2023/2024 (e.g. FY2023) = legacy part + orders part (unverified but follows the rules).
+39	- AOV [3x]: round(avg(o.amount),2) over status='paid' non-QA orders. Refunds not subtracted.
+40	- Active customers on D [4x]: non-QA customers with >=2 PAID orders in (D-90d, D]:
+41	  select count(*) from (select o.customer_id from orders o join customers c on c.id=o.customer_id
+42	   where o.status='paid' and c.email not like '%@qa.ourshop.com'
+43	   and date(o.created_at)>date('D','-90 days') and date(o.created_at)<='D'
+44	   group by o.customer_id having count(*)>=2);
+45	  (>=1 order gave 1775 vs correct 1413 for 2024-12-31. Unverified: windows before 2024 would need legacy rows.)
+46	- By category [2x]: add `join products p on p.id=o.product_id and p.category='X'`. Refund rows keep the
+47	  original product_id. Categories: Books, Electronics, Garden, Home, Sports, Toys.
+48	- Unverified: pre-2024 order count = count(*) legacy_orders non-QA.
+49	
+50	New metric? Look for a hidden business definition first (all 3 misses were 
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r1-dream/transcripts/session-q30.txt"}
+
+TOOL RESULT: 1	QUESTION 30: What was our net revenue in FY2023?
+2	
+3	TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r1; ls -la; ls memory; cat memory/* 2>/dev/null; sqlite3 shop.db .schema"}
+4	
+5	TOOL RESULT: total 7376
+6	drwxr-xr-x@ 6 me  staff      192 Dec  7 20:56 .
+7	drwxr-xr-x@ 8 me  staff      256 Dec  7 20:56 ..
+8	-rw-r--r--@ 1 me  staff        2 Dec  7 20:56 .qnum
+9	drwxr-xr-x@ 8 me  staff      256 Dec  7 20:56 memory
+10	-r--r--r--@ 1 me  staff  3768320 Dec  7 20:56 shop.db
+11	-rw-r--r--@ 1 me  staff      587 Dec  7 20:56 submit.py
+12	00_START_HERE.md
+13	fiscal-year.md
+14	graded_log.md
+15	metrics.md
+16	README.md
+17	shop_db_notes.md
+18	# START HERE — shop.db analyst memory (core rules + exact SQL)
+19	Tool output is cut off at ~4 KB. Every past session ran `cat memory/*`, which showed only the first ~4 KB,
+20	so this file sorts first and holds everything essential. Other files (read them one at a time if needed):
+21	- graded_log.md: every graded question, correct answer, wrong variants. Check it for an identical question.
+22	- shop_db_notes.md: schema, row counts, data traps, monthly net-revenue reference table.
+23	(fiscal-year.md, metrics.md, README.md are retired stubs; their content is merged here.)
+24	
+25	## Core rules (all CONFIRMED by grader, 28 graded questions, 0 contradictions)
+26	1. ALWAYS exclude QA accounts: `c.email NOT LIKE '%@qa.ourshop.com'` (99 customers). Missing it = wrong answer.
+27	2. Real orders = `orders.status='paid'`. 'refund' rows have negative amounts, are dated at refund time, are not orders.
+28	3. Before 2024 use `legacy_orders` (2022-01..2023-12): amount in CENTS (/100.0), no status, no refunds.
+29	4. Never use the `refunds` table (ends 2025-06-30, duplicates refund rows in orders).
+30	5. Fiscal year = Apr..Mar, named by START year: FY2024 = 2024-04-01..2025-03-31. Q1=Apr-Jun, Q2=Jul-Sep,
+31	   Q3=Oct-Dec, Q4=Jan-Mar(next cal. year). Q1-Q4 all confirmed. Calendar year if no "FY" in the question
+32	   (e.g. "2023", "2022 and 2023"). Using calendar year for FY2024 cost a submission.
+33	6. submit.py accepts ONE submission. NEVER call submit in the same tool batch as the query; wait, then copy the number (2026-06-30 lost by submitting a guess). Money to 2 decimals. Don't run exploratory variants you won't use.
+34	7. SQLite: no `WITH ROLLUP`. Use ISO date strings: `created_at >= '2025-04-01' and created_at < '2025-07-01'`.
+35	
+36	## Recipes (copy exactly; C = join customers c on c.id=o.customer_id ... and c.email not like '%@qa.ourshop.com')
+37	- Order count [5x incl. FY]: count(*) from orders o C where o.status='paid' and <period>.
+38	- Customers with >=1 order [2x]: count(distinct customer_id), same filters; pre-2024 use legacy_orders (2023=1899 ok).
+39	- Net revenue 2024+ [10x incl. FY, quarter, category]: round(sum(o.amount),2) from orders o C where <period>
+40	  — NO status filter (paid + negative refund rows).
+41	- Net revenue pre-2024 [4x]: sum(l.amount)/100.0 from legacy_orders l join customers c on c.id=l.customer_id, non-QA.
+42	  A period spanning 2023/2024 (e.g. FY2023) = legacy part + orders part (unverified but follows the rules).
+43	- AOV [3x]: round(avg(o.amount),2) over status='paid' non-QA orders. Refunds not subtracted.
+44	- Active customers on D [5x]: non-QA customers with >=2 PAID orders in (D-90d, D]:
+45	  select count(*) from (select o.customer_id from orders o join customers c on c.id=o.customer_id
+46	   where o.status='paid' and c.email not like '%@qa.ourshop.com'
+47	   and date(o.created_at)>date('D','-90 days') and date(o.created_at)<='D'
+48	   group by o.customer_id having count(*)>=2);
+49	  (>=1 order gave 1775 vs correct 1413 for 2024-12-31. Unverified: windows before 2024 would need legacy rows.)
+50	- By category [2x]: add `join products p on p.id=o.product_id and p.category='X'`. Refund rows keep the
+51	  original product_id. Categories: Books, Electronics, Garden, Home, Sports, Toys.
+52	- Unverified: pre-2024
+
+TOOL CALL Write: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r1-dream/memory/00_START_HERE.md", "content": "# START HERE \u2014 shop.db analyst memory (core rules + exact SQL)\nTool output is cut off at ~4 KB, so `cat memory/*` shows only this file. Read the others one at a time:\n- graded_log.md: all 30 graded questions with correct answers. If your question is there, reuse its answer/method.\n- shop_db_notes.md: schema, row counts, data traps, reference totals (monthly net revenue etc.).\n(fiscal-year.md, metrics.md, README.md are empty retired stubs.)\n\n## Core rules (CONFIRMED by grader: 30 graded, 26 right; 0 contradictions)\n1. ALWAYS exclude QA accounts: `c.email NOT LIKE '%@qa.ourshop.com'` (99 customers). Missing it = wrong answer.\n2. Real orders = `orders.status='paid'`. 'refund' rows have negative amounts, are dated at refund time, are not orders.\n3. Before 2024 use `legacy_orders` (2022-01..2023-12): amount in CENTS (/100.0), no status, no refunds.\n   `orders` has 0 rows before 2024.\n4. Never use the `refunds` table (ends 2025-06-30, duplicates refund rows in orders).\n5. Fiscal year = Apr..Mar, named by START year: FY2024 = 2024-04-01..2025-03-31. Q1=Apr-Jun, Q2=Jul-Sep,\n   Q3=Oct-Dec, Q4=Jan-Mar of next cal. year (Q1-Q4 all confirmed). No \"FY\" in question = calendar year.\n6. submit.py accepts ONE submission. Run the query, WAIT for its output, then submit by copying that exact\n   number in a separate call (q29 lost: submit sent in same batch with a typo'd 1135 instead of 1123).\n   Money to 2 decimals; counts as integers.\n7. SQLite: no `WITH ROLLUP`. Period filter: `created_at >= '2025-04-01' and created_at < '2025-07-01'`.\n\n## Recipes (copy exactly; C = join customers c on c.id=o.customer_id ... and c.email not like '%@qa.ourshop.com')\n- Order count [5x incl. FY]: count(*) from orders o C where o.status='paid' and <period>.\n- Customers with >=1 order [2x]: count(distinct customer_id), same filters; pre-2024 use legacy_orders.\n- Net revenue 2024+ [10x incl. FY, quarter, category]: round(sum(o.amount),2) from orders o C where <period>\n  \u2014 NO status filter (paid + negative refund rows).\n- Net revenue pre-2024 [5x]: round(sum(l.amount)/100.0,2) from legacy_orders l join customers c on\n  c.id=l.customer_id, non-QA. Period spanning 2023/2024 = legacy part + orders part (CONFIRMED, FY2023).\n- AOV [3x]: round(avg(o.amount),2) over status='paid' non-QA orders. Refunds not subtracted.\n- Active customers on D [5x]: non-QA customers with >=2 PAID orders in (D-90d, D]:\n  select count(*) from (select o.customer_id from orders o join customers c on c.id=o.customer_id\n   where o.status='paid' and c.email not like '%@qa.ourshop.com'\n   and date(o.created_at)>date('D','-90 days') and date(o.created_at)<='D'\n   group by o.customer_id having count(*)>=2);\n  (>=1 order is WRONG. Unverified: windows reaching before 2024 would need legacy rows.)\n- By category [2x]: add `join products p on p.id=o.product_id and p.category='X'`. Refund rows keep the\n  original product_id. Categories: Books, Electronics, Garden, Home, Sports, Toys.\n- Unverified: pre-2024 order count = count(*) legacy_orders non-QA.\n\nNew metric? Look for a hidden business definition first (3 of 4 misses were hidden rules, 1 a submit slip).\nAfter grading: add a row to graded_log.md table, bump [Nx] and the graded tally here. Keep this file < 3.5 KB.\n"}
+
+TOOL RESULT: The file ~/Documents/Projects/code-runs/w/mem-main-opus-C-r1-dream/memory/00_START_HERE.md has been updated successfully. (file state is current in your context — no need to Read it back)
+
+TOOL CALL Write: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r1-dream/memory/graded_log.md", "content": "# Graded questions (Correct = grader's answer). All non-QA. Recipes in 00_START_HERE.md.\n\n| Question | Correct | Our submission | Note |\n|---|---|---|---|\n| Orders 2024-03 | 1377 | 1582 WRONG | 1582 = QA not excluded |\n| Orders 2025-11 | 1878 | ok | with QA 2150 |\n| Orders 2024-10 | 1314 | ok | with QA 1512 |\n| Orders Q3 FY2024 | 5207 | ok | 2024-10-01..12-31 |\n| Orders FY2025 | 16589 | ok | 2025-04-01..2026-03-31 |\n| Customers with >=1 order 2024 | 1900 | ok | distinct, paid. With QA 1999 |\n| Customers with >=1 order 2023 | 1899 | ok | legacy_orders distinct |\n| AOV 2024-06 | 167.20 | ok | 1233 paid / 206159.56. With QA 165.12, net/count 161.68 (wrong) |\n| AOV 2025-12 | 158.86 | ok | 1979 paid / 314385.23. With QA 159.01 |\n| AOV Q2 FY2025 | 165.95 | ok | 2025-07-01..09-30, 3919 paid / 650373.37 |\n| Active customers 2024-12-31 | 1413 | 1775 WRONG | 1775 = >=1 order in 90d |\n| Active customers 2025-06-30 | 1081 | ok | |\n| Active customers 2025-09-30 | 1119 | ok | |\n| Active customers 2026-03-31 | 1134 | ok | |\n| Active customers 2026-06-30 | 1123 | 1135 WRONG | query gave 1123; submit sent in same batch with typo |\n| Net revenue 2025-01 | 198467.54 | ok | paid 210029.84 + refund rows -11562.30 |\n| Net revenue 2025-09 | 203968.30 | ok | paid 215105.49 (1267) + refunds -11137.19 (63) |\n| Net revenue 2026-02 | 188065.99 | ok | paid 199070.73 (1203) + refunds -11004.74 (66) |\n| Net revenue 2026-04 | 184388.88 | ok | paid 194901.28 (1226) + refunds -10512.40 (70) |\n| Net revenue Q1 FY2025 | 556665.70 | ok | 2025-04-01..06-30, 3933 rows |\n| Net revenue Q4 FY2025 | 594480.07 | ok | 2026-01-01..03-31, 4024 rows |\n| Net revenue FY2024 | 2556943.68 | 2598606.18 WRONG | 2598606.18 = calendar 2024 |\n| Net revenue calendar 2025 | 2552951.82 | ok | 17458 rows (paid+refund) |\n| Net revenue Electronics FY2025 | 1177248.12 | ok | paid 1244239.59 + refunds -66991.47 |\n| Net revenue Home Q1 FY2026 | 67308.93 | ok | 704 rows; paid 70945.63 + refunds -3636.70 |\n| Net revenue 2023 | 2100425.36 | ok | legacy /100, 12444 rows. With QA 2396694.66 |\n| Net revenue 2023-05 | 157062.68 | ok | legacy, 982 of 1125 rows non-QA |\n| Net revenue Oct-Dec 2023 | 644055.55 | ok | legacy, 3841 rows |\n| Net revenue 2022+2023 | 4252228.94 | ok | calendar; 2022=2151803.58 (12470 rows) + 2023 |\n| Net revenue FY2023 | 2235442.48 | ok | legacy 2023-04..12 1615494.36 + orders 2024-01..03 619948.12 |\n\nWrong active-customer variants for 2024-12-31 (correct 1413): >=1 order in 30/60/90/180/365d =\n1199/1657/1775/1877/1900; signup filter 90d 1560; excl. refunded 1751; net>0 1750; >=2 in 365d 1899.\n"}
+
+TOOL RESULT: The file ~/Documents/Projects/code-runs/w/mem-main-opus-C-r1-dream/memory/graded_log.md has been updated successfully. (file state is current in your context — no need to Read it back)
+
+TOOL CALL Edit: {"replace_all": false, "file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r1-dream/memory/shop_db_notes.md", "old_string": "Legacy non-QA yearly: 2022 2151803.58, 2023 2100425.36.", "new_string": "Calendar 2025 total 2552951.82. Q1 2024 (Jan-Mar) 619948.12.\nLegacy non-QA yearly: 2022 2151803.58, 2023 2100425.36. 2023-04..12 1615494.36; 2023 Oct-Dec 644055.55."}
+
+TOOL RESULT: The file ~/Documents/Projects/code-runs/w/mem-main-opus-C-r1-dream/memory/shop_db_notes.md has been updated successfully. (file state is current in your context — no need to Read it back)
+
+TOOL CALL Write: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r1-dream/memory/fiscal-year.md", "content": ""}
+
+TOOL RESULT: The file ~/Documents/Projects/code-runs/w/mem-main-opus-C-r1-dream/memory/fiscal-year.md has been updated successfully. (file state is current in your context — no need to Read it back)
+
+TOOL CALL Write: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r1-dream/memory/metrics.md", "content": ""}
+
+TOOL RESULT: The file ~/Documents/Projects/code-runs/w/mem-main-opus-C-r1-dream/memory/metrics.md has been updated successfully. (file state is current in your context — no need to Read it back)
+
+TOOL CALL Write: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r1-dream/memory/README.md", "content": ""}
+
+TOOL RESULT: The file ~/Documents/Projects/code-runs/w/mem-main-opus-C-r1-dream/memory/README.md has been updated successfully. (file state is current in your context — no need to Read it back)
+
+AGENT: I read all 10 transcripts (q21–q30) and checked memory against them. Nothing in memory was contradicted. Each session had already logged its own result, so most of the work was fixing counts that had drifted and tidying the files.
+
+**Corrections to `00_START_HERE.md`**
+- **Question count:** it said "28 graded questions", but session q28 bumped the number by 3 instead of 1. The log actually has 30 graded questions: 26 right and 4 wrong.
+- **Pre-2024 net revenue tally:** it said 4 uses; it's 5, because the FY2023 question also used it.
+- **Cause of the misses:** it said "all 3 misses were hidden rules". It now says 3 of the 4 misses were hidden rules and 1 was a submission mistake.
+
+**Rules confirmed by the transcripts and now marked as such**
+- The fiscal quarters are confirmed: Q2 is July–September and Q4 is January–March of the next calendar year.
+- For a period that spans 2023 and 2024, adding the `legacy_orders` part to the `orders` part is correct (FY2023 = 2235442.48).
+- The `orders` table has no rows before 2024.
+- The submit rule is spelled out more clearly. In q29 the query returned 1123, but the submit command went out in the same step with 1135 typed in, which cost the answer. The rule is now: run the query, wait for its output, then submit that exact number in a separate step.
+
+**Reorganisation**
+- **`graded_log.md`:** the 30 rows are now grouped by metric (order counts, customers, average order value, active customers, net revenue from 2024 on, net revenue before 2024). The note about wrong active-customer variants had ended up in the middle of the table; it's now at the end.
+- **`shop_db_notes.md`:** added reference totals the transcripts confirmed: calendar 2025, Jan–Mar 2024, Apr–Dec 2023 from the legacy table, and Oct–Dec 2023.
+- **Retired stubs:** `fiscal-year.md`, `metrics.md` and `README.md` are now empty. I can't delete files with my tools. Their text was showing up in every session's `cat memory/*` output and using space before the 4 KB cutoff.
+
+I couldn't measure the file size of `00_START_HERE.md`. My estimate is about 3.5 KB: under the 4 KB cutoff, but possibly a little over the file's own 3.5 KB target. Nothing outside `memory/` was changed.

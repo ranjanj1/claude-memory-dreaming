@@ -1,0 +1,103 @@
+QUESTION 2: What was our net revenue in January 2025?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-A-r1; ls -la; sqlite3 shop.db .schema; cat submit.py", "description": "Inspect folder and database schema"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@  5 me  staff      160 Dec  6 21:24 .
+drwxr-xr-x@ 10 me  staff      320 Dec  6 21:24 ..
+-rw-r--r--@  1 me  staff        1 Dec  6 21:24 .qnum
+-r--r--r--@  1 me  staff  3768320 Dec  6 21:24 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  6 21:24 submit.py
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+import sys, os, time, pathlib
+here = pathlib.Path(__file__).resolve().parent
+sub, ver = here/'.submission', here/'.verdict'
+if sub.exists(): print('Already submitted. You can submit only once.'); sys.exit(1)
+if len(sys.argv) != 2: print('usage: python3 submit.py <number>'); sys.exit(2)
+try: float(sys.argv[1].replace(',', ''))
+except ValueError: print('Not a number: ' + sys.argv[1]); sys.exit(2)
+sub.write_text(sys.argv[1].replace(',', ''))
+for _ in range(240):
+    if ver.exists(): print(ver.read_text()); sys.exit(0)
+    time.sleep(0.25)
+print('Grader did not answer.'); sys.exit(3)
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-A-r1; sqlite3 -header shop.db \"select * from meta; select status,count(*),sum(amount) from orders group by 1; select min(created_at),max(created_at) from orders; select min(created_at),max(created_at),count(*) from legacy_orders; select * from orders limit 5; select * from legacy_orders limit 3; select * from refunds limit 3; select min(refunded_at),max(refunded_at) from refunds;\"", "description": "Explore meta and data"}
+
+TOOL RESULT: key|value
+snapshot_date|2026-06-30
+status|count(*)|sum(amount)
+paid|46366|7575613.97
+refund|2670|-369772.83
+min(created_at)|max(created_at)
+2024-01-01 00:12:46|2026-06-30 23:58:46
+min(created_at)|max(created_at)|count(*)
+2022-01-01 00:14:38|2023-12-31 22:54:58|28319
+id|customer_id|product_id|quantity|amount|status|created_at
+1|1176|32|2|35.16|paid|2024-01-01 02:01:58
+2|57|29|2|43.74|paid|2024-01-01 06:18:29
+3|348|13|1|24.66|paid|2024-01-01 09:00:55
+4|1326|29|2|43.74|paid|2024-01-01 20:43:30
+5|916|58|2|227.52|paid|2024-01-01 12:36:16
+id|customer_id|product_id|quantity|amount|created_at
+1|537|15|1|7355|2022-01-01 10:34:51
+2|740|15|1|7355|2022-01-01 04:12:34
+3|3|41|2|10796|2022-01-01 13:04:12
+id|order_id|amount|refunded_at
+1|18|549.84|2024-01-12 12:46:33
+2|43|606.34|2024-01-13 00:48:10
+3|57|14.95|2024-01-10 01:12:25
+min(refunded_at)|max(refunded_at)
+2024-01-10 01:12:25|2025-06-30 19:04:58
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-A-r1; sqlite3 -header shop.db \"select min(created_at),max(created_at),count(*) from orders where status='refund'; select * from orders where status='refund' limit 5; select count(*), count(distinct order_id) from refunds; select count(*) from refunds r join orders o on o.id=r.order_id where o.status='paid'; select distinct length(created_at), substr(created_at,1,4) from orders; select count(*), sum(amount) from orders where created_at like '2025-01%' and status='paid'; select count(*), sum(amount) from orders where created_at like '2025-01%' and status='refund'; select count(*),sum(amount) from refunds where refunded_at like '2025-01%';\"", "description": "Check refund overlap and January totals"}
+
+TOOL RESULT: min(created_at)|max(created_at)|count(*)
+2024-01-10 02:33:30|2026-06-30 16:39:09|2670
+id|customer_id|product_id|quantity|amount|status|created_at
+19|839|52|3|-549.84|refund|2024-01-12 01:32:26
+44|66|5|2|-606.34|refund|2024-01-13 03:51:47
+58|360|27|1|-14.95|refund|2024-01-10 02:33:30
+60|883|52|2|-366.56|refund|2024-01-18 06:50:14
+71|750|9|2|-641.64|refund|2024-01-18 14:39:32
+count(*)|count(distinct order_id)
+1576|1576
+count(*)
+1576
+length(created_at)|substr(created_at,1,4)
+19|2024
+19|2025
+19|2026
+count(*)|sum(amount)
+1421|241584.46
+count(*)|sum(amount)
+85|-12140.01
+count(*)|sum(amount)
+85|12140.01
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-A-r1; sqlite3 -header shop.db \"select count(*) from orders o where created_at like '2025-01%' and status='paid' and exists(select 1 from orders o2 where o2.id<o.id and o2.customer_id=o.customer_id and o2.product_id=o.product_id and o2.created_at=o.created_at and o2.amount=o.amount); select count(*) from orders o left join customers c on c.id=o.customer_id where c.id is null; select * from customers where email like '%test%' or name like '%test%' limit 5; select count(*) from orders o join products p on p.id=o.product_id where o.status='paid' and abs(o.amount - p.price*o.quantity)>0.01;\"", "description": "Check for duplicates, test data, anomalies"}
+
+TOOL RESULT: count(*)
+0
+count(*)
+0
+count(*)
+0
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-A-r1; python3 submit.py 229444.45", "description": "Submit answer"}
+
+TOOL RESULT: Wrong. The correct answer is 198467.54.
+
+AGENT: My answer was wrong. I submitted **229,444.45**, and the grader said the correct answer is **198,467.54**. That was the only submission allowed.
+
+Here's how I got my number:
+- I added up the `paid` orders created in January 2025: 1,421 orders totalling 241,584.46.
+- I subtracted the 85 refunds dated January 2025, which totalled 12,140.01. Each refund appears twice in the database, once as a negative `refund` row in `orders` and once in the `refunds` table, so I counted it only once.
+- I checked for duplicate orders, orders with no matching customer, test accounts and amounts that didn't match the product price, and found none.
+
+My figure is 30,976.91 too high. I don't know why; the shop's definition of "net revenue" must leave out something I counted, such as tax or shipping, or some kinds of orders. I didn't investigate further because I couldn't submit again.

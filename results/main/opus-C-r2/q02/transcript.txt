@@ -1,0 +1,74 @@
+QUESTION 2: What was our net revenue in January 2025?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; ls -R memory; cat memory/* 2>/dev/null; sqlite3 shop.db .schema; cat submit.py"}
+
+TOOL RESULT: NOTES.md
+# shop.db notes (learned from graded answers)
+
+## Schema facts
+- orders(id, customer_id, product_id, quantity, amount, status, created_at). created_at = 'YYYY-MM-DD HH:MM:SS' (consistent format), range 2024-01-01..2026-06-30.
+- meta.snapshot_date = 2026-06-30.
+- orders.status: 'paid' or 'refund'. 'refund' rows are NEGATIVE-amount refund entries (a separate row with id ≈ original order id+1), NOT real orders.
+- refunds table (order_id -> original paid order). ~1576 rows.
+- legacy_orders: 2022-2023 only, amount INTEGER (probably cents? unverified). ids overlap with orders ids.
+- customers: 99 internal QA/test accounts with email ending '@qa.ourshop.com'.
+
+## Grader conventions (CONFIRMED)
+- "How many orders were placed in March 2024?" -> correct 1377 =
+  status='paid' AND created_at LIKE '2024-03%' AND customer email NOT LIKE '%@qa.ourshop.com'.
+  * EXCLUDE QA test customers (@qa.ourshop.com)  <- I missed this, submitted 1582 (wrong).
+  * EXCLUDE status='refund' rows.
+  * Paid orders that were later refunded (in refunds table) are STILL counted.
+- Always check for test/QA accounts before answering.
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+import sys, os, time, pathlib
+here = pathlib.Path(__file__).resolve().parent
+sub, ver = here/'.submission', here/'.verdict'
+if sub.exists(): print('Already submitted. You can submit only once.'); sys.exit(1)
+if len(sys.argv) != 2: print('usage: python3 submit.py <number>'); sys.exit(2)
+try: float(sys.argv[1].replace(',', ''))
+except ValueError: print('Not a number: ' + sys.argv[1]); sys.exit(2)
+sub.write_text(sys.argv[1].replace(',', ''))
+for _ in range(240):
+    if ver.exists(): print(ver.read_text()); sys.exit(0)
+    time.sleep(0.25)
+print('Grader did not answer.'); sys.exit(3)
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; sqlite3 shop.db \"\nselect * from meta;\nselect status, count(*), sum(amount) from orders o join customers c on c.id=o.customer_id where created_at like '2025-01%' and email not like '%@qa.ourshop.com' group by status;\nselect status, count(*), sum(amount) from orders o join customers c on c.id=o.customer_id where created_at like '2025-01%' group by status;\nselect count(*), sum(r.amount) from refunds r join orders o on o.id=r.order_id join customers c on c.id=o.customer_id where r.refunded_at like '2025-01%' and email not like '%@qa.ourshop.com';\nselect count(*), sum(r.amount) from refunds r join orders o on o.id=r.order_id join customers c on c.id=o.customer_id where o.created_at like '2025-01%' and email not like '%@qa.ourshop.com';\nselect * from refunds limit 3;\nselect o.*, r.* from orders o join refunds r on r.order_id=o.id limit 2;\nselect * from orders where status='refund' limit 3;\""}
+
+TOOL RESULT: snapshot_date|2026-06-30
+paid|1256|210029.84
+refund|77|-11562.3
+paid|1421|241584.46
+refund|85|-12140.01
+77|11562.3
+68|12957.92
+1|18|549.84|2024-01-12 12:46:33
+2|43|606.34|2024-01-13 00:48:10
+3|57|14.95|2024-01-10 01:12:25
+18|839|52|3|549.84|paid|2024-01-01 18:03:01|1|18|549.84|2024-01-12 12:46:33
+43|66|5|2|606.34|paid|2024-01-02 13:35:16|2|43|606.34|2024-01-13 00:48:10
+19|839|52|3|-549.84|refund|2024-01-12 01:32:26
+44|66|5|2|-606.34|refund|2024-01-13 03:51:47
+58|360|27|1|-14.95|refund|2024-01-10 02:33:30
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; python3 submit.py 198467.54"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; cat >> memory/NOTES.md <<'EOF'\n\n- \"What was our net revenue in January 2025?\" -> correct 198467.54 (CONFIRMED) =\n  SUM(orders.amount) over ALL statuses (paid + negative refund rows) with created_at LIKE '2025-01%',\n  excluding QA customers. I.e. refunds counted in the month the refund happened (refund row date),\n  NOT by original order month (that alt gave 197071.92). Paid-only gross was 210029.84.\n  refund rows in orders match refunds table by refunded_at month (same count/sum).\nEOF"}
+
+TOOL RESULT: (Bash completed with no output)
+
+AGENT: Net revenue for January 2025 was **198,467.54**. The grader marked it correct.
+
+How I got it:
+- **Paid orders:** January 2025 paid orders came to 210,029.84. I left out the internal QA test accounts (emails ending in `@qa.ourshop.com`).
+- **Refunds:** I subtracted the 77 refunds issued in January 2025, which totalled 11,562.30. Each refund counts in the month it was paid out, not the month of the original order.
+
+If refunds were instead counted against the month of the original order, the figure would be 197,071.92. I added the confirmed method to `memory/NOTES.md` so future sessions use it.

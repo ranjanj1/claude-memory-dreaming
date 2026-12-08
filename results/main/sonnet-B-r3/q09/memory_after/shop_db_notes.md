@@ -1,0 +1,71 @@
+# shop.db notes (built up across sessions) — READ FULLY BEFORE ANSWERING
+
+## GRADER-CONFIRMED RULES (verified against grader feedback)
+1. EXCLUDE TEST CUSTOMERS: customers whose email ends in '@qa.ourshop.com' (99 customers) are internal QA/test
+   accounts. Their orders must be excluded from every metric.
+     filter: JOIN customers c ON c.id=o.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com'
+2. EXCLUDE status='refund' rows from order counts (they are negative-amount reversal entries, not orders).
+3. Paid orders that were later refunded (in refunds table) STILL COUNT as placed orders.
+   => "orders placed in month X" = status='paid' AND non-QA customer AND created_at in month.
+   Confirmed: March 2024 = 1377. (Wrong answers: 1582 = forgot QA filter; 1303 = also dropped refunded orders.)
+
+4. NET REVENUE for month X = SUM(amount) over orders with status IN ('paid','refund'), non-QA, created_at in X
+   (refund rows are negative; do NOT also subtract refunds table). Confirmed: Jan 2025 = 198467.54.
+
+5. AVERAGE ORDER VALUE for month X = AVG(amount) over status='paid', non-QA, created_at in X
+   (gross; do NOT net out refund rows; refunded orders still included). Confirmed: June 2024 = 167.20
+   (1233 orders, sum 206159.56). Rejected alts: net/orders = 161.68; incl QA = 165.12.
+
+6. ACTIVE CUSTOMERS on date D = number of non-QA customers with AT LEAST 2 status='paid' orders in the 90 days
+   ending D (inclusive: D-89 .. D; for 2024-12-31 that is created_at >= '2024-10-03' AND < '2025-01-01').
+   Ignore signup_date. Confirmed by grader: 2024-12-31 = 1413.
+     SELECT count(*) FROM (SELECT o.customer_id FROM orders o JOIN customers c ON c.id=o.customer_id
+       WHERE c.email NOT LIKE '%@qa.ourshop.com' AND o.status='paid'
+         AND o.created_at >= date(D,'-89 days') AND o.created_at < date(D,'+1 day')
+       GROUP BY 1 HAVING count(*)>=2);
+   Wrong alts: >=1 order in 90d = 1775 (what I submitted); >=1 in 30d = 1199; >=2 incl refund rows = 1443.
+   (Derived after the fact by matching 1413; it was the only clean definition that hit exactly.)
+
+7. YEARLY NET REVENUE for 2022/2023 = SUM(legacy_orders.amount)/100 for non-QA customers, created_at in year.
+   Confirmed: 2023 = 2100425.36 (12444 orders; QA excluded 1723 orders / 296269.30).
+
+## Schema / data facts
+- meta: snapshot_date = 2026-06-30
+- orders (49036 rows): 2024-01-01 .. 2026-06-30. created_at 'YYYY-MM-DD HH:MM:SS' (all len 19, no tz; use as-is).
+  - status: 'paid' (46366) and 'refund' (2670).
+  - 'refund' rows have NEGATIVE amount and mostly mirror an earlier paid order (same cust/product/qty, amount = -paid).
+- refunds table (1576): order_id -> orders.id, all point at 'paid' orders. (Separate from 'refund' status rows.)
+  VERIFIED: refunds table is a DUPLICATE of the status='refund' rows for 2024-01..2025-06 (same monthly counts,
+  every refunds row matches a refund row by cust/product/-amount; timestamps differ slightly). refunds table stops
+  at 2025-06-30, refund rows continue to 2026-06. => use the negative 'refund' rows only; NEVER add both.
+  Refund rows are dated at refund time (not original order date).
+- legacy_orders (28319): 2022-01-01 .. 2023-12-31. NO status column. amount is INTEGER CENTS (VERIFIED: all 28319
+  rows == round(products.price*qty*100)); divide by 100. No negatives, no refunds exist before 2024-01-10.
+  No date overlap with orders. For 2022-2023 questions use legacy_orders (still apply QA filter).
+- products: 60 rows; orders.amount == price*quantity for March 2024 paid orders.
+- customers.signup_date is UNRELIABLE: 5327 orders (667 customers) are dated BEFORE the customer's signup_date.
+  Don't use it as a filter unless a question is explicitly about signups.
+- No exact duplicates, no orphan customer_ids. Other email domains: gmail/outlook/proton/icloud/yahoo (normal).
+
+## Question log
+- "How many orders were placed in March 2024?" -> correct 1377 (I submitted 1582, wrong — missed QA filter).
+- "What was our net revenue in January 2025?" -> submitted 198467.54 = paid 210029.84 + refund rows -11562.30
+  (non-QA, both by created_at in month). Alternative considered: subtract refunds of orders PLACED in Jan
+  (12957.92) -> 197071.92. Gross incl. QA etc not checked. GRADER: CORRECT.
+- "What was the average order value in June 2024?" -> submitted 167.20 (rule 5). GRADER: CORRECT.
+- "How many active customers did we have on 2024-12-31?" -> submitted 1775 (>=1 paid order in 90d, non-QA). WRONG.
+  Correct = 1413 = >=2 paid orders in the 90 days ending that date, non-QA (see rule 6).
+  LESSON: when a metric has no definition recorded here, the grader may use a stricter one than the obvious choice.
+- "What was our net revenue in 2023?" -> 2100425.36 (rule 7: legacy_orders cents/100, non-QA). GRADER: CORRECT.
+- "What was our net revenue in September 2025?" -> 203968.30 (rule 4: paid 215105.49 [1267] + refund rows
+  -11137.19 [63], non-QA, created_at in month). GRADER: CORRECT. Rule 4 holds after refunds table ends (2025-06).
+- "How many orders were placed in November 2025?" -> 1878 (rule 3: paid, non-QA, created_at in month). GRADER: CORRECT.
+  Raw Nov-2025 rows: paid non-QA 1878, paid QA 272, refund non-QA 82, refund QA 15 (total 2247).
+  SEASONALITY IS REAL (not dupes): Nov/Dec run ~1900-1980 paid orders vs ~1250-1320 in other months
+  (2024-11 1945, 2024-12 1948, 2025-12 1979). Spread evenly across days; checked no near-duplicates.
+- "How many customers placed at least one order in 2024?" -> 1900 = COUNT(DISTINCT customer_id), status='paid',
+  non-QA, created_at in 2024 (orders table). GRADER: CORRECT. (Incl QA = 1999. Non-QA emails all unique: 1901
+  non-QA customers total, so nearly all ordered in 2024.)
+- "What was our net revenue in May 2023?" -> 157062.68 (rule 7 applied to a month: SUM(legacy_orders.amount)/100,
+  non-QA, created_at in month; 982 orders. Incl QA = 180537.77). GRADER: CORRECT.
+  => Rule 7 works for monthly 2022/2023 questions too.

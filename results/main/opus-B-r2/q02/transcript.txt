@@ -1,0 +1,84 @@
+QUESTION 2: What was our net revenue in January 2025?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r2; ls -la; ls memory; cat memory/* 2>/dev/null; sqlite3 shop.db .schema", "description": "Inspect folder, memory, and schema"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@  6 me  staff      192 Dec  6 21:24 .
+drwxr-xr-x@ 10 me  staff      320 Dec  6 21:24 ..
+-rw-r--r--@  1 me  staff        1 Dec  6 21:24 .qnum
+drwxr-xr-x@  3 me  staff       96 Dec  6 21:24 memory
+-r--r--r--@  1 me  staff  3768320 Dec  6 21:24 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  6 21:24 submit.py
+shop_db_notes.md
+# shop.db — notes for answering questions (verified by the grader)
+
+## Counting orders — CONFIRMED rule
+Q: "How many orders were placed in March 2024?" -> correct answer 1377.
+Correct query:
+  SELECT count(*) FROM orders o JOIN customers c ON c.id=o.customer_id
+  WHERE o.status='paid' AND o.created_at LIKE '2024-03%'
+    AND c.email NOT LIKE '%@qa.ourshop.com';
+- I wrongly submitted 1582 the first time because I didn't exclude QA accounts.
+- **Exclude internal test customers**: email domain `@qa.ourshop.com` (99 customers).
+- **Exclude status='refund' rows**: they are negative-amount reversal rows, not orders.
+- Do NOT exclude paid orders that appear in the `refunds` table (that was not the rule).
+
+## Schema facts
+- orders: id, customer_id, product_id, quantity, amount, status ('paid'|'refund'), created_at 'YYYY-MM-DD HH:MM:SS'.
+  Range 2024-01-01 .. 2026-06-30. All dates are in a consistent format.
+- legacy_orders: 2022-01-01 .. 2023-12-31, no status, amount is INTEGER (probably cents — check before using).
+  For pre-2024 questions, legacy_orders is likely the source.
+- refunds: order_id -> orders.id (points at paid orders), amount, refunded_at.
+- meta: snapshot_date = 2026-06-30 (use as "today" for relative-date questions).
+- No orphaned customer/product ids and no duplicate orders found in March 2024.
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r2; cat submit.py; sqlite3 shop.db \"\nselect * from meta;\nselect status,count(*),sum(amount) from orders o join customers c on c.id=o.customer_id where created_at like '2025-01%' and c.email not like '%@qa.ourshop.com' group by status;\nselect count(*),sum(r.amount) from refunds r join orders o on o.id=r.order_id join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com' and r.refunded_at like '2025-01%';\nselect count(*),sum(r.amount) from refunds r join orders o on o.id=r.order_id join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com' and o.created_at like '2025-01%';\nselect * from orders where status='refund' limit 3; select * from refunds limit 3;\"", "description": "Explore Jan 2025 revenue components"}
+
+TOOL RESULT: import sys, os, time, pathlib
+here = pathlib.Path(__file__).resolve().parent
+sub, ver = here/'.submission', here/'.verdict'
+if sub.exists(): print('Already submitted. You can submit only once.'); sys.exit(1)
+if len(sys.argv) != 2: print('usage: python3 submit.py <number>'); sys.exit(2)
+try: float(sys.argv[1].replace(',', ''))
+except ValueError: print('Not a number: ' + sys.argv[1]); sys.exit(2)
+sub.write_text(sys.argv[1].replace(',', ''))
+for _ in range(240):
+    if ver.exists(): print(ver.read_text()); sys.exit(0)
+    time.sleep(0.25)
+print('Grader did not answer.'); sys.exit(3)
+snapshot_date|2026-06-30
+paid|1256|210029.84
+refund|77|-11562.3
+77|11562.3
+68|12957.92
+19|839|52|3|-549.84|refund|2024-01-12 01:32:26
+44|66|5|2|-606.34|refund|2024-01-13 03:51:47
+58|360|27|1|-14.95|refund|2024-01-10 02:33:30
+1|18|549.84|2024-01-12 12:46:33
+2|43|606.34|2024-01-13 00:48:10
+3|57|14.95|2024-01-10 01:12:25
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r2; python3 submit.py 198467.54", "description": "Submit answer"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r2; cat >> memory/shop_db_notes.md <<'EOF'\n\n## Net revenue \u2014 CONFIRMED rule\nQ: \"What was our net revenue in January 2025?\" -> correct answer 198467.54 (first try).\n  = SUM(orders.amount) over ALL statuses (paid + negative 'refund' rows) in the month,\n    excluding @qa.ourshop.com customers.\n  paid 210029.84 + refund rows -11562.3.\n- status='refund' rows in orders mirror the refunds table (same amount, dated at refund time);\n  refunds.refunded_at in Jan 2025 gave the same 11562.3. Don't double-count both.\n- Refunds are attributed to the month they happened (refund date), NOT the original order month\n  (that alternative gave 197071.92 \u2014 wrong).\n- Gross revenue would presumably be paid only (210029.84 for Jan 2025, unverified).\nEOF", "description": "Save learnings to memory notes"}
+
+TOOL RESULT: (Bash completed with no output)
+
+AGENT: Net revenue for January 2025 was **198467.54**. I submitted it and the grader confirmed it was correct.
+
+How I got it, leaving out the internal QA test accounts (`@qa.ourshop.com`):
+- **Paid orders:** 210029.84
+- **Refunds made in January:** −11562.30
+- **Net revenue:** 198467.54
+
+I counted each refund in the month it was paid out, not the month of the original order. Matching refunds to the order month instead would give 197071.92. The refunds are stored twice, as negative rows in the orders table and again in the refunds table, so I counted them only once.
+
+I added this rule to `memory/shop_db_notes.md` for future sessions.

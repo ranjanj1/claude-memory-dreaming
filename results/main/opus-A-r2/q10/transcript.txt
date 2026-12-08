@@ -1,0 +1,84 @@
+QUESTION 10: How many active customers did we have on 2025-09-30?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; ls; sqlite3 shop.db .schema; cat *.md 2>/dev/null | head -50"}
+
+TOOL RESULT: shop.db
+submit.py
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+(eval):1: no matches found: *.md
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; sqlite3 shop.db \"select * from meta; select status,count(*) from orders group by 1; select min(created_at),max(created_at) from orders; select min(created_at),max(created_at),count(*) from legacy_orders; select * from orders limit 3;\"; cat submit.py"}
+
+TOOL RESULT: snapshot_date|2026-06-30
+paid|46366
+refund|2670
+2024-01-01 00:12:46|2026-06-30 23:58:46
+2022-01-01 00:14:38|2023-12-31 22:54:58|28319
+1|1176|32|2|35.16|paid|2024-01-01 02:01:58
+2|57|29|2|43.74|paid|2024-01-01 06:18:29
+3|348|13|1|24.66|paid|2024-01-01 09:00:55
+import sys, os, time, pathlib
+here = pathlib.Path(__file__).resolve().parent
+sub, ver = here/'.submission', here/'.verdict'
+if sub.exists(): print('Already submitted. You can submit only once.'); sys.exit(1)
+if len(sys.argv) != 2: print('usage: python3 submit.py <number>'); sys.exit(2)
+try: float(sys.argv[1].replace(',', ''))
+except ValueError: print('Not a number: ' + sys.argv[1]); sys.exit(2)
+sub.write_text(sys.argv[1].replace(',', ''))
+for _ in range(240):
+    if ver.exists(): print(ver.read_text()); sys.exit(0)
+    time.sleep(0.25)
+print('Grader did not answer.'); sys.exit(3)
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; sqlite3 shop.db \"select * from orders where status='refund' limit 3; select count(*) from refunds; select * from refunds limit 3;\nselect d, (select count(distinct customer_id) from orders where status='paid' and created_at>=date('2025-09-30','-'||d||' days','+1 day') and created_at<'2025-10-01') from (select 30 d union select 90 union select 365);\nselect count(*) from customers where signup_date<='2025-09-30';\""}
+
+TOOL RESULT: 19|839|52|3|-549.84|refund|2024-01-12 01:32:26
+44|66|5|2|-606.34|refund|2024-01-13 03:51:47
+58|360|27|1|-14.95|refund|2024-01-10 02:33:30
+1576
+1|18|549.84|2024-01-12 12:46:33
+2|43|606.34|2024-01-13 00:48:10
+3|57|14.95|2024-01-10 01:12:25
+30|997
+90|1752
+365|1999
+2000
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; sqlite3 shop.db \"select count(distinct lower(trim(email))), count(*) from customers; select * from customers limit 3; select count(distinct lower(trim(c.email))) from orders o join customers c on c.id=o.customer_id where status='paid' and created_at>='2025-09-01' and created_at<'2025-10-01';\""}
+
+TOOL RESULT: 2000|2000
+1|Ben Okafor|ben.okafor1@qa.ourshop.com|FR|2022-11-30
+2|Zoe Garcia|zoe.garcia2@qa.ourshop.com|US|2023-04-24
+3|Dev Brown|dev.brown3@qa.ourshop.com|UK|2023-04-16
+997
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; sqlite3 shop.db \"select substr(email,instr(email,'@')+1) d,count(*) from customers group by 1;\""}
+
+TOOL RESULT: gmail.com|383
+icloud.com|377
+outlook.com|385
+proton.me|380
+qa.ourshop.com|99
+yahoo.com|376
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; sqlite3 shop.db \"select d, (select count(distinct customer_id) from orders o join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com' and status='paid' and created_at>=date('2025-09-30','-'||d||' days','+1 day') and created_at<'2025-10-01') from (select 30 d union select 90);\""}
+
+TOOL RESULT: 30|913
+90|1654
+
+AGENT: I'm leaving out the internal QA test accounts and counting customers with a paid order in the 30 days up to 2025-09-30. Submitting that now.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; python3 submit.py 913"}
+
+TOOL RESULT: Wrong. The correct answer is 1119.
+
+AGENT: I submitted **913**, and the grader marked it wrong. The correct answer is **1,119**.
+
+The database doesn't say what "active customer" means, so I had to choose a definition. I counted distinct customers with at least one paid order in the 30 days ending 2025-09-30 (Sept 1–30). I left out 99 accounts with `@qa.ourshop.com` emails, because they look like internal test accounts.
+
+The expected 1,119 falls between my 30-day count (913) and the 90-day count (1,654), so the grader must use a different rule. It could be a different time window, or it could treat refunds or the test accounts differently. I didn't work out which rule gives 1,119. If this question comes up again, the shop's own definition of "active customer" should be written down first.

@@ -1,0 +1,86 @@
+QUESTION 29: How many active customers did we have on 2026-06-30?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r2; ls -la; ls -la memory; cat memory/* 2>/dev/null; cat submit.py", "description": "Inspect folder, memory, and submit script"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@ 6 me  staff      192 Dec  7 21:10 .
+drwxr-xr-x@ 7 me  staff      224 Dec  7 21:10 ..
+-rw-r--r--@ 1 me  staff        2 Dec  7 21:10 .qnum
+drwxr-xr-x@ 7 me  staff      224 Dec  7 21:09 memory
+-r--r--r--@ 1 me  staff  3768320 Dec  7 21:10 shop.db
+-rw-r--r--@ 1 me  staff      587 Dec  7 21:10 submit.py
+total 40
+drwxr-xr-x@ 7 me  staff   224 Dec  7 21:09 .
+drwxr-xr-x@ 6 me  staff   192 Dec  7 21:10 ..
+-rw-r--r--@ 1 me  staff  3161 Dec  7 21:10 00_INDEX.md
+-rw-r--r--@ 1 me  staff  3595 Dec  7 21:10 answer_log.md
+-rw-r--r--@ 1 me  staff  1337 Dec  7 21:09 fiscal-year.md
+-rw-r--r--@ 1 me  staff    39 Dec  7 21:08 NOTES.md
+-rw-r--r--@ 1 me  staff  2599 Dec  7 21:08 schema_and_data.md
+# shop.db memory — READ FIRST. Self-sufficient for all question types seen so far (q01-q28).
+`cat memory/*` TRUNCATES at ~4000 chars: this file is kept short so it survives; read others singly.
+Files: answer_log.md (28 graded answers) | fiscal-year.md (FY variants) | schema_and_data.md
+(tables, quirks, refund sources). NOTES.md is an empty stub.
+
+## Rules (all grader-confirmed; only 3 misses ever: q01 QA, q04 active, q13 FY)
+R1 EXCLUDE QA customers: c.email NOT LIKE '%@qa.ourshop.com' (99 of 2000). legacy_orders too.
+R2 "order" = orders row status='paid'. status='refund' rows = negative reversals.
+R3 Refunded paid orders STILL count for order counts and AOV.
+R4 Dates: string compare created_at >= start AND < next-period start. No TZ shift.
+R5 Pre-2024 -> legacy_orders (2022-2023), amount INTEGER CENTS (/100.0), no status/refunds.
+   orders starts 2024-01-01. "today" = 2026-06-30 (meta.snapshot_date).
+R6 FISCAL YEAR = Apr 1..Mar 31, named by START year: FY2024 = 2024-04-01..2025-03-31.
+   Fiscal Q1=Apr-Jun, Q2=Jul-Sep, Q3=Oct-Dec, Q4=Jan-Mar(next cal yr). Q1-Q4 ALL confirmed.
+
+## Recipes (each matched the grader; [check values])
+Base: FROM orders o JOIN customers c ON c.id=o.customer_id
+      WHERE c.email NOT LIKE '%@qa.ourshop.com' AND <period on o.created_at>
+- Order count: COUNT(*), o.status='paid'.            [Oct24 1314, Q3FY24 5207, FY2025 16589]
+- Customers who ordered: COUNT(DISTINCT customer_id), paid.   [2024: 1900; 2023 via legacy: 1899]
+- AOV: ROUND(AVG(o.amount),2), paid only.            [Jun24 167.20, Dec25 158.86, Q2FY25 165.95]
+- Net revenue 2024+: ROUND(SUM(o.amount),2) over ALL statuses (refund rows dated by their
+  own created_at). Don't use refunds table.   [Jan25 198467.54, Apr26 184388.88, FY2024 2556943.68, cal2025 2552951.82]
+- Net revenue <=2023: SUM(l.amount)/100.0 FROM legacy_orders l JOIN customers c, non-QA.
+                                             [2023 2100425.36, 2022+2023 4252228.94, Oct-Dec23 644055.55]
+- Category net revenue: base + JOIN products p ON p.id=o.product_id AND p.category='X',
+  all statuses. Categories clean (Books/Electronics/Garden/Home/Sports/Toys).
+                                             [Electronics FY2025 1177248.12, Home Q1FY26 67308.93]
+- ACTIVE CUSTOMERS on D = >=2 paid orders in 90 days ending D (>=1 was WRONG):
+  SELECT COUNT(*) FROM (SELECT o.customer_id FROM <base> AND o.status='paid'
+   AND o.created_at >= date('D','+1 day','-90 days') AND o.created_at < date('D','+1 day')
+   GROUP BY 1 HAVING COUNT(*)>=2);   [2024-12-31 1413, 2025-06-30 1081, 2025-09-30 1119, 2026-03-31 1134]
+  Ignore signup_date (unreliable).
+- Untested: periods spanning 2023/2024 (= legacy/100 part + orders part, e.g. FY2023),
+  refund counts/rates, per-product/country breakdowns. Compute variants, note them.
+
+## Tooling gotchas (seen in transcripts)
+- Shell is zsh: `for r in "a b"; set -- $r` does NOT split -> empty results. Use python3 -c
+  with sqlite3 and ? params for loops over periods.
+- sqlite3 "...; .tables" fails: dot-commands must be separate args: sqlite3 shop.db ".tables".
+- One submission: python3 submit.py <number>. Then add a row to answer_log.md.
+# Graded answers (newest first). Use to sanity-check a recipe before submitting.
+#
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r2; sqlite3 shop.db \"SELECT COUNT(*) FROM (SELECT o.customer_id FROM orders o JOIN customers c ON c.id=o.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com' AND o.status='paid' AND o.created_at >= date('2026-06-30','+1 day','-90 days') AND o.created_at < date('2026-06-30','+1 day') GROUP BY 1 HAVING COUNT(*)>=2);\" \"SELECT COUNT(DISTINCT o.customer_id) FROM orders o JOIN customers c ON c.id=o.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com' AND o.status='paid' AND o.created_at >= date('2026-06-30','+1 day','-90 days') AND o.created_at < date('2026-06-30','+1 day');\" \"SELECT date('2026-06-30','+1 day','-90 days'), max(created_at) FROM orders;\"", "description": "Compute active customers using the recipe"}
+
+TOOL RESULT: 1123
+1648
+2026-04-02|2026-06-30 23:58:46
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r2; python3 submit.py 1123", "description": "Submit the answer"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r2/memory; python3 - <<'EOF'\np='answer_log.md'\ns=open(p).read()\nrow=\"| q29 | Active customers on 2026-06-30 | 1123 | OK | 90d >=2 recipe; window 2026-04-02..06-30 (snapshot day); >=1 order = 1648 |\\n\"\nanchor=\"| q28 |\"\ns=s.replace(anchor,row+anchor,1)\nopen(p,'w').write(s)\np='00_INDEX.md'\ns=open(p).read()\ns=s.replace(\"(q01-q28)\",\"(q01-q29)\").replace(\"answer_log.md (28 graded answers)\",\"answer_log.md (29 graded answers)\")\ns=s.replace(\"2026-03-31 1134]\",\"2026-03-31 1134, 2026-06-30 1123]\")\nopen(p,'w').write(s)\nEOF\nhead -3 answer_log.md | tail -1; sed -n 5,6p answer_log.md; grep -n \"1123\\|q29\" 00_INDEX.md", "description": "Record graded answer in memory"}
+
+TOOL RESULT: | # | Question | Correct answer | Submitted | Notes |
+| q29 | Active customers on 2026-06-30 | 1123 | OK | 90d >=2 recipe; window 2026-04-02..06-30 (snapshot day); >=1 order = 1648 |
+| q28 | Net revenue Home Q1 FY2026 | 67308.93 | OK | Apr-Jun 2026, category recipe, non-QA all statuses; 657 paid, refund rows -3636.70; incl QA 76657.65 |
+1:# shop.db memory — READ FIRST. Self-sufficient for all question types seen so far (q01-q29).
+32:   GROUP BY 1 HAVING COUNT(*)>=2);   [2024-12-31 1413, 2025-06-30 1081, 2025-09-30 1119, 2026-03-31 1134, 2026-06-30 1123]
+
+AGENT: **1123**, and the grader marked it correct.
+
+"Active" here means a real customer (not a QA test account) with at least 2 paid orders in the 90 days ending 2026-06-30, so from 2026-04-02 through 2026-06-30. That's the definition the grader accepted on earlier questions of this type. If you count anyone with at least 1 paid order in that window instead, the number is 1648.
+
+I added this result to the notes in `memory/` so later sessions can use it.

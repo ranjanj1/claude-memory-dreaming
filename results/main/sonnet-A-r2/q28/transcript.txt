@@ -1,0 +1,206 @@
+QUESTION 28: What was the net revenue of the Home category in Q1 of FY2026?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-A-r2; ls -la; sqlite3 shop.db .schema; cat submit.py | head -30", "description": "List files and show database schema"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@ 5 me  staff      160 Dec  7 21:04 .
+drwxr-xr-x@ 8 me  staff      256 Dec  7 21:04 ..
+-rw-r--r--@ 1 me  staff        2 Dec  7 21:04 .qnum
+-r--r--r--@ 1 me  staff  3768320 Dec  7 21:04 shop.db
+-rw-r--r--@ 1 me  staff      587 Dec  7 21:04 submit.py
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+import sys, os, time, pathlib
+here = pathlib.Path(__file__).resolve().parent
+sub, ver = here/'.submission', here/'.verdict'
+if sub.exists(): print('Already submitted. You can submit only once.'); sys.exit(1)
+if len(sys.argv) != 2: print('usage: python3 submit.py <number>'); sys.exit(2)
+try: float(sys.argv[1].replace(',', ''))
+except ValueError: print('Not a number: ' + sys.argv[1]); sys.exit(2)
+sub.write_text(sys.argv[1].replace(',', ''))
+for _ in range(240):
+    if ver.exists(): print(ver.read_text()); sys.exit(0)
+    time.sleep(0.25)
+print('Grader did not answer.'); sys.exit(3)
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-A-r2; sqlite3 -header shop.db \"select * from meta; select status,count(*),min(created_at),max(created_at) from orders group by status; select category,count(*) from products group by category; select min(created_at),max(created_at),count(*) from legacy_orders; select * from orders limit 5; select * from legacy_orders limit 3; select * from refunds limit 3; select min(refunded_at), max(refunded_at), count(*) from refunds;\"", "description": "Inspect meta, statuses, categories, sample rows"}
+
+TOOL RESULT: key|value
+snapshot_date|2026-06-30
+status|count(*)|min(created_at)|max(created_at)
+paid|46366|2024-01-01 00:12:46|2026-06-30 23:58:46
+refund|2670|2024-01-10 02:33:30|2026-06-30 16:39:09
+category|count(*)
+Books|10
+Electronics|10
+Garden|10
+Home|10
+Sports|10
+Toys|10
+min(created_at)|max(created_at)|count(*)
+2022-01-01 00:14:38|2023-12-31 22:54:58|28319
+id|customer_id|product_id|quantity|amount|status|created_at
+1|1176|32|2|35.16|paid|2024-01-01 02:01:58
+2|57|29|2|43.74|paid|2024-01-01 06:18:29
+3|348|13|1|24.66|paid|2024-01-01 09:00:55
+4|1326|29|2|43.74|paid|2024-01-01 20:43:30
+5|916|58|2|227.52|paid|2024-01-01 12:36:16
+id|customer_id|product_id|quantity|amount|created_at
+1|537|15|1|7355|2022-01-01 10:34:51
+2|740|15|1|7355|2022-01-01 04:12:34
+3|3|41|2|10796|2022-01-01 13:04:12
+id|order_id|amount|refunded_at
+1|18|549.84|2024-01-12 12:46:33
+2|43|606.34|2024-01-13 00:48:10
+3|57|14.95|2024-01-10 01:12:25
+min(refunded_at)|max(refunded_at)|count(*)
+2024-01-10 01:12:25|2025-06-30 19:04:58|1576
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-A-r2; cat .qnum; echo; sqlite3 -header shop.db \"select distinct category, length(category) from products; select length(created_at),count(*) from orders group by 1; select substr(created_at,1,7) m, status, count(*), sum(amount) from orders where created_at>='2025-04' and created_at<'2025-11' group by m,status; select count(*) from refunds r join orders o on o.id=r.order_id where o.status<>'refund'; select count(*) from orders o where status='refund' and id not in (select order_id from refunds); select count(*), sum(abs(o.amount - p.price*o.quantity)>0.01) from orders o join products p on p.id=o.product_id; select sum(r.amount>o.amount+0.001), sum(abs(r.amount-o.amount)<0.001) from refunds r join orders o on o.id=r.order_id;\"", "description": "Check data quality and refund consistency"}
+
+TOOL RESULT: 28
+category|length(category)
+Electronics|11
+Home|4
+Books|5
+Toys|4
+Garden|6
+Sports|6
+length(created_at)|count(*)
+19|49036
+m|status|count(*)|sum(amount)
+2025-04|paid|1424|226395.9
+2025-04|refund|70|-9571.59
+2025-05|paid|1430|236619.92
+2025-05|refund|111|-17100.85
+2025-06|paid|1408|217619.46
+2025-06|refund|80|-12183.92
+2025-07|paid|1516|242207.81
+2025-07|refund|88|-10503.72
+2025-08|paid|1491|250750.19
+2025-08|refund|98|-12426.9
+2025-09|paid|1445|243965.65
+2025-09|refund|76|-13100.53
+2025-10|paid|1467|235512.09
+2025-10|refund|89|-12078.98
+count(*)
+1576
+count(*)
+2670
+count(*)|sum(abs(o.amount - p.price*o.quantity)>0.01)
+49036|2670
+sum(r.amount>o.amount+0.001)|sum(abs(r.amount-o.amount)<0.001)
+0|1093
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-A-r2; sqlite3 -header shop.db \"select substr(created_at,1,7) m, count(*), sum(amount) from orders where status='refund' group by m; select substr(refunded_at,1,7) m, count(*), sum(amount) from refunds group by m;\" | head -80; sqlite3 -header shop.db \"select * from orders where status='refund' limit 5\"", "description": "Compare refund rows vs refunds table by month"}
+
+TOOL RESULT: m|count(*)|sum(amount)
+2024-01|63|-9001.93
+2024-02|86|-9928.98
+2024-03|87|-11812.01
+2024-04|92|-11762.45
+2024-05|81|-12529.1
+2024-06|69|-7778.65
+2024-07|93|-15340.78
+2024-08|90|-13278.76
+2024-09|96|-14322.31
+2024-10|73|-8522.01
+2024-11|119|-15836.44
+2024-12|126|-19155.47
+2025-01|85|-12140.01
+2025-02|72|-10395.75
+2025-03|83|-11330.18
+2025-04|70|-9571.59
+2025-05|111|-17100.85
+2025-06|80|-12183.92
+2025-07|88|-10503.72
+2025-08|98|-12426.9
+2025-09|76|-13100.53
+2025-10|89|-12078.98
+2025-11|97|-12161.76
+2025-12|139|-19129.63
+2026-01|97|-10910.89
+2026-02|71|-11806.11
+2026-03|87|-13662.62
+2026-04|80|-11458.75
+2026-05|100|-13489.69
+2026-06|72|-7052.06
+m|count(*)|sum(amount)
+2024-01|63|9001.93
+2024-02|86|9928.98
+2024-03|87|11812.01
+2024-04|92|11762.45
+2024-05|81|12529.1
+2024-06|69|7778.65
+2024-07|93|15340.78
+2024-08|90|13278.76
+2024-09|96|14322.31
+2024-10|73|8522.01
+2024-11|119|15836.44
+2024-12|126|19155.47
+2025-01|85|12140.01
+2025-02|72|10395.75
+2025-03|83|11330.18
+2025-04|70|9571.59
+2025-05|111|17100.85
+2025-06|80|12183.92
+id|customer_id|product_id|quantity|amount|status|created_at
+19|839|52|3|-549.84|refund|2024-01-12 01:32:26
+44|66|5|2|-606.34|refund|2024-01-13 03:51:47
+58|360|27|1|-14.95|refund|2024-01-10 02:33:30
+60|883|52|2|-366.56|refund|2024-01-18 06:50:14
+71|750|9|2|-641.64|refund|2024-01-18 14:39:32
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-A-r2; sqlite3 -header shop.db \"select o.status, round(sum(o.amount),2) from orders o join products p on p.id=o.product_id where p.category='Home' and o.created_at>='2025-07-01' and o.created_at<'2025-10-01' group by 1; select round(sum(o.amount),2) from orders o join products p on p.id=o.product_id where p.category='Home' and o.created_at>='2025-07-01' and o.created_at<'2025-10-01'; select round(sum(o.amount),2) from orders o join products p on p.id=o.product_id where p.category='Home' and o.created_at>='2026-01-01' and o.created_at<'2026-04-01';\"", "description": "Compute Home net revenue for candidate quarters"}
+
+TOOL RESULT: status|round(sum(o.amount),2)
+paid|76862.3
+refund|-3308.8
+round(sum(o.amount),2)
+73553.5
+round(sum(o.amount),2)
+69856.1
+
+AGENT: I've calculated it as 73,553.50. I'm submitting that now.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-A-r2; python3 submit.py 73553.50", "description": "Submit the answer"}
+
+TOOL RESULT: Wrong. The correct answer is 67308.93.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-A-r2; sqlite3 shop.db \"select substr(o.created_at,1,7) m, round(sum(o.amount),2), round(sum(case when status='paid' then amount end),2) from orders o join products p on p.id=o.product_id where p.category='Home' and o.created_at>='2025-01' group by m;\"", "description": "Monthly Home revenue to reconcile the expected answer"}
+
+TOOL RESULT: 2025-01|22768.36|23933.19
+2025-02|21662.87|22545.11
+2025-03|23372.84|24782.4
+2025-04|22868.75|23787.43
+2025-05|23029.96|24675.29
+2025-06|20386.46|21508.37
+2025-07|24774.2|25900.92
+2025-08|25155.47|26221.81
+2025-09|23623.83|24739.57
+2025-10|22569.15|23646.42
+2025-11|33297.89|34172.04
+2025-12|32374.02|34454.22
+2026-01|23653.14|24277.07
+2026-02|21781.44|22820.61
+2026-03|24421.52|26301.26
+2026-04|26826.05|27777.76
+2026-05|26626.5|28569.23
+2026-06|23205.1|24133.02
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-A-r2; python3 -I - <<'EOF'\nimport sqlite3\nc=sqlite3.connect('shop.db')\nrows=c.execute(\"select o.amount,o.status,o.created_at from orders o join products p on p.id=o.product_id where p.category='Home'\").fetchall()\nimport datetime as dt\nfor shift in range(-12,13):\n  for sy,sm in [(2025,m) for m in range(1,13)]+[(2026,m) for m in range(1,5)]:\n    s=dt.datetime(sy,sm,1); em=sm+3; ey=sy+(em-1)//12; em=(em-1)%12+1; e=dt.datetime(ey,em,1)\n    for mode in ['net','paid']:\n      t=sum(a for a,st,ts in rows if (mode=='net' or st=='paid') and s<=dt.datetime.fromisoformat(ts)+dt.timedelta(hours=shift)<e)\n      if abs(t-67308.93)<0.02: print(shift,sy,sm,mode,round(t,2))\nEOF", "description": "Search for the quarter definition that matches the grader"}
+
+TOOL RESULT: (Bash completed with no output)
+
+AGENT: I submitted **73,553.50**, and the grader marked it wrong. The correct answer is **67,308.93**.
+
+**How I got 73,553.50:**
+- I took every Home-category row in the `orders` table, using the order amounts. Refunds already show up there as their own rows with negative amounts.
+- I left the `refunds` table out. It's an exact copy of those negative refund rows, and it stops at 2025-06-30, so adding it would have subtracted the same refunds twice.
+- Nothing in the database says when the fiscal year starts. Because the data snapshot ends on 2026-06-30, I assumed FY2026 runs July 2025 to June 2026. That made Q1 July–September 2025: 76,862.30 in sales minus 3,308.80 in refunds.
+
+**What I couldn't explain:** I couldn't reproduce 67,308.93 afterwards. I tried every three-month window starting each month from January 2025 to April 2026 and time-zone shifts of up to ±12 hours, counting both with and without refunds. None of them matched. For example, calendar Q1 2026 (January–March) gives 69,856.10. So the grader must be using a fiscal calendar or revenue rule that isn't recorded anywhere in `shop.db`. For later questions like this, it would help to know the shop's fiscal year and exactly what counts as net revenue.

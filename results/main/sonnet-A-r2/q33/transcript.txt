@@ -1,0 +1,203 @@
+QUESTION 33: What was our net revenue in March 2026?
+
+TOOL CALL Bash: {"command": "ls -la && sqlite3 shop.db .schema && cat submit.py", "description": "Inspect folder, schema, and submit script"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@ 5 me  staff      160 Dec  7 21:06 .
+drwxr-xr-x@ 8 me  staff      256 Dec  7 21:06 ..
+-rw-r--r--@ 1 me  staff        2 Dec  7 21:06 .qnum
+-r--r--r--@ 1 me  staff  3768320 Dec  7 21:06 shop.db
+-rw-r--r--@ 1 me  staff      587 Dec  7 21:06 submit.py
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+import sys, os, time, pathlib
+here = pathlib.Path(__file__).resolve().parent
+sub, ver = here/'.submission', here/'.verdict'
+if sub.exists(): print('Already submitted. You can submit only once.'); sys.exit(1)
+if len(sys.argv) != 2: print('usage: python3 submit.py <number>'); sys.exit(2)
+try: float(sys.argv[1].replace(',', ''))
+except ValueError: print('Not a number: ' + sys.argv[1]); sys.exit(2)
+sub.write_text(sys.argv[1].replace(',', ''))
+for _ in range(240):
+    if ver.exists(): print(ver.read_text()); sys.exit(0)
+    time.sleep(0.25)
+print('Grader did not answer.'); sys.exit(3)
+
+TOOL CALL Bash: {"command": "sqlite3 -header shop.db \"select * from meta; select status,count(*),sum(amount) from orders group by 1; select min(created_at),max(created_at),count(*) from legacy_orders; select * from orders limit 5; select * from legacy_orders limit 3; select * from refunds limit 3; select substr(created_at,1,7),count(*) from orders group by 1; select distinct length(created_at) from orders;\"", "description": "Explore metadata and data distributions"}
+
+TOOL RESULT: key|value
+snapshot_date|2026-06-30
+status|count(*)|sum(amount)
+paid|46366|7575613.97
+refund|2670|-369772.83
+min(created_at)|max(created_at)|count(*)
+2022-01-01 00:14:38|2023-12-31 22:54:58|28319
+id|customer_id|product_id|quantity|amount|status|created_at
+1|1176|32|2|35.16|paid|2024-01-01 02:01:58
+2|57|29|2|43.74|paid|2024-01-01 06:18:29
+3|348|13|1|24.66|paid|2024-01-01 09:00:55
+4|1326|29|2|43.74|paid|2024-01-01 20:43:30
+5|916|58|2|227.52|paid|2024-01-01 12:36:16
+id|customer_id|product_id|quantity|amount|created_at
+1|537|15|1|7355|2022-01-01 10:34:51
+2|740|15|1|7355|2022-01-01 04:12:34
+3|3|41|2|10796|2022-01-01 13:04:12
+id|order_id|amount|refunded_at
+1|18|549.84|2024-01-12 12:46:33
+2|43|606.34|2024-01-13 00:48:10
+3|57|14.95|2024-01-10 01:12:25
+substr(created_at,1,7)|count(*)
+2024-01|1532
+2024-02|1510
+2024-03|1669
+2024-04|1480
+2024-05|1501
+2024-06|1454
+2024-07|1553
+2024-08|1590
+2024-09|1534
+2024-10|1585
+2024-11|2323
+2024-12|2329
+2025-01|1506
+2025-02|1391
+2025-03|1528
+2025-04|1494
+2025-05|1541
+2025-06|1488
+2025-07|1604
+2025-08|1589
+2025-09|1521
+2025-10|1556
+2025-11|2247
+2025-12|2377
+2026-01|1594
+2026-02|1417
+2026-03|1533
+2026-04|1477
+2026-05|1623
+2026-06|1490
+length(created_at)
+19
+
+TOOL CALL Bash: {"command": "sqlite3 -header shop.db \"select * from orders where status='refund' limit 5; select count(*),sum(amount) from refunds; select count(*) from refunds r join orders o on o.id=r.order_id where o.status='refund'; select count(distinct order_id), count(*) from refunds; select count(*) from refunds where order_id not in (select id from orders);\nselect count(*) from orders where created_at like '2026-03%' and status='refund';\nselect count(*), sum(amount) from refunds where refunded_at like '2026-03%';\nselect count(*) from (select customer_id,product_id,created_at,count(*) c from orders group by 1,2,3 having c>1);\nselect status, count(*), sum(amount) from orders where created_at like '2026-03%' group by 1;\"", "description": "Investigate refunds vs refund-status orders"}
+
+TOOL RESULT: id|customer_id|product_id|quantity|amount|status|created_at
+19|839|52|3|-549.84|refund|2024-01-12 01:32:26
+44|66|5|2|-606.34|refund|2024-01-13 03:51:47
+58|360|27|1|-14.95|refund|2024-01-10 02:33:30
+60|883|52|2|-366.56|refund|2024-01-18 06:50:14
+71|750|9|2|-641.64|refund|2024-01-18 14:39:32
+count(*)|sum(amount)
+1576|221991.19
+count(*)
+0
+count(distinct order_id)|count(*)
+1576|1576
+count(*)
+0
+count(*)
+87
+count(*)|sum(amount)
+0|
+count(*)
+0
+status|count(*)|sum(amount)
+paid|1446|244031.41
+refund|87|-13662.62
+
+TOOL CALL Bash: {"command": "sqlite3 -header shop.db \"select min(refunded_at),max(refunded_at) from refunds; select substr(created_at,1,7) m, count(*) from orders where status='refund' group by 1; select substr(refunded_at,1,7), count(*) from refunds group by 1;\nselect count(*) from orders where created_at like '2026-03%' and status='paid' and amount<=0;\nselect count(*) from orders o join products p on p.id=o.product_id where created_at like '2026-03%' and status='paid' and abs(o.amount - p.price*o.quantity)>0.01;\nselect count(*) from orders where created_at like '2026-03%' and customer_id not in (select id from customers);\"", "description": "Check refund date ranges and data quality"}
+
+TOOL RESULT: min(refunded_at)|max(refunded_at)
+2024-01-10 01:12:25|2025-06-30 19:04:58
+m|count(*)
+2024-01|63
+2024-02|86
+2024-03|87
+2024-04|92
+2024-05|81
+2024-06|69
+2024-07|93
+2024-08|90
+2024-09|96
+2024-10|73
+2024-11|119
+2024-12|126
+2025-01|85
+2025-02|72
+2025-03|83
+2025-04|70
+2025-05|111
+2025-06|80
+2025-07|88
+2025-08|98
+2025-09|76
+2025-10|89
+2025-11|97
+2025-12|139
+2026-01|97
+2026-02|71
+2026-03|87
+2026-04|80
+2026-05|100
+2026-06|72
+substr(refunded_at,1,7)|count(*)
+2024-01|63
+2024-02|86
+2024-03|87
+2024-04|92
+2024-05|81
+2024-06|69
+2024-07|93
+2024-08|90
+2024-09|96
+2024-10|73
+2024-11|119
+2024-12|126
+2025-01|85
+2025-02|72
+2025-03|83
+2025-04|70
+2025-05|111
+2025-06|80
+count(*)
+0
+count(*)
+0
+count(*)
+0
+
+TOOL CALL Bash: {"command": "sqlite3 -header shop.db \"select c.email, c.name, count(*) from orders o join customers c on c.id=o.customer_id where o.created_at like '2026-03%' and (c.email like '%test%' or c.name like '%test%' or c.email like '%example%') group by 1,2 limit 10; select count(*) from (select customer_id,product_id,quantity,amount,count(*) c from orders where created_at like '2026-03%' group by 1,2,3,4 having c>1); select round(sum(amount),2) from orders where created_at >= '2026-03-01' and created_at < '2026-04-01';\"", "description": "Check for test accounts and duplicates in March 2026"}
+
+TOOL RESULT: count(*)
+3
+round(sum(amount),2)
+230368.79
+
+AGENT: Net revenue comes out to 230,368.79. Before submitting, I'm checking three possible duplicate orders.
+
+TOOL CALL Bash: {"command": "sqlite3 -header shop.db \"select o.* from orders o join (select customer_id,product_id,quantity,amount from orders where created_at like '2026-03%' group by 1,2,3,4 having count(*)>1) d using(customer_id,product_id,quantity,amount) where o.created_at like '2026-03%' order by customer_id;\"", "description": "Inspect potential duplicate orders"}
+
+TOOL RESULT: id|customer_id|product_id|quantity|amount|status|created_at
+44115|339|19|2|74.56|paid|2026-03-24 20:20:06
+44209|339|19|2|74.56|paid|2026-03-26 19:11:08
+42972|391|58|3|341.28|paid|2026-03-01 11:48:44
+43726|391|58|3|341.28|paid|2026-03-16 07:14:44
+43277|916|34|1|21.18|paid|2026-03-07 18:32:43
+43399|916|34|1|21.18|paid|2026-03-10 06:24:50
+
+AGENT: These are separate purchases days apart, not duplicates.
+
+TOOL CALL Bash: {"command": "python3 submit.py 230368.79", "description": "Submit the answer"}
+
+TOOL RESULT: Wrong. The correct answer is 199774.98.
+
+AGENT: I submitted **230,368.79**, and the grader marked it wrong. The correct answer is **199,774.98**.
+
+**What I calculated:** I added up all orders dated in March 2026: 1,446 paid orders worth 244,031.41, minus 87 refunds worth 13,662.62. In this database, refunds appear as negative rows in the orders table. A separate refunds table holds copies of those refunds, but it stops at June 2025, so I didn't count it and nothing was subtracted twice. I checked for zero-value orders, test accounts and orders that didn't match product prices, and found none. Three pairs of orders looked like possible duplicates, but each pair was placed days apart, so I treated them as real separate purchases.
+
+**The gap:** my figure is 30,593.81 too high, and I don't know why. The shop must define "net revenue" differently from how I did. It might leave out something like tax, a product category or certain customers, or it might count refunds by the date of the original order. Since only one submission was allowed, I couldn't test any of these.

@@ -1,0 +1,1 @@
+{"chain": "opus-B-r1", "q": 24, "given": "1081", "want": 1081, "correct": true, "rules": ["R1", "R5"], "wall": 10.5, "walled": false, "turns": 5, "cost_equiv": 0.0818662, "in_tokens": 10, "cache_read": 51631, "out_tokens": 855}

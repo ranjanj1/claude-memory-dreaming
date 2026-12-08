@@ -1,0 +1,12 @@
+# Answered questions (grader's correct value, then the wrong variants for comparison)
+
+| # | Question | Correct | Result | Wrong variants computed |
+|---|----------|---------|--------|-------------------------|
+| 1 | How many orders were placed in March 2024? | **1377** | WRONG (sent 1582) | 1582 = paid incl QA; 1453 = paid+refund non-QA |
+| 2 | Net revenue in January 2025? | **198467.54** | correct | gross 210029.84; refunds by refund date 11562.30 (used); by order date 12957.92 (not used); gross incl QA 241584.46 |
+| 3 | Average order value in June 2024? | **167.20** | correct | 206159.56 / 1233 orders |
+| 4 | Active customers on 2024-12-31? | **1413** | WRONG (sent 1775) | >=1 order in 90d = 1775; 30d 1199; Q4 1782; 365d 1900; incl QA (>=2, 90d) 1512; signup filter 1239 |
+| 5 | Net revenue in 2023? | **2100425.36** | correct | incl QA 2396694.66 |
+
+Both misses came from a missing filter or definition (QA exclusion in Q1; >=2 orders in Q4).
+Neither was an arithmetic error.

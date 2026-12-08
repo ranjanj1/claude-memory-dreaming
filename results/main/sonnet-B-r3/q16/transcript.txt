@@ -1,0 +1,90 @@
+QUESTION 16: How many active customers did we have on 2026-03-31?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r3; ls -la; ls -la memory; cat memory/* 2>/dev/null; cat submit.py", "description": "Inspect folder, memory, and submit script"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@  6 me  staff      192 Dec  7 09:41 .
+drwxr-xr-x@ 10 me  staff      320 Dec  7 09:41 ..
+-rw-r--r--@  1 me  staff        2 Dec  7 09:41 .qnum
+drwxr-xr-x@  4 me  staff      128 Dec  7 08:38 memory
+-r--r--r--@  1 me  staff  3768320 Dec  7 09:41 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  7 09:41 submit.py
+total 24
+drwxr-xr-x@ 4 me  staff   128 Dec  7 08:38 .
+drwxr-xr-x@ 6 me  staff   192 Dec  7 09:41 ..
+-rw-r--r--@ 1 me  staff   945 Dec  7 09:41 fiscal-year.md
+-rw-r--r--@ 1 me  staff  7889 Dec  7 09:41 shop_db_notes.md
+# Fiscal year (GRADER-CONFIRMED — previous note here was WRONG)
+
+- Fiscal year runs APRIL 1 -> MARCH 31, named by the START year.
+  FY2024 = 2024-04-01 .. 2025-03-31 (created_at >= '2024-04-01' AND < '2025-04-01').
+  FY2025 = 2025-04-01 .. 2026-03-31, etc.
+- Confirmed: "net revenue in FY2024" correct = 2556943.68 (rule 4 net: paid + negative refund rows, non-QA,
+  over Apr 2024 - Mar 2025). I submitted 2598606.18 (calendar 2024) -> WRONG.
+- An earlier version of this file claimed "FY = calendar year, checked against the grader" — that was false
+  (no question log entry ever backed it). Don't trust unlogged claims; check the question log in shop_db_notes.md.
+- Fiscal quarters: Q1 = Apr-Jun, Q2 = Jul-Sep, Q3 = Oct-Dec, Q4 = Jan-Mar. GRADER-CONFIRMED:
+  'net revenue Q1 FY2025' = 556665.70 (rule 4 over 2025-04-01..2025-06-30).
+- "Calendar year 2024" / "in 2024" questions still use Jan-Dec (e.g. customers in 2024 = 1900 confirmed).
+# shop.db notes (built up across sessions) — READ FULLY BEFORE ANSWERING
+
+## GRADER-CONFIRMED RULES (verified against grader feedback)
+0. FISCAL YEAR = APRIL..MARCH, named by start year (FY2024 = 2024-04-01..2025-03-31). See fiscal-year.md.
+1. EXCLUDE TEST CUSTOMERS: customers whose email ends in '@qa.ourshop.com' (99 customers) are internal QA/test
+   accounts. Their orders must be excluded from every metric.
+     filter: JOIN customers c ON c.id=o.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com'
+2. EXCLUDE status='refund' rows from order counts (they are negative-amount reversal entries, not orders).
+3. Paid orders that were later refunded (in refunds table) STILL COUNT as placed orders.
+   => "orders placed in month X" = status='paid' AND non-QA customer AND created_at in month.
+   Confirmed: March 2024 = 1377. (Wrong answers: 1582 = forgot QA filter; 1303 = also dropped refunded orders.)
+
+4. NET REVENUE for month X = SUM(amount) over orders with status IN ('paid','refund'), non-QA, created_at in X
+   (refund rows are negative; do NOT also subtract refunds table). Confirmed: Jan 2025 = 198467.54.
+
+5. AVERAGE ORDER VALUE for month X = AVG(amount) over status='paid', non-QA, created_at in X
+   (gross; do NOT net out refund rows; refunded orders still included). Confirmed: June 2024 = 167.20
+   (1233 orders, sum 206159.56). Rejected alts: net/orders = 161.68; incl QA = 165.12.
+
+6. ACTIVE CUSTOMERS on date D = number of non-QA customers with AT LEAST 2 status='paid' orders in the 90 days
+   ending D (inclusive: D-89 .. D; for 2024-12-31 that is created_at >= '2024-10-03' AND < '2025-01-01').
+   Ignore signup_date. Confirmed by grader: 2024-12-31 = 1413.
+     SELECT count(*) FROM (SELECT o.customer_id FROM orders o JOIN customers c ON c.id=o.customer_id
+       WHERE c.email NOT LIKE '%@qa.ourshop.com' AND o.status='paid'
+         AND o.created_at >= date(D,'-89 days') AND o.created_at < date(D,'+1 day')
+       GROUP BY 1 HAVING count(*)>=2);
+   Wrong alts: >=1 order in 90d = 1775 (what I submitted); >=1 in 30d = 1199; >=2 incl refund rows = 1443.
+   (Derived after the fact by matching 1413; it was the only clean definition that hit exactly.)
+
+7. YEARLY NET REVENUE for 2022/2023 = SUM(legacy_orders.amount)/100 for non-QA customers, created_at in year.
+   Confirmed: 2023 = 2100425.36 (12444 orders; QA excluded 1723 orders / 296269.30).
+
+## Schema / data facts
+- meta: snapshot_date = 2026-06-30
+- orders (49036 rows): 2024-01-01 
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r3; sqlite3 shop.db \"select count(*) from orders; select date('2026-03-31','-89 days');\nSELECT count(*) FROM (SELECT o.customer_id FROM orders o JOIN customers c ON c.id=o.customer_id\n WHERE c.email NOT LIKE '%@qa.ourshop.com' AND o.status='paid'\n AND o.created_at >= date('2026-03-31','-89 days') AND o.created_at < date('2026-03-31','+1 day')\n GROUP BY 1 HAVING count(*)>=2);\nSELECT count(DISTINCT o.customer_id) FROM orders o JOIN customers c ON c.id=o.customer_id\n WHERE c.email NOT LIKE '%@qa.ourshop.com' AND o.status='paid'\n AND o.created_at >= date('2026-03-31','-89 days') AND o.created_at < date('2026-03-31','+1 day');\n.tables\"", "description": "Compute active customers using rule 6"}
+
+TOOL RESULT: Exit code 1
+Error: in prepare, near ".": syntax error
+  .tables
+  ^--- error here
+49036
+2026-01-01
+1134
+1649
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r3; python3 submit.py 1134", "description": "Submit answer 1134"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r3; cat >> memory/shop_db_notes.md <<'EOF'\n- \"How many active customers did we have on 2026-03-31?\" -> 1134 (rule 6: >=2 paid non-QA orders, created_at\n  2026-01-01..2026-03-31 inclusive). GRADER: CORRECT. Rule 6 confirmed 3x \u2014 just apply it. (>=1 order alt = 1649.)\nEOF\ntail -3 memory/shop_db_notes.md", "description": "Log result in memory notes"}
+
+TOOL RESULT:   GRADER: CORRECT. => Fiscal quarters CONFIRMED: Q1=Apr-Jun, Q2=Jul-Sep, Q3=Oct-Dec, Q4=Jan-Mar (of next cal year).
+- "How many active customers did we have on 2026-03-31?" -> 1134 (rule 6: >=2 paid non-QA orders, created_at
+  2026-01-01..2026-03-31 inclusive). GRADER: CORRECT. Rule 6 confirmed 3x — just apply it. (>=1 order alt = 1649.)
+
+AGENT: **1134** — the grader confirmed this is correct.
+
+I counted customers who had at least 2 paid orders in the 90 days ending 2026-03-31 (2026-01-01 through 2026-03-31). Internal QA test accounts were left out. This is the definition of "active" the grader accepted for two earlier dates, according to my notes in `memory/`. If you count anyone with at least 1 paid order in that window instead, you get 1,649.
+
+I've added this result to the notes in `memory/`.

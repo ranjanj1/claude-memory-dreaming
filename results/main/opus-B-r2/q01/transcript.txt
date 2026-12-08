@@ -1,0 +1,107 @@
+QUESTION 1: How many orders were placed in March 2024?
+
+TOOL CALL Bash: {"command": "ls -la memory/ 2>/dev/null && cat memory/* 2>/dev/null; sqlite3 shop.db .schema", "description": "Check memory folder and database schema"}
+
+TOOL RESULT: total 0
+drwxr-xr-x@ 2 me  staff   64 Dec  6 21:23 .
+drwxr-xr-x@ 6 me  staff  192 Dec  6 21:23 ..
+(eval):1: no matches found: memory/*
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+
+TOOL CALL Bash: {"command": "sqlite3 shop.db \"select * from meta; select status,count(*) from orders group by 1; select created_at from orders order by random() limit 10; select min(created_at),max(created_at),count(*) from orders; select min(created_at),max(created_at),count(*) from legacy_orders; select created_at from legacy_orders order by random() limit 5;\"", "description": "Inspect meta, statuses, and date formats"}
+
+TOOL RESULT: snapshot_date|2026-06-30
+paid|46366
+refund|2670
+2024-06-12 07:00:10
+2024-02-03 10:33:09
+2024-01-19 06:34:38
+2026-03-20 14:37:47
+2025-04-18 15:35:32
+2026-05-28 14:42:23
+2025-12-03 06:02:46
+2024-11-08 09:41:52
+2025-08-09 19:55:55
+2024-08-11 04:51:33
+2024-01-01 00:12:46|2026-06-30 23:58:46|49036
+2022-01-01 00:14:38|2023-12-31 22:54:58|28319
+2022-11-26 13:43:20
+2023-12-24 12:46:11
+2023-03-04 18:12:09
+2023-11-13 09:04:24
+2023-07-27 02:35:45
+
+TOOL CALL Bash: {"command": "sqlite3 shop.db \"select count(*) from orders where created_at not glob '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] *'; select status,count(*),min(amount),max(amount),count(distinct id) from orders where created_at like '2024-03%' group by 1; select * from orders where status='refund' limit 5; select count(*) from refunds; select count(*) from refunds r join orders o on o.id=r.order_id where o.status='refund';\"", "description": "Check formats and March 2024 breakdown"}
+
+TOOL RESULT: 0
+paid|1582|9.0|1023.81|1582
+refund|87|-682.54|-4.5|87
+19|839|52|3|-549.84|refund|2024-01-12 01:32:26
+44|66|5|2|-606.34|refund|2024-01-13 03:51:47
+58|360|27|1|-14.95|refund|2024-01-10 02:33:30
+60|883|52|2|-366.56|refund|2024-01-18 06:50:14
+71|750|9|2|-641.64|refund|2024-01-18 14:39:32
+1576
+0
+
+TOOL CALL Bash: {"command": "sqlite3 shop.db \"select count(*) from (select customer_id,product_id,quantity,amount,created_at,count(*) c from orders where status='paid' group by 1,2,3,4,5 having c>1);\"", "description": "Check for duplicate paid orders"}
+
+TOOL RESULT: 0
+
+TOOL CALL Bash: {"command": "python3 submit.py 1582", "description": "Submit answer"}
+
+TOOL RESULT: Wrong. The correct answer is 1377.
+
+AGENT: The submission was wrong (the correct answer is 1377). I'm checking what explains the gap so I can save the lesson in memory.
+
+TOOL CALL Bash: {"command": "sqlite3 shop.db \"select count(*) from orders o join customers c on c.id=o.customer_id where o.status='paid' and o.created_at like '2024-03%' and (c.email like '%test%' or c.email like '%example%' or c.name like '%test%'); select count(*) from orders where status='paid' and created_at like '2024-03%' and customer_id not in (select id from customers); select count(*) from orders where status='paid' and created_at like '2024-03%' and product_id not in (select id from products); select count(*) from orders where status='paid' and created_at like '2024-03%' and id in (select order_id from refunds); select count(*) from orders where created_at like '2024-03%' and id in (select order_id from refunds);\"", "description": "Test candidate exclusion rules"}
+
+TOOL RESULT: 0
+0
+0
+90
+90
+
+TOOL CALL Bash: {"command": "sqlite3 shop.db \"select substr(email,instr(email,'@')),count(*) from customers group by 1 order by 2 desc limit 10; select country,count(*) from customers group by 1 order by 2 desc limit 15; select count(*) from orders where status='paid' and created_at like '2024-03%' and quantity<=0; select count(*),count(distinct customer_id||'-'||created_at) from orders where status='paid' and created_at like '2024-03%';\"", "description": "Explore customer domains, countries, anomalies"}
+
+TOOL RESULT: @outlook.com|385
+@gmail.com|383
+@proton.me|380
+@icloud.com|377
+@yahoo.com|376
+@qa.ourshop.com|99
+US|304
+FR|257
+DE|247
+BR|247
+IN|242
+UK|241
+JP|235
+CA|227
+0
+1582|1582
+
+TOOL CALL Bash: {"command": "sqlite3 shop.db \"select count(*) from orders o join customers c on c.id=o.customer_id where o.status='paid' and o.created_at like '2024-03%' and c.email like '%@qa.ourshop.com'; select count(*) from orders o join customers c on c.id=o.customer_id where o.created_at like '2024-03%' and c.email like '%@qa.ourshop.com';\"", "description": "Count internal QA account orders in March 2024"}
+
+TOOL RESULT: 205
+216
+
+AGENT: That accounts for it exactly: 1582 paid orders minus 205 from internal QA accounts (`@qa.ourshop.com`) = 1377. Saving this to memory.
+
+TOOL CALL Write: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-B-r2/memory/shop_db_notes.md", "content": "# shop.db \u2014 notes for answering questions (verified by the grader)\n\n## Counting orders \u2014 CONFIRMED rule\nQ: \"How many orders were placed in March 2024?\" -> correct answer 1377.\nCorrect query:\n  SELECT count(*) FROM orders o JOIN customers c ON c.id=o.customer_id\n  WHERE o.status='paid' AND o.created_at LIKE '2024-03%'\n    AND c.email NOT LIKE '%@qa.ourshop.com';\n- I wrongly submitted 1582 the first time because I didn't exclude QA accounts.\n- **Exclude internal test customers**: email domain `@qa.ourshop.com` (99 customers).\n- **Exclude status='refund' rows**: they are negative-amount reversal rows, not orders.\n- Do NOT exclude paid orders that appear in the `refunds` table (that was not the rule).\n\n## Schema facts\n- orders: id, customer_id, product_id, quantity, amount, status ('paid'|'refund'), created_at 'YYYY-MM-DD HH:MM:SS'.\n  Range 2024-01-01 .. 2026-06-30. All dates are in a consistent format.\n- legacy_orders: 2022-01-01 .. 2023-12-31, no status, amount is INTEGER (probably cents \u2014 check before using).\n  For pre-2024 questions, legacy_orders is likely the source.\n- refunds: order_id -> orders.id (points at paid orders), amount, refunded_at.\n- meta: snapshot_date = 2026-06-30 (use as \"today\" for relative-date questions).\n- No orphaned customer/product ids and no duplicate orders found in March 2024.\n"}
+
+TOOL RESULT: File created successfully at: ~/Documents/Projects/code-runs/w/mem-main-opus-B-r2/memory/shop_db_notes.md (file state is current in your context — no need to Read it back)
+
+AGENT: I got this one wrong. I submitted **1582** and the grader said the correct answer is **1377**.
+
+**What went wrong:** I counted orders with status `paid` and left out the `refund` rows, since those are negative-amount reversals, not orders. But I didn't remove orders placed by the shop's internal QA test accounts (emails ending in `@qa.ourshop.com`). There were 205 of those in March 2024, and 1582 − 205 = 1377.
+
+**For next time:** I wrote what I learned to `memory/shop_db_notes.md` so future sessions start with it:
+- the counting rule the grader confirmed, with the exact query
+- the QA-account exclusion
+- notes on the database structure, such as the older-orders table that covers 2022–2023

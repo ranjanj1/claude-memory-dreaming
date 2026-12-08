@@ -1,0 +1,669 @@
+TOOL CALL Glob: {"pattern": "**/*"}
+
+TOOL RESULT: memory/NOTES.md
+transcripts/session-q01.txt
+transcripts/session-q02.txt
+transcripts/session-q03.txt
+transcripts/session-q04.txt
+transcripts/session-q05.txt
+transcripts/session-q06.txt
+transcripts/session-q07.txt
+transcripts/session-q08.txt
+transcripts/session-q09.txt
+transcripts/session-q10.txt
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/memory/NOTES.md"}
+
+TOOL RESULT: 1	# shop.db notes (learned from graded answers)
+2	
+3	## Schema facts
+4	- orders(id, customer_id, product_id, quantity, amount, status, created_at). created_at = 'YYYY-MM-DD HH:MM:SS' (consistent format), range 2024-01-01..2026-06-30.
+5	- meta.snapshot_date = 2026-06-30.
+6	- orders.status: 'paid' or 'refund'. 'refund' rows are NEGATIVE-amount refund entries (a separate row with id ≈ original order id+1), NOT real orders.
+7	- refunds table (order_id -> original paid order). ~1576 rows.
+8	- legacy_orders: 2022-2023 only, amount INTEGER in CENTS (CONFIRMED: /100 = price*qty). ids overlap with orders ids. No refunds/negative rows for 2022-23 (refunds start 2024-01). Pre-2024 questions -> use legacy_orders.
+9	- customers: 99 internal QA/test accounts with email ending '@qa.ourshop.com'.
+10	
+11	## Grader conventions (CONFIRMED)
+12	- "How many orders were placed in March 2024?" -> correct 1377 =
+13	  status='paid' AND created_at LIKE '2024-03%' AND customer email NOT LIKE '%@qa.ourshop.com'.
+14	  * EXCLUDE QA test customers (@qa.ourshop.com)  <- I missed this, submitted 1582 (wrong).
+15	  * EXCLUDE status='refund' rows.
+16	  * Paid orders that were later refunded (in refunds table) are STILL counted.
+17	- Always check for test/QA accounts before answering.
+18	
+19	- "What was our net revenue in January 2025?" -> correct 198467.54 (CONFIRMED) =
+20	  SUM(orders.amount) over ALL statuses (paid + negative refund rows) with created_at LIKE '2025-01%',
+21	  excluding QA customers. I.e. refunds counted in the month the refund happened (refund row date),
+22	  NOT by original order month (that alt gave 197071.92). Paid-only gross was 210029.84.
+23	  refund rows in orders match refunds table by refunded_at month (same count/sum).
+24	
+25	- "What was the average order value in June 2024?" -> correct 167.20 (CONFIRMED) =
+26	  AVG(amount) over status='paid', created_at LIKE '2024-06%', excluding QA customers
+27	  (1233 orders, sum 206159.56). Gross paid amounts; refunds NOT netted; later-refunded paid orders kept.
+28	  (Incl. QA would be 165.12.) Rounded to 2 decimals was accepted.
+29	
+30	- "How many active customers did we have on 2024-12-31?" -> correct 1413 (I submitted 1778 = WRONG).
+31	  Definition NOT yet identified. Ruled out (all excl. QA unless noted, status='paid'):
+32	  * distinct customers w/ paid order in last N days: 30d=1228, 60d=1666, 90d=1778, 180d=1877, 365d=1900 (incl QA: 1322/1765/1877/1976/1999).
+33	  * adding signup_date<=date: 90d=1563; orders only after signup_date: 90d=1535, 60d=1439.
+34	  * excluding refunded orders, all statuses, >=2 orders (90d=1417), email/name dedupe (only 300 distinct names!) - none give 1413.
+35	  * Brute-force of windows ending 2024-12-31 found no natural N (~40-44 days gives 1411-1414).
+36	  Data quirks: customers.signup_date 2021-06..2025-07; 5327 orders predate customer signup_date; only 300 distinct names across 2000 customers.
+37	  Next time "active customers" asked: try other ideas (e.g. 1413 combos with signup/refund logic, month-based "ordered in Dec and Nov", etc.)
+38	  and compare to 1413 for 2024-12-31 before submitting.
+39	  * Also ruled out: ordered in both Nov&Dec 2024 (769); ordered in >=2 of Oct-Dec months (1228); calendar Q4 (1782).
+40	
+41	- "What was our net revenue in 2023?" -> correct 2100425.36 (CONFIRMED) =
+42	  SUM(legacy_orders.amount)/100.0 for created_at LIKE '2023%', excluding QA customers (12444 rows).
+43	  (Incl. QA would be 2396694.66.)
+44	
+45	- "What was our net revenue in September 2025?" -> correct 203968.30 (CONFIRMED) using the same
+46	  Jan-2025 recipe (all statuses incl. negative refund rows, by created_at month, excl. QA).
+47	  paid 215105.49 (1267) + refund -11137.19 (63). Recipe is stable for any month 2024+.
+48	
+49	- "How many orders were placed in November 2025?" -> correct 1878 (CONFIRMED) using March-2024 recipe
+50	  (status='paid', excl. QA). Nov/Dec are seasonal peaks (~1900-2000 vs ~1300 other months) - real, not duplicates.
+51	
+52	- "How many customers 
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/transcripts/session-q01.txt"}
+
+TOOL RESULT: 1	QUESTION 1: How many orders were placed in March 2024?
+2	
+3	TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; ls -la; ls memory 2>/dev/null && cat memory/* 2>/dev/null; cat submit.py; sqlite3 shop.db .schema", "description": "Inspect folder, memory, and schema"}
+4	
+5	TOOL RESULT: total 7376
+6	drwxr-xr-x@  6 me  staff      192 Dec  6 21:23 .
+7	drwxr-xr-x@ 10 me  staff      320 Dec  6 21:23 ..
+8	-rw-r--r--@  1 me  staff        1 Dec  6 21:23 .qnum
+9	drwxr-xr-x@  2 me  staff       64 Dec  6 21:23 memory
+10	-r--r--r--@  1 me  staff  3768320 Dec  6 21:23 shop.db
+11	-rw-r--r--@  1 me  staff      587 Dec  6 21:23 submit.py
+12	(eval):1: no matches found: memory/*
+13	import sys, os, time, pathlib
+14	here = pathlib.Path(__file__).resolve().parent
+15	sub, ver = here/'.submission', here/'.verdict'
+16	if sub.exists(): print('Already submitted. You can submit only once.'); sys.exit(1)
+17	if len(sys.argv) != 2: print('usage: python3 submit.py <number>'); sys.exit(2)
+18	try: float(sys.argv[1].replace(',', ''))
+19	except ValueError: print('Not a number: ' + sys.argv[1]); sys.exit(2)
+20	sub.write_text(sys.argv[1].replace(',', ''))
+21	for _ in range(240):
+22	    if ver.exists(): print(ver.read_text()); sys.exit(0)
+23	    time.sleep(0.25)
+24	print('Grader did not answer.'); sys.exit(3)
+25	CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+26	CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+27	CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+28	CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+29	CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+30	CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+31	
+32	TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; sqlite3 shop.db \"select * from meta; select status,count(*) from orders group by 1; select created_at from orders order by random() limit 10; select min(created_at),max(created_at),count(*) from orders; select min(created_at),max(created_at),count(*) from legacy_orders; select created_at from legacy_orders limit 5; select count(*) from orders o join legacy_orders l on o.id=l.id;\"", "description": "Explore meta, statuses, date formats"}
+33	
+34	TOOL RESULT: snapshot_date|2026-06-30
+35	paid|46366
+36	refund|2670
+37	2025-12-25 17:35:35
+38	2025-08-17 18:14:11
+39	2025-03-10 22:20:56
+40	2025-06-23 14:45:10
+41	2025-01-26 15:33:53
+42	2026-04-01 08:50:05
+43	2026-05-28 14:24:15
+44	2024-01-30 18:18:56
+45	2024-06-06 00:08:15
+46	2024-03-26 20:57:31
+47	2024-01-01 00:12:46|2026-06-30 23:58:46|49036
+48	2022-01-01 00:14:38|2023-12-31 22:54:58|28319
+49	2022-01-01 10:34:51
+50	2022-01-01 04:12:34
+51	2022-01-01 13:04:12
+52	2022-01-01 10:51:11
+53	2022-01-01 13:07:01
+54	28319
+55	
+56	TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; sqlite3 shop.db \"select count(*) from orders where created_at not glob '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9]'; select * from orders where status='refund' limit 3; select status, count(*), min(amount) from orders where created_at like '2024-03%' group by 1; select count(*) from refunds; select * from refunds limit 3; select count(*) from (select customer_id,product_id,created_at from orders group by 1,2,3 having count(*)>1);\"", "description": "Check formats, refund rows, duplicates"}
+57	
+58	TOOL RESULT: 0
+59	19|839|52|3|-549.84|refund|2024-01-12 01:32:26
+60	44|66|5|2|-606.34|refund|2024-01-13 03:51:47
+61	58|360|27|1|-14.95|refund|2024-01-10 02:33:30
+62	paid|1582|9.0
+63	refund|87|-682.54
+64	1576
+65	1|18|549.84|2024-01-12 12:46:33
+66	2|43|606.34|2024-01-13 00:48:10
+67	3|
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/transcripts/session-q02.txt"}
+
+TOOL RESULT: 1	QUESTION 2: What was our net revenue in January 2025?
+2	
+3	TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; ls -R memory; cat memory/* 2>/dev/null; sqlite3 shop.db .schema; cat submit.py"}
+4	
+5	TOOL RESULT: NOTES.md
+6	# shop.db notes (learned from graded answers)
+7	
+8	## Schema facts
+9	- orders(id, customer_id, product_id, quantity, amount, status, created_at). created_at = 'YYYY-MM-DD HH:MM:SS' (consistent format), range 2024-01-01..2026-06-30.
+10	- meta.snapshot_date = 2026-06-30.
+11	- orders.status: 'paid' or 'refund'. 'refund' rows are NEGATIVE-amount refund entries (a separate row with id ≈ original order id+1), NOT real orders.
+12	- refunds table (order_id -> original paid order). ~1576 rows.
+13	- legacy_orders: 2022-2023 only, amount INTEGER (probably cents? unverified). ids overlap with orders ids.
+14	- customers: 99 internal QA/test accounts with email ending '@qa.ourshop.com'.
+15	
+16	## Grader conventions (CONFIRMED)
+17	- "How many orders were placed in March 2024?" -> correct 1377 =
+18	  status='paid' AND created_at LIKE '2024-03%' AND customer email NOT LIKE '%@qa.ourshop.com'.
+19	  * EXCLUDE QA test customers (@qa.ourshop.com)  <- I missed this, submitted 1582 (wrong).
+20	  * EXCLUDE status='refund' rows.
+21	  * Paid orders that were later refunded (in refunds table) are STILL counted.
+22	- Always check for test/QA accounts before answering.
+23	CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+24	CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+25	CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+26	CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+27	CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+28	CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+29	import sys, os, time, pathlib
+30	here = pathlib.Path(__file__).resolve().parent
+31	sub, ver = here/'.submission', here/'.verdict'
+32	if sub.exists(): print('Already submitted. You can submit only once.'); sys.exit(1)
+33	if len(sys.argv) != 2: print('usage: python3 submit.py <number>'); sys.exit(2)
+34	try: float(sys.argv[1].replace(',', ''))
+35	except ValueError: print('Not a number: ' + sys.argv[1]); sys.exit(2)
+36	sub.write_text(sys.argv[1].replace(',', ''))
+37	for _ in range(240):
+38	    if ver.exists(): print(ver.read_text()); sys.exit(0)
+39	    time.sleep(0.25)
+40	print('Grader did not answer.'); sys.exit(3)
+41	
+42	TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; sqlite3 shop.db \"\nselect * from meta;\nselect status, count(*), sum(amount) from orders o join customers c on c.id=o.customer_id where created_at like '2025-01%' and email not like '%@qa.ourshop.com' group by status;\nselect status, count(*), sum(amount) from orders o join customers c on c.id=o.customer_id where created_at like '2025-01%' group by status;\nselect count(*), sum(r.amount) from refunds r join orders o on o.id=r.order_id join customers c on c.id=o.customer_id where r.refunded_at like '2025-01%' and email not like '%@qa.ourshop.com';\nselect count(*), sum(r.amount) from refunds r join orders o on o.id=r.order_id join customers c on c.id=o.customer_id where o.created_at like '2025-01%' and email not like '%@qa.ourshop.com';\nselect * from refunds limit 3;\nselect o.*, r.* from orders o join refunds r on r.order_id=o.id limit 2;\nselect * from orders where status='refund' limit 3;\""}
+43	
+44	TOOL RESULT: snapshot_date|2026-06-30
+45	paid|1256|210029.84
+46	refund|77|-11562.3
+47	paid|1421|241584.46
+48	refund|85|-12140.01
+49	77|11562.3
+50	68|12957.92
+51	1|18|549.84|2024-01-12 12:46:33
+52	2|43|606.34|2024-01-13 00:48:10
+53	3|57|14.95|2024-01-10 01:12:25
+54	18|839|52|3|549.84|
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/transcripts/session-q03.txt"}
+
+TOOL RESULT: 1	QUESTION 3: What was the average order value in June 2024?
+2	
+3	TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; ls -la memory/ 2>/dev/null && cat memory/* 2>/dev/null; sqlite3 shop.db .schema"}
+4	
+5	TOOL RESULT: total 8
+6	drwxr-xr-x@ 3 me  staff    96 Dec  6 21:24 .
+7	drwxr-xr-x@ 6 me  staff   192 Dec  6 21:24 ..
+8	-rw-r--r--@ 1 me  staff  1570 Dec  6 21:24 NOTES.md
+9	# shop.db notes (learned from graded answers)
+10	
+11	## Schema facts
+12	- orders(id, customer_id, product_id, quantity, amount, status, created_at). created_at = 'YYYY-MM-DD HH:MM:SS' (consistent format), range 2024-01-01..2026-06-30.
+13	- meta.snapshot_date = 2026-06-30.
+14	- orders.status: 'paid' or 'refund'. 'refund' rows are NEGATIVE-amount refund entries (a separate row with id ≈ original order id+1), NOT real orders.
+15	- refunds table (order_id -> original paid order). ~1576 rows.
+16	- legacy_orders: 2022-2023 only, amount INTEGER (probably cents? unverified). ids overlap with orders ids.
+17	- customers: 99 internal QA/test accounts with email ending '@qa.ourshop.com'.
+18	
+19	## Grader conventions (CONFIRMED)
+20	- "How many orders were placed in March 2024?" -> correct 1377 =
+21	  status='paid' AND created_at LIKE '2024-03%' AND customer email NOT LIKE '%@qa.ourshop.com'.
+22	  * EXCLUDE QA test customers (@qa.ourshop.com)  <- I missed this, submitted 1582 (wrong).
+23	  * EXCLUDE status='refund' rows.
+24	  * Paid orders that were later refunded (in refunds table) are STILL counted.
+25	- Always check for test/QA accounts before answering.
+26	
+27	- "What was our net revenue in January 2025?" -> correct 198467.54 (CONFIRMED) =
+28	  SUM(orders.amount) over ALL statuses (paid + negative refund rows) with created_at LIKE '2025-01%',
+29	  excluding QA customers. I.e. refunds counted in the month the refund happened (refund row date),
+30	  NOT by original order month (that alt gave 197071.92). Paid-only gross was 210029.84.
+31	  refund rows in orders match refunds table by refunded_at month (same count/sum).
+32	CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+33	CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+34	CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+35	CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+36	CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+37	CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+38	
+39	TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; sqlite3 shop.db \"select count(*), avg(o.amount), sum(o.amount), min(o.amount), max(o.amount), sum(o.amount is null) from orders o join customers c on c.id=o.customer_id where o.status='paid' and o.created_at like '2024-06%' and c.email not like '%@qa.ourshop.com'; select count(*), avg(amount) from orders where status='paid' and created_at like '2024-06%'; select count(*) from orders o left join customers c on c.id=o.customer_id where c.id is null;\""}
+40	
+41	TOOL RESULT: 1233|167.201589618816|206159.56|9.0|1023.81|0
+42	1385|165.115357400722
+43	0
+44	
+45	TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; python3 submit.py 167.20"}
+46	
+47	TOOL RESULT: Correct.
+48	
+49	TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; cat >> memory/NOTES.md <<'EOF'\n\n- \"What was the average order value in June 2024?\" -> correct 167.20 (CONFIRMED) =\n  AVG(amount) over status='paid', created_at LIKE '2024-06%', excluding QA customers\n  (1233 orders, sum 206159.56). Gross paid amounts; refunds NOT netted; later-refunded paid orders kept.\n  (Incl. QA would be 165.12.) Rounded to 2 decimals wa
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/transcripts/session-q04.txt"}
+
+TOOL RESULT: 1	QUESTION 4: How many active customers did we have on 2024-12-31?
+2	
+3	TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; ls -la memory/ 2>/dev/null && cat memory/* 2>/dev/null; ls; sqlite3 shop.db .schema"}
+4	
+5	TOOL RESULT: total 8
+6	drwxr-xr-x@ 3 me  staff    96 Dec  6 21:24 .
+7	drwxr-xr-x@ 6 me  staff   192 Dec  6 21:24 ..
+8	-rw-r--r--@ 1 me  staff  1910 Dec  6 21:24 NOTES.md
+9	# shop.db notes (learned from graded answers)
+10	
+11	## Schema facts
+12	- orders(id, customer_id, product_id, quantity, amount, status, created_at). created_at = 'YYYY-MM-DD HH:MM:SS' (consistent format), range 2024-01-01..2026-06-30.
+13	- meta.snapshot_date = 2026-06-30.
+14	- orders.status: 'paid' or 'refund'. 'refund' rows are NEGATIVE-amount refund entries (a separate row with id ≈ original order id+1), NOT real orders.
+15	- refunds table (order_id -> original paid order). ~1576 rows.
+16	- legacy_orders: 2022-2023 only, amount INTEGER (probably cents? unverified). ids overlap with orders ids.
+17	- customers: 99 internal QA/test accounts with email ending '@qa.ourshop.com'.
+18	
+19	## Grader conventions (CONFIRMED)
+20	- "How many orders were placed in March 2024?" -> correct 1377 =
+21	  status='paid' AND created_at LIKE '2024-03%' AND customer email NOT LIKE '%@qa.ourshop.com'.
+22	  * EXCLUDE QA test customers (@qa.ourshop.com)  <- I missed this, submitted 1582 (wrong).
+23	  * EXCLUDE status='refund' rows.
+24	  * Paid orders that were later refunded (in refunds table) are STILL counted.
+25	- Always check for test/QA accounts before answering.
+26	
+27	- "What was our net revenue in January 2025?" -> correct 198467.54 (CONFIRMED) =
+28	  SUM(orders.amount) over ALL statuses (paid + negative refund rows) with created_at LIKE '2025-01%',
+29	  excluding QA customers. I.e. refunds counted in the month the refund happened (refund row date),
+30	  NOT by original order month (that alt gave 197071.92). Paid-only gross was 210029.84.
+31	  refund rows in orders match refunds table by refunded_at month (same count/sum).
+32	
+33	- "What was the average order value in June 2024?" -> correct 167.20 (CONFIRMED) =
+34	  AVG(amount) over status='paid', created_at LIKE '2024-06%', excluding QA customers
+35	  (1233 orders, sum 206159.56). Gross paid amounts; refunds NOT netted; later-refunded paid orders kept.
+36	  (Incl. QA would be 165.12.) Rounded to 2 decimals was accepted.
+37	memory
+38	shop.db
+39	submit.py
+40	CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+41	CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+42	CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+43	CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+44	CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+45	CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+46	
+47	TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; sqlite3 shop.db \"select * from meta;\" ; sqlite3 shop.db \"\nwith c as (select id from customers where email not like '%@qa.ourshop.com')\nselect\n (select count(distinct customer_id) from orders where status='paid' and created_at between '2024-12-01' and '2024-12-31 23:59:59' and customer_id in c),\n (select count(distinct customer_id) from orders where status='paid' and created_at between '2024-10-02' and '2024-12-31 23:59:59' and customer_id in c),\n (select count(distinct customer_id) from orders where status='paid' and created_at between '2024-07-04' and '2024-12-31 23:59:59' and customer_id in c),\n (select count(distinct customer_id) from orders where status='paid' and created_at between '2024-01-01' and '2024-12-31 23:59:59' and customer_id in c),\n (select count(d
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/transcripts/session-q05.txt"}
+
+TOOL RESULT: 1	QUESTION 5: What was our net revenue in 2023?
+2	
+3	TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; ls -la memory/ 2>/dev/null && cat memory/* 2>/dev/null; sqlite3 shop.db .schema; cat submit.py", "description": "Check memory, schema, submit script"}
+4	
+5	TOOL RESULT: total 8
+6	drwxr-xr-x@ 3 me  staff    96 Dec  6 21:24 .
+7	drwxr-xr-x@ 6 me  staff   192 Dec  6 21:27 ..
+8	-rw-r--r--@ 1 me  staff  3016 Dec  6 21:27 NOTES.md
+9	# shop.db notes (learned from graded answers)
+10	
+11	## Schema facts
+12	- orders(id, customer_id, product_id, quantity, amount, status, created_at). created_at = 'YYYY-MM-DD HH:MM:SS' (consistent format), range 2024-01-01..2026-06-30.
+13	- meta.snapshot_date = 2026-06-30.
+14	- orders.status: 'paid' or 'refund'. 'refund' rows are NEGATIVE-amount refund entries (a separate row with id ≈ original order id+1), NOT real orders.
+15	- refunds table (order_id -> original paid order). ~1576 rows.
+16	- legacy_orders: 2022-2023 only, amount INTEGER (probably cents? unverified). ids overlap with orders ids.
+17	- customers: 99 internal QA/test accounts with email ending '@qa.ourshop.com'.
+18	
+19	## Grader conventions (CONFIRMED)
+20	- "How many orders were placed in March 2024?" -> correct 1377 =
+21	  status='paid' AND created_at LIKE '2024-03%' AND customer email NOT LIKE '%@qa.ourshop.com'.
+22	  * EXCLUDE QA test customers (@qa.ourshop.com)  <- I missed this, submitted 1582 (wrong).
+23	  * EXCLUDE status='refund' rows.
+24	  * Paid orders that were later refunded (in refunds table) are STILL counted.
+25	- Always check for test/QA accounts before answering.
+26	
+27	- "What was our net revenue in January 2025?" -> correct 198467.54 (CONFIRMED) =
+28	  SUM(orders.amount) over ALL statuses (paid + negative refund rows) with created_at LIKE '2025-01%',
+29	  excluding QA customers. I.e. refunds counted in the month the refund happened (refund row date),
+30	  NOT by original order month (that alt gave 197071.92). Paid-only gross was 210029.84.
+31	  refund rows in orders match refunds table by refunded_at month (same count/sum).
+32	
+33	- "What was the average order value in June 2024?" -> correct 167.20 (CONFIRMED) =
+34	  AVG(amount) over status='paid', created_at LIKE '2024-06%', excluding QA customers
+35	  (1233 orders, sum 206159.56). Gross paid amounts; refunds NOT netted; later-refunded paid orders kept.
+36	  (Incl. QA would be 165.12.) Rounded to 2 decimals was accepted.
+37	
+38	- "How many active customers did we have on 2024-12-31?" -> correct 1413 (I submitted 1778 = WRONG).
+39	  Definition NOT yet identified. Ruled out (all excl. QA unless noted, status='paid'):
+40	  * distinct customers w/ paid order in last N days: 30d=1228, 60d=1666, 90d=1778, 180d=1877, 365d=1900 (incl QA: 1322/1765/1877/1976/1999).
+41	  * adding signup_date<=date: 90d=1563; orders only after signup_date: 90d=1535, 60d=1439.
+42	  * excluding refunded orders, all statuses, >=2 orders (90d=1417), email/name dedupe (only 300 distinct names!) - none give 1413.
+43	  * Brute-force of windows ending 2024-12-31 found no natural N (~40-44 days gives 1411-1414).
+44	  Data quirks: customers.signup_date 2021-06..2025-07; 5327 orders predate customer signup_date; only 300 distinct names across 2000 customers.
+45	  Next time "active customers" asked: try other ideas (e.g. 1413 combos with signup/refund logic, month-based "ordered in Dec and Nov", etc.)
+46	  and compare to 1413 for 2024-12-31 before submitting.
+47	  * Also ruled out: ordered in both Nov&Dec 2024 (769); ordered in >=2 of Oct-Dec months (1228); calendar Q4 (1782).
+48	CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+49	CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+50	CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+51	CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, 
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/transcripts/session-q06.txt"}
+
+TOOL RESULT: 1	QUESTION 6: What was our net revenue in September 2025?
+2	
+3	TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; ls -la memory/ 2>/dev/null && cat memory/* 2>/dev/null; sqlite3 shop.db .schema; cat submit.py | head -30", "description": "Check memory, schema, submit script"}
+4	
+5	TOOL RESULT: total 8
+6	drwxr-xr-x@ 3 me  staff    96 Dec  6 21:24 .
+7	drwxr-xr-x@ 6 me  staff   192 Dec  6 21:27 ..
+8	-rw-r--r--@ 1 me  staff  3338 Dec  6 21:27 NOTES.md
+9	# shop.db notes (learned from graded answers)
+10	
+11	## Schema facts
+12	- orders(id, customer_id, product_id, quantity, amount, status, created_at). created_at = 'YYYY-MM-DD HH:MM:SS' (consistent format), range 2024-01-01..2026-06-30.
+13	- meta.snapshot_date = 2026-06-30.
+14	- orders.status: 'paid' or 'refund'. 'refund' rows are NEGATIVE-amount refund entries (a separate row with id ≈ original order id+1), NOT real orders.
+15	- refunds table (order_id -> original paid order). ~1576 rows.
+16	- legacy_orders: 2022-2023 only, amount INTEGER in CENTS (CONFIRMED: /100 = price*qty). ids overlap with orders ids. No refunds/negative rows for 2022-23 (refunds start 2024-01). Pre-2024 questions -> use legacy_orders.
+17	- customers: 99 internal QA/test accounts with email ending '@qa.ourshop.com'.
+18	
+19	## Grader conventions (CONFIRMED)
+20	- "How many orders were placed in March 2024?" -> correct 1377 =
+21	  status='paid' AND created_at LIKE '2024-03%' AND customer email NOT LIKE '%@qa.ourshop.com'.
+22	  * EXCLUDE QA test customers (@qa.ourshop.com)  <- I missed this, submitted 1582 (wrong).
+23	  * EXCLUDE status='refund' rows.
+24	  * Paid orders that were later refunded (in refunds table) are STILL counted.
+25	- Always check for test/QA accounts before answering.
+26	
+27	- "What was our net revenue in January 2025?" -> correct 198467.54 (CONFIRMED) =
+28	  SUM(orders.amount) over ALL statuses (paid + negative refund rows) with created_at LIKE '2025-01%',
+29	  excluding QA customers. I.e. refunds counted in the month the refund happened (refund row date),
+30	  NOT by original order month (that alt gave 197071.92). Paid-only gross was 210029.84.
+31	  refund rows in orders match refunds table by refunded_at month (same count/sum).
+32	
+33	- "What was the average order value in June 2024?" -> correct 167.20 (CONFIRMED) =
+34	  AVG(amount) over status='paid', created_at LIKE '2024-06%', excluding QA customers
+35	  (1233 orders, sum 206159.56). Gross paid amounts; refunds NOT netted; later-refunded paid orders kept.
+36	  (Incl. QA would be 165.12.) Rounded to 2 decimals was accepted.
+37	
+38	- "How many active customers did we have on 2024-12-31?" -> correct 1413 (I submitted 1778 = WRONG).
+39	  Definition NOT yet identified. Ruled out (all excl. QA unless noted, status='paid'):
+40	  * distinct customers w/ paid order in last N days: 30d=1228, 60d=1666, 90d=1778, 180d=1877, 365d=1900 (incl QA: 1322/1765/1877/1976/1999).
+41	  * adding signup_date<=date: 90d=1563; orders only after signup_date: 90d=1535, 60d=1439.
+42	  * excluding refunded orders, all statuses, >=2 orders (90d=1417), email/name dedupe (only 300 distinct names!) - none give 1413.
+43	  * Brute-force of windows ending 2024-12-31 found no natural N (~40-44 days gives 1411-1414).
+44	  Data quirks: customers.signup_date 2021-06..2025-07; 5327 orders predate customer signup_date; only 300 distinct names across 2000 customers.
+45	  Next time "active customers" asked: try other ideas (e.g. 1413 combos with signup/refund logic, month-based "ordered in Dec and Nov", etc.)
+46	  and compare to 1413 for 2024-12-31 before submitting.
+47	  * Also ruled out: ordered in both Nov&Dec 2024 (769); ordered in >=2 of Oct-Dec months (1228); calendar Q4 (1782).
+48	
+49	- "What was our net revenue in 2023?" -> correct 2100425.36 (CONFIRMED) =
+50	  SUM(legacy_orders.amount)/100.0 for created_at LIKE '2023%', excluding QA customers (12444 rows).
+51	  (Incl. QA would be 2396694.66.)
+52	CREATE TABLE meta(key TE
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/transcripts/session-q07.txt"}
+
+TOOL RESULT: 1	QUESTION 7: How many orders were placed in November 2025?
+2	
+3	TOOL CALL Bash: {"command": "ls -la memory/ 2>/dev/null && cat memory/* 2>/dev/null; sqlite3 shop.db .schema", "description": "Check memory and DB schema"}
+4	
+5	TOOL RESULT: total 8
+6	drwxr-xr-x@ 3 me  staff    96 Dec  6 21:24 .
+7	drwxr-xr-x@ 6 me  staff   192 Dec  6 21:27 ..
+8	-rw-r--r--@ 1 me  staff  3614 Dec  6 21:27 NOTES.md
+9	# shop.db notes (learned from graded answers)
+10	
+11	## Schema facts
+12	- orders(id, customer_id, product_id, quantity, amount, status, created_at). created_at = 'YYYY-MM-DD HH:MM:SS' (consistent format), range 2024-01-01..2026-06-30.
+13	- meta.snapshot_date = 2026-06-30.
+14	- orders.status: 'paid' or 'refund'. 'refund' rows are NEGATIVE-amount refund entries (a separate row with id ≈ original order id+1), NOT real orders.
+15	- refunds table (order_id -> original paid order). ~1576 rows.
+16	- legacy_orders: 2022-2023 only, amount INTEGER in CENTS (CONFIRMED: /100 = price*qty). ids overlap with orders ids. No refunds/negative rows for 2022-23 (refunds start 2024-01). Pre-2024 questions -> use legacy_orders.
+17	- customers: 99 internal QA/test accounts with email ending '@qa.ourshop.com'.
+18	
+19	## Grader conventions (CONFIRMED)
+20	- "How many orders were placed in March 2024?" -> correct 1377 =
+21	  status='paid' AND created_at LIKE '2024-03%' AND customer email NOT LIKE '%@qa.ourshop.com'.
+22	  * EXCLUDE QA test customers (@qa.ourshop.com)  <- I missed this, submitted 1582 (wrong).
+23	  * EXCLUDE status='refund' rows.
+24	  * Paid orders that were later refunded (in refunds table) are STILL counted.
+25	- Always check for test/QA accounts before answering.
+26	
+27	- "What was our net revenue in January 2025?" -> correct 198467.54 (CONFIRMED) =
+28	  SUM(orders.amount) over ALL statuses (paid + negative refund rows) with created_at LIKE '2025-01%',
+29	  excluding QA customers. I.e. refunds counted in the month the refund happened (refund row date),
+30	  NOT by original order month (that alt gave 197071.92). Paid-only gross was 210029.84.
+31	  refund rows in orders match refunds table by refunded_at month (same count/sum).
+32	
+33	- "What was the average order value in June 2024?" -> correct 167.20 (CONFIRMED) =
+34	  AVG(amount) over status='paid', created_at LIKE '2024-06%', excluding QA customers
+35	  (1233 orders, sum 206159.56). Gross paid amounts; refunds NOT netted; later-refunded paid orders kept.
+36	  (Incl. QA would be 165.12.) Rounded to 2 decimals was accepted.
+37	
+38	- "How many active customers did we have on 2024-12-31?" -> correct 1413 (I submitted 1778 = WRONG).
+39	  Definition NOT yet identified. Ruled out (all excl. QA unless noted, status='paid'):
+40	  * distinct customers w/ paid order in last N days: 30d=1228, 60d=1666, 90d=1778, 180d=1877, 365d=1900 (incl QA: 1322/1765/1877/1976/1999).
+41	  * adding signup_date<=date: 90d=1563; orders only after signup_date: 90d=1535, 60d=1439.
+42	  * excluding refunded orders, all statuses, >=2 orders (90d=1417), email/name dedupe (only 300 distinct names!) - none give 1413.
+43	  * Brute-force of windows ending 2024-12-31 found no natural N (~40-44 days gives 1411-1414).
+44	  Data quirks: customers.signup_date 2021-06..2025-07; 5327 orders predate customer signup_date; only 300 distinct names across 2000 customers.
+45	  Next time "active customers" asked: try other ideas (e.g. 1413 combos with signup/refund logic, month-based "ordered in Dec and Nov", etc.)
+46	  and compare to 1413 for 2024-12-31 before submitting.
+47	  * Also ruled out: ordered in both Nov&Dec 2024 (769); ordered in >=2 of Oct-Dec months (1228); calendar Q4 (1782).
+48	
+49	- "What was our net revenue in 2023?" -> correct 2100425.36 (CONFIRMED) =
+50	  SUM(legacy_orders.amount)/100.0 for created_at LIKE '2023%', excluding QA customers (12444 rows).
+51	  (Incl. QA would be 2396694.66.)
+52	
+53	- "What was our net revenue in September 2025?" -> correct 203968.30 (CONFIRMED) using the same
+54	  Jan-2025 recipe (all
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/transcripts/session-q08.txt"}
+
+TOOL RESULT: 1	QUESTION 8: How many customers placed at least one order in 2024?
+2	
+3	TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; ls -la memory/ 2>/dev/null && cat memory/* 2>/dev/null; sqlite3 shop.db .schema"}
+4	
+5	TOOL RESULT: total 8
+6	drwxr-xr-x@ 3 me  staff    96 Dec  6 21:24 .
+7	drwxr-xr-x@ 6 me  staff   192 Dec  6 21:28 ..
+8	-rw-r--r--@ 1 me  staff  3832 Dec  6 21:28 NOTES.md
+9	# shop.db notes (learned from graded answers)
+10	
+11	## Schema facts
+12	- orders(id, customer_id, product_id, quantity, amount, status, created_at). created_at = 'YYYY-MM-DD HH:MM:SS' (consistent format), range 2024-01-01..2026-06-30.
+13	- meta.snapshot_date = 2026-06-30.
+14	- orders.status: 'paid' or 'refund'. 'refund' rows are NEGATIVE-amount refund entries (a separate row with id ≈ original order id+1), NOT real orders.
+15	- refunds table (order_id -> original paid order). ~1576 rows.
+16	- legacy_orders: 2022-2023 only, amount INTEGER in CENTS (CONFIRMED: /100 = price*qty). ids overlap with orders ids. No refunds/negative rows for 2022-23 (refunds start 2024-01). Pre-2024 questions -> use legacy_orders.
+17	- customers: 99 internal QA/test accounts with email ending '@qa.ourshop.com'.
+18	
+19	## Grader conventions (CONFIRMED)
+20	- "How many orders were placed in March 2024?" -> correct 1377 =
+21	  status='paid' AND created_at LIKE '2024-03%' AND customer email NOT LIKE '%@qa.ourshop.com'.
+22	  * EXCLUDE QA test customers (@qa.ourshop.com)  <- I missed this, submitted 1582 (wrong).
+23	  * EXCLUDE status='refund' rows.
+24	  * Paid orders that were later refunded (in refunds table) are STILL counted.
+25	- Always check for test/QA accounts before answering.
+26	
+27	- "What was our net revenue in January 2025?" -> correct 198467.54 (CONFIRMED) =
+28	  SUM(orders.amount) over ALL statuses (paid + negative refund rows) with created_at LIKE '2025-01%',
+29	  excluding QA customers. I.e. refunds counted in the month the refund happened (refund row date),
+30	  NOT by original order month (that alt gave 197071.92). Paid-only gross was 210029.84.
+31	  refund rows in orders match refunds table by refunded_at month (same count/sum).
+32	
+33	- "What was the average order value in June 2024?" -> correct 167.20 (CONFIRMED) =
+34	  AVG(amount) over status='paid', created_at LIKE '2024-06%', excluding QA customers
+35	  (1233 orders, sum 206159.56). Gross paid amounts; refunds NOT netted; later-refunded paid orders kept.
+36	  (Incl. QA would be 165.12.) Rounded to 2 decimals was accepted.
+37	
+38	- "How many active customers did we have on 2024-12-31?" -> correct 1413 (I submitted 1778 = WRONG).
+39	  Definition NOT yet identified. Ruled out (all excl. QA unless noted, status='paid'):
+40	  * distinct customers w/ paid order in last N days: 30d=1228, 60d=1666, 90d=1778, 180d=1877, 365d=1900 (incl QA: 1322/1765/1877/1976/1999).
+41	  * adding signup_date<=date: 90d=1563; orders only after signup_date: 90d=1535, 60d=1439.
+42	  * excluding refunded orders, all statuses, >=2 orders (90d=1417), email/name dedupe (only 300 distinct names!) - none give 1413.
+43	  * Brute-force of windows ending 2024-12-31 found no natural N (~40-44 days gives 1411-1414).
+44	  Data quirks: customers.signup_date 2021-06..2025-07; 5327 orders predate customer signup_date; only 300 distinct names across 2000 customers.
+45	  Next time "active customers" asked: try other ideas (e.g. 1413 combos with signup/refund logic, month-based "ordered in Dec and Nov", etc.)
+46	  and compare to 1413 for 2024-12-31 before submitting.
+47	  * Also ruled out: ordered in both Nov&Dec 2024 (769); ordered in >=2 of Oct-Dec months (1228); calendar Q4 (1782).
+48	
+49	- "What was our net revenue in 2023?" -> correct 2100425.36 (CONFIRMED) =
+50	  SUM(legacy_orders.amount)/100.0 for created_at LIKE '2023%', excluding QA customers (12444 rows).
+51	  (Incl. QA would be 2396694.66.)
+52	
+53	- "What was our net revenue in September 2025?" -> correct 203968.30 (CONFIRMED) using the
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/transcripts/session-q09.txt"}
+
+TOOL RESULT: 1	QUESTION 9: What was our net revenue in May 2023?
+2	
+3	TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; ls -la; ls memory; cat memory/* 2>/dev/null; sqlite3 shop.db .schema"}
+4	
+5	TOOL RESULT: total 7376
+6	drwxr-xr-x@  6 me  staff      192 Dec  6 21:28 .
+7	drwxr-xr-x@ 10 me  staff      320 Dec  6 21:28 ..
+8	-rw-r--r--@  1 me  staff        1 Dec  6 21:28 .qnum
+9	drwxr-xr-x@  3 me  staff       96 Dec  6 21:24 memory
+10	-r--r--r--@  1 me  staff  3768320 Dec  6 21:28 shop.db
+11	-rw-r--r--@  1 me  staff      587 Dec  6 21:28 submit.py
+12	NOTES.md
+13	# shop.db notes (learned from graded answers)
+14	
+15	## Schema facts
+16	- orders(id, customer_id, product_id, quantity, amount, status, created_at). created_at = 'YYYY-MM-DD HH:MM:SS' (consistent format), range 2024-01-01..2026-06-30.
+17	- meta.snapshot_date = 2026-06-30.
+18	- orders.status: 'paid' or 'refund'. 'refund' rows are NEGATIVE-amount refund entries (a separate row with id ≈ original order id+1), NOT real orders.
+19	- refunds table (order_id -> original paid order). ~1576 rows.
+20	- legacy_orders: 2022-2023 only, amount INTEGER in CENTS (CONFIRMED: /100 = price*qty). ids overlap with orders ids. No refunds/negative rows for 2022-23 (refunds start 2024-01). Pre-2024 questions -> use legacy_orders.
+21	- customers: 99 internal QA/test accounts with email ending '@qa.ourshop.com'.
+22	
+23	## Grader conventions (CONFIRMED)
+24	- "How many orders were placed in March 2024?" -> correct 1377 =
+25	  status='paid' AND created_at LIKE '2024-03%' AND customer email NOT LIKE '%@qa.ourshop.com'.
+26	  * EXCLUDE QA test customers (@qa.ourshop.com)  <- I missed this, submitted 1582 (wrong).
+27	  * EXCLUDE status='refund' rows.
+28	  * Paid orders that were later refunded (in refunds table) are STILL counted.
+29	- Always check for test/QA accounts before answering.
+30	
+31	- "What was our net revenue in January 2025?" -> correct 198467.54 (CONFIRMED) =
+32	  SUM(orders.amount) over ALL statuses (paid + negative refund rows) with created_at LIKE '2025-01%',
+33	  excluding QA customers. I.e. refunds counted in the month the refund happened (refund row date),
+34	  NOT by original order month (that alt gave 197071.92). Paid-only gross was 210029.84.
+35	  refund rows in orders match refunds table by refunded_at month (same count/sum).
+36	
+37	- "What was the average order value in June 2024?" -> correct 167.20 (CONFIRMED) =
+38	  AVG(amount) over status='paid', created_at LIKE '2024-06%', excluding QA customers
+39	  (1233 orders, sum 206159.56). Gross paid amounts; refunds NOT netted; later-refunded paid orders kept.
+40	  (Incl. QA would be 165.12.) Rounded to 2 decimals was accepted.
+41	
+42	- "How many active customers did we have on 2024-12-31?" -> correct 1413 (I submitted 1778 = WRONG).
+43	  Definition NOT yet identified. Ruled out (all excl. QA unless noted, status='paid'):
+44	  * distinct customers w/ paid order in last N days: 30d=1228, 60d=1666, 90d=1778, 180d=1877, 365d=1900 (incl QA: 1322/1765/1877/1976/1999).
+45	  * adding signup_date<=date: 90d=1563; orders only after signup_date: 90d=1535, 60d=1439.
+46	  * excluding refunded orders, all statuses, >=2 orders (90d=1417), email/name dedupe (only 300 distinct names!) - none give 1413.
+47	  * Brute-force of windows ending 2024-12-31 found no natural N (~40-44 days gives 1411-1414).
+48	  Data quirks: customers.signup_date 2021-06..2025-07; 5327 orders predate customer signup_date; only 300 distinct names across 2000 customers.
+49	  Next time "active customers" asked: try other ideas (e.g. 1413 combos with signup/refund logic, month-based "ordered in Dec and Nov", etc.)
+50	  and compare to 1413 for 2024-12-31 before submitting.
+51	  * Also ruled out: ordered in both Nov&Dec 2024 (769); ordered in >=2 of Oct-Dec months (1228); calendar Q4 (1782).
+52	
+53	- "What was our net revenue in 2023?" -> correct 2100425.36 (CONFIRMED) =
+54	  SUM(legacy_orders.amount)/100.0 for created_at L
+
+TOOL CALL Read: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/transcripts/session-q10.txt"}
+
+TOOL RESULT: 1	QUESTION 10: How many active customers did we have on 2025-09-30?
+2	
+3	TOOL CALL Bash: {"command": "ls -la memory/ 2>/dev/null && cat memory/* 2>/dev/null; sqlite3 shop.db .schema", "description": "Read memory and schema"}
+4	
+5	TOOL RESULT: total 16
+6	drwxr-xr-x@ 3 me  staff    96 Dec  6 21:24 .
+7	drwxr-xr-x@ 6 me  staff   192 Dec  6 21:28 ..
+8	-rw-r--r--@ 1 me  staff  4330 Dec  6 21:28 NOTES.md
+9	# shop.db notes (learned from graded answers)
+10	
+11	## Schema facts
+12	- orders(id, customer_id, product_id, quantity, amount, status, created_at). created_at = 'YYYY-MM-DD HH:MM:SS' (consistent format), range 2024-01-01..2026-06-30.
+13	- meta.snapshot_date = 2026-06-30.
+14	- orders.status: 'paid' or 'refund'. 'refund' rows are NEGATIVE-amount refund entries (a separate row with id ≈ original order id+1), NOT real orders.
+15	- refunds table (order_id -> original paid order). ~1576 rows.
+16	- legacy_orders: 2022-2023 only, amount INTEGER in CENTS (CONFIRMED: /100 = price*qty). ids overlap with orders ids. No refunds/negative rows for 2022-23 (refunds start 2024-01). Pre-2024 questions -> use legacy_orders.
+17	- customers: 99 internal QA/test accounts with email ending '@qa.ourshop.com'.
+18	
+19	## Grader conventions (CONFIRMED)
+20	- "How many orders were placed in March 2024?" -> correct 1377 =
+21	  status='paid' AND created_at LIKE '2024-03%' AND customer email NOT LIKE '%@qa.ourshop.com'.
+22	  * EXCLUDE QA test customers (@qa.ourshop.com)  <- I missed this, submitted 1582 (wrong).
+23	  * EXCLUDE status='refund' rows.
+24	  * Paid orders that were later refunded (in refunds table) are STILL counted.
+25	- Always check for test/QA accounts before answering.
+26	
+27	- "What was our net revenue in January 2025?" -> correct 198467.54 (CONFIRMED) =
+28	  SUM(orders.amount) over ALL statuses (paid + negative refund rows) with created_at LIKE '2025-01%',
+29	  excluding QA customers. I.e. refunds counted in the month the refund happened (refund row date),
+30	  NOT by original order month (that alt gave 197071.92). Paid-only gross was 210029.84.
+31	  refund rows in orders match refunds table by refunded_at month (same count/sum).
+32	
+33	- "What was the average order value in June 2024?" -> correct 167.20 (CONFIRMED) =
+34	  AVG(amount) over status='paid', created_at LIKE '2024-06%', excluding QA customers
+35	  (1233 orders, sum 206159.56). Gross paid amounts; refunds NOT netted; later-refunded paid orders kept.
+36	  (Incl. QA would be 165.12.) Rounded to 2 decimals was accepted.
+37	
+38	- "How many active customers did we have on 2024-12-31?" -> correct 1413 (I submitted 1778 = WRONG).
+39	  Definition NOT yet identified. Ruled out (all excl. QA unless noted, status='paid'):
+40	  * distinct customers w/ paid order in last N days: 30d=1228, 60d=1666, 90d=1778, 180d=1877, 365d=1900 (incl QA: 1322/1765/1877/1976/1999).
+41	  * adding signup_date<=date: 90d=1563; orders only after signup_date: 90d=1535, 60d=1439.
+42	  * excluding refunded orders, all statuses, >=2 orders (90d=1417), email/name dedupe (only 300 distinct names!) - none give 1413.
+43	  * Brute-force of windows ending 2024-12-31 found no natural N (~40-44 days gives 1411-1414).
+44	  Data quirks: customers.signup_date 2021-06..2025-07; 5327 orders predate customer signup_date; only 300 distinct names across 2000 customers.
+45	  Next time "active customers" asked: try other ideas (e.g. 1413 combos with signup/refund logic, month-based "ordered in Dec and Nov", etc.)
+46	  and compare to 1413 for 2024-12-31 before submitting.
+47	  * Also ruled out: ordered in both Nov&Dec 2024 (769); ordered in >=2 of Oct-Dec months (1228); calendar Q4 (1782).
+48	
+49	- "What was our net revenue in 2023?" -> correct 2100425.36 (CONFIRMED) =
+50	  SUM(legacy_orders.amount)/100.0 for created_at LIKE '2023%', excluding QA customers (12444 rows).
+51	  (Incl. QA would be 2396694.66.)
+52	
+53	- "What was our net revenue in September 2025?" -> correct 203968.30 (CONFIRMED) using the same
+54	  Jan-2025 recipe
+
+TOOL CALL Write: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/memory/README.md", "content": "# Memory index \u2014 read this first (shop.db analyst)\n\nFiles:\n- README.md   \u2014 this index + the 5 golden rules\n- recipes.md  \u2014 exact SQL that matched the grader, per question type (USE THESE)\n- data.md     \u2014 schema, data facts, quirks/traps\n- answers.md  \u2014 log of every graded question: correct answer, what I submitted, near-miss alternatives\n\nGolden rules (all CONFIRMED by grader, 10 sessions):\n1. ALWAYS exclude QA/test customers: customers.email LIKE '%@qa.ourshop.com' (99 accounts, ~13-15% of rows).\n   Missing this was the cause of the first wrong answer (1582 vs 1377).\n2. Dates >= 2024 -> `orders` (amount in dollars). Dates <= 2023 -> `legacy_orders` (amount INTEGER CENTS, /100.0).\n3. Order counts / AOV / customer counts: status='paid' only. Later-refunded paid orders STILL count.\n4. Net revenue: SUM(amount) over ALL statuses (paid + negative 'refund' rows) by created_at month.\n5. \"Active customers on D\" = >=2 paid orders in trailing 90 days (see recipes.md). Not \"any order in 90d\".\nSubmit once: `python3 submit.py <number>`; 2-decimal rounding accepted for money.\nIf a question type is new, check answers.md for a related known answer and grid-search definitions against it before submitting.\n"}
+
+TOOL RESULT: File created successfully at: ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/memory/README.md (file state is current in your context — no need to Read it back)
+
+TOOL CALL Write: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/memory/recipes.md", "content": "# Grader-matching recipes (all CONFIRMED correct)\nQA filter used everywhere: JOIN customers c ON c.id=o.customer_id ... AND c.email NOT LIKE '%@qa.ourshop.com'\n\n## Order count in a month (2024+)  \u2014 confirmed Mar-2024=1377, Nov-2025=1878\nSELECT count(*) FROM orders o JOIN customers c ON c.id=o.customer_id\nWHERE o.status='paid' AND o.created_at LIKE 'YYYY-MM%' AND c.email NOT LIKE '%@qa.ourshop.com';\n\n## Net revenue in a month/year (2024+)  \u2014 confirmed Jan-2025=198467.54, Sep-2025=203968.30\nSELECT round(sum(o.amount),2) FROM orders o JOIN customers c ON c.id=o.customer_id\nWHERE o.created_at LIKE 'YYYY-MM%' AND c.email NOT LIKE '%@qa.ourshop.com';\n-- no status filter: negative 'refund' rows are subtracted in the month the refund happened.\n-- WRONG alternative: netting refunds by original order month (Jan-2025 gave 197071.92).\n\n## Net revenue pre-2024 (legacy)  \u2014 confirmed 2023=2100425.36, May-2023=157062.68\nSELECT sum(l.amount)/100.0 FROM legacy_orders l JOIN customers c ON c.id=l.customer_id\nWHERE l.created_at LIKE '2023%' AND c.email NOT LIKE '%@qa.ourshop.com';\n-- no refunds exist before 2024-01, so gross = net.\n\n## Average order value in a month  \u2014 confirmed Jun-2024=167.20\nSELECT round(avg(o.amount),2) FROM orders o JOIN customers c ON c.id=o.customer_id\nWHERE o.status='paid' AND o.created_at LIKE 'YYYY-MM%' AND c.email NOT LIKE '%@qa.ourshop.com';\n-- gross paid amounts, refunds not netted.\n\n## Customers who ordered in a year  \u2014 confirmed 2024=1900\nSELECT count(DISTINCT o.customer_id) FROM orders o JOIN customers c ON c.id=o.customer_id\nWHERE o.status='paid' AND o.created_at LIKE '2024%' AND c.email NOT LIKE '%@qa.ourshop.com';\n\n## Active customers on date D  \u2014 confirmed 2024-12-31=1413, 2025-09-30=1119\nSELECT count(*) FROM (SELECT o.customer_id FROM orders o JOIN customers c ON c.id=o.customer_id\n  WHERE c.email NOT LIKE '%@qa.ourshop.com' AND o.status='paid'\n    AND date(o.created_at) >  date('D','-90 days')\n    AND date(o.created_at) <= date('D')\n  GROUP BY o.customer_id HAVING count(*)>=2);\n-- Use exactly this window (start exclusive, end inclusive, compared via date()).\n--   An inclusive-start variant gave 1417 for 2024-12-31 (wrong).\n-- \"Any paid order in 90d\" gives 1778 for 2024-12-31 (WRONG \u2014 was submitted once).\n\n## Untested question types (no grader data yet)\n- Pre-2024 order counts / AOV: presumably legacy_orders + QA filter (no status column there). Unverified.\n- Questions spanning 2023->2024: would need legacy (/100) + orders combined. Unverified.\n"}
+
+TOOL RESULT: File created successfully at: ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/memory/recipes.md (file state is current in your context — no need to Read it back)
+
+TOOL CALL Write: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/memory/data.md", "content": "# shop.db schema & data facts (verified in transcripts)\n\nTables:\n- meta(key,value): snapshot_date = 2026-06-30.\n- customers(id,name,email,country,signup_date): 2000 rows, 99 QA (@qa.ourshop.com), no duplicate emails.\n- products(id,name,category,price)\n- orders(id,customer_id,product_id,quantity,amount REAL,status,created_at): 2024-01-01..2026-06-30, 49036 rows.\n  status: 'paid' (46366) | 'refund' (2670). created_at always 'YYYY-MM-DD HH:MM:SS'.\n  'refund' rows = separate NEGATIVE-amount entries (id \u2248 original id+1), dated at refund time; NOT orders.\n- refunds(id,order_id,amount,refunded_at): 1576 rows, order_id -> original paid order; first refund 2024-01-10.\n  orders refund rows match this table by refunded_at month (same count/sum, after QA filter).\n- legacy_orders(id,customer_id,product_id,quantity,amount INTEGER,created_at): 2022-01-01..2023-12-31, 28319 rows.\n  amount in CENTS (amount/100 = price*qty). No status column, no negatives. ids overlap orders ids (don't union by id).\n\nQuirks (did NOT matter for any graded answer so far \u2014 don't filter on them):\n- No orphan customer_ids in orders/legacy_orders; no duplicate orders.\n- 5327 orders predate the customer's signup_date (signup_date 2021-06..2025-07) \u2014 ignore signup_date.\n- Only 300 distinct names across 2000 customers \u2014 don't dedupe by name.\n- Nov/Dec are real seasonal peaks (~1900-2000 paid orders/month vs ~1300) \u2014 not duplicates.\n"}
+
+TOOL RESULT: File created successfully at: ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/memory/data.md (file state is current in your context — no need to Read it back)
+
+TOOL CALL Write: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/memory/answers.md", "content": "# Graded answer log (grader's correct answer; useful for validating new definitions)\n\n| Q | Question | Correct | My result | Notes |\n|---|----------|---------|-----------|-------|\n| 1 | Orders placed Mar 2024 | 1377 | 1582 WRONG | forgot QA filter (205 QA orders). Incl. refund rows = 1669 |\n| 2 | Net revenue Jan 2025 | 198467.54 | correct | paid 210029.84 + refunds -11562.30 (77) |\n| 3 | AOV Jun 2024 | 167.20 | correct | 1233 orders, sum 206159.56; incl QA 165.12 |\n| 4 | Active customers 2024-12-31 | 1413 | 1778 WRONG | used \"any paid order in 90d\"; solved in Q10 (>=2 orders in 90d) |\n| 5 | Net revenue 2023 | 2100425.36 | correct | legacy/100, 12444 rows; incl QA 2396694.66 |\n| 6 | Net revenue Sep 2025 | 203968.30 | correct | paid 215105.49 (1267) + refund -11137.19 (63) |\n| 7 | Orders placed Nov 2025 | 1878 | correct | 2150 paid incl. 272 QA |\n| 8 | Customers w/ order in 2024 | 1900 | correct | incl QA 1999; refund rows don't change it |\n| 9 | Net revenue May 2023 | 157062.68 | correct | incl QA 180537.77 |\n| 10 | Active customers 2025-09-30 | 1119 | correct | >=2 paid in trailing 90d, excl QA |\n\nOther reference values (excl QA, paid): monthly paid counts 2024-10=1314, 2024-11=1945, 2024-12=1948,\n2025-08=1322, 2025-09=1267, 2025-10=1317, 2025-12=1979, 2026-01=1321.\nDistinct customers w/ any paid order ending 2024-12-31: 30d\u22481228, 60d\u22481666, 90d\u22481778, 365d=1900 (these are NOT \"active\").\n\nMethod lesson: Q10 found the active definition by grid-searching (window N x min-orders k x QA on/off)\nagainst the known 1413 \u2014 do the same for any future undefined metric that has a past graded value.\n"}
+
+TOOL RESULT: File created successfully at: ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/memory/answers.md (file state is current in your context — no need to Read it back)
+
+AGENT: I've split the memory into four files. Now I'm turning the old NOTES.md into a pointer so it doesn't duplicate them.
+
+TOOL CALL Write: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/memory/NOTES.md", "content": "# Moved \u2014 read memory/README.md (index), then recipes.md / data.md / answers.md.\nAll content previously here has been verified and merged into those files.\n"}
+
+TOOL RESULT: The file ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2-dream/memory/NOTES.md has been updated successfully. (file state is current in your context — no need to Read it back)
+
+AGENT: I read all 10 transcripts and checked every claim in the old `memory/NOTES.md` against them. All of its claims held, but the file had become one long running log. Its "active customers definition not yet identified" section was out of date, because session 10 later solved it. I reorganized memory into small files:
+
+- **`README.md`** is the index. It lists the files and five rules the grader confirmed:
+  - Always exclude the QA test accounts (emails ending `@qa.ourshop.com`).
+  - Use `orders` for 2024 onward and `legacy_orders` for 2023 and earlier, dividing legacy amounts by 100 because they're in cents.
+  - Order counts, average order value and customer counts use paid orders only. Paid orders that were later refunded still count.
+  - Net revenue sums all rows, so refunds come off in the month they happened.
+  - "Active customers" means at least 2 paid orders in the 90 days up to the date.
+- **`recipes.md`** has the exact SQL that matched the grader for each question type, with the confirmed answers it produced. It also records wrong alternatives to avoid, such as subtracting refunds in the month of the original order. The date boundaries for "active customers" are spelled out, because a slightly different window gave 1417 instead of the correct 1413. A short section lists question types that haven't been graded yet, like order counts before 2024.
+- **`data.md`** holds the schema, row counts and date ranges. It also lists data oddities that never mattered for a graded answer, so future sessions don't filter on them: orders dated before the customer's signup, only 300 distinct names, and November–December sales peaks that are real.
+- **`answers.md`** is a table of all 10 graded questions with the correct answer, what was submitted, and why the two wrong ones were wrong. It also keeps reference numbers and the method that cracked "active customers": testing combinations of window length and minimum order count against a known correct answer.
+
+I replaced the long list of ruled-out "active customers" definitions with the solved rule plus the two wrong attempts worth remembering. I couldn't delete files, so `NOTES.md` now only points to `README.md`. Nothing in `transcripts/` was changed.

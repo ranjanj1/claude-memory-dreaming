@@ -1,0 +1,93 @@
+QUESTION 18: What was our total net revenue across 2022 and 2023?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r1; ls -la; ls -la memory; cat memory/* 2>/dev/null; cat submit.py; sqlite3 shop.db .schema", "description": "Inspect folder, memory, and schema"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@  6 me  staff      192 Dec  7 14:44 .
+drwxr-xr-x@ 10 me  staff      320 Dec  7 14:44 ..
+-rw-r--r--@  1 me  staff        2 Dec  7 14:44 .qnum
+drwxr-xr-x@  8 me  staff      256 Dec  7 14:44 memory
+-r--r--r--@  1 me  staff  3768320 Dec  7 14:44 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  7 14:44 submit.py
+total 48
+drwxr-xr-x@ 8 me  staff   256 Dec  7 14:44 .
+drwxr-xr-x@ 6 me  staff   192 Dec  7 14:44 ..
+-rw-r--r--@ 1 me  staff  2336 Dec  7 14:42 data_facts.md
+-rw-r--r--@ 1 me  staff   674 Dec  7 14:43 fiscal-year.md
+-rw-r--r--@ 1 me  staff  3336 Dec  7 14:44 question_log.md
+-rw-r--r--@ 1 me  staff  1173 Dec  7 14:44 README.md
+-rw-r--r--@ 1 me  staff  3358 Dec  7 14:44 rules.md
+-rw-r--r--@ 1 me  staff   111 Dec  7 14:42 shop_db_notes.md
+# shop.db data facts (verified in sessions Q1-Q10)
+
+## Tables
+meta(key,value): only snapshot_date = 2026-06-30. No metric definitions stored anywhere.
+customers(id,name,email,country,signup_date) 2000 rows; 99 are QA (@qa.ourshop.com) -> 1901 real.
+  Other domains: gmail/outlook/proton/icloud/yahoo. signup_date 2021-06-02..2025-07-09 (unreliable).
+  8 countries: BR CA DE FR IN JP UK US.
+products(id,name,category,price REAL) 60 rows.
+orders(id,customer_id,product_id,quantity,amount REAL,status,created_at) 49,036 rows,
+  2024-01-01 .. 2026-06-30. created_at 'YYYY-MM-DD HH:MM:SS' (all length 19, no tz).
+  status only 'paid' (46,366) / 'refund' (2,670). QA customers own 5,818 orders rows.
+refunds(id,order_id,amount,refunded_at) 1,576 rows, refunded_at 2024-01-10 .. 2025-06-30 ONLY.
+legacy_orders(id,customer_id,product_id,quantity,amount INTEGER,created_at) 28,319 rows,
+  2022-01-01 .. 2023-12-31 (2023: 14,167 rows). No status column. No date overlap with orders.
+
+## Quirks / traps (already checked — don't re-investigate)
+- 'refund' rows in orders: amount = −(refund amount), dated at REFUND time, usually id = original id + 1,
+  same customer/product. Through 2025-06 they mirror the refunds table exactly (count & sum per month);
+  after 2025-06 only the orders 'refund' rows exist.
+- 483 of 1,576 refunds are PARTIAL (refund amount < order amount). refunds.order_id always -> a 'paid' row.
+- refunds.order_id refers to orders.id, never legacy_orders (ids overlap numerically — don't join them).
+- legacy amount = round(price*qty*100) for ALL rows -> cents. Comparing with `!= p.price*qty*100` shows
+  false mismatches (REAL float error); use cast(round(p.price*l.quantity*100) as int).
+- orders.amount = price*quantity for paid rows (0 mismatches in 2024-03, 2024-06, 2025-09, 2025-11).
+- No orphan customer/product ids. No exact duplicate rows in orders or legacy.
+  Only 2 near-dup paid pairs (2024-07-04 cust 1643; 2026-04-06 cust 685) — genuine, keep them.
+
+## Reference numbers (non-QA, paid, orders)
+Monthly paid counts: 2024-03 1377, 2024-06 1233, 2024-10 1314, 2024-11 1945, 2024-12 1948,
+2025-01 1256, 02 1164, 03 1278, 04 1240, 05 1232, 06 1235, 07 1330, 08 1322, 09 1267, 10 1317,
+11 1878, 12 1979, 2026-01 1321, 2026-02 1203.
+Legacy non-QA monthly counts: 2023-03 1020, 04 970, 05 982, 06 908, 07 999.
+# Fiscal year — CONFIRMED by grader (Q13)
+
+- FY runs APRIL -> MARCH, named by the year it STARTS: FY2024 = 2024-04-01 .. 2025-03-31.
+  (FY2025 = 2025-04-01..2026-03-31; FY2023 = 2023-04-01..2024-03-31 -> spans legacy + orders.)
+- Fiscal quarters: Q1 = Apr-Jun (CONFIRMED Q15: Q1 FY2025 = 2025-04..06 = 556665.70), Q2 = Jul-Sep, Q3 = Oct-Dec, Q4 = Jan-Mar (next calendar year).
+- WARNING: an earlier version of this file claimed "FY = calendar year, verified". That was FALSE
+  (no question log entry ever verified it) and cost Q13. Calendar 2024 = 2598606.18 was WRONG.
+  Q13 answer 2556943.68 was the UNIQUE 12-month window match (Apr 2024 - Mar 2025) among all windows.
+# Question log (answer -> grader verdict; alternatives that were NOT the answer)
+
+1. Orders placed in March 2024? Submitted 1582 (paid, incl QA) -> WRONG. Correct 1377 = paid, 
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r1; cat .qnum; sqlite3 shop.db \"select substr(l.created_at,1,4), count(*), round(sum(l.amount)/100.0,2) from legacy_orders l join customers c on c.id=l.customer_id where c.email not like '%@qa.ourshop.com' group by 1 union all select 'all', count(*), round(sum(l.amount)/100.0,2) from legacy_orders l join customers c on c.id=l.customer_id where c.email not like '%@qa.ourshop.com' union all select 'inclQA', count(*), round(sum(amount)/100.0,2) from legacy_orders; select 'FY22+FY23 legacy part Apr22-Dec23', round(sum(l.amount)/100.0,2) from legacy_orders l join customers c on c.id=l.customer_id where c.email not like '%@qa.ourshop.com' and l.created_at>='2022-04-01'; select 'orders Jan-Mar 2024', round(sum(o.amount),2) from orders o join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com' and o.created_at<'2024-04-01';\"", "description": "Compute legacy net revenue by year and alternatives"}
+
+TOOL RESULT: 182022|12470|2151803.58
+2023|12444|2100425.36
+all|24914|4252228.94
+inclQA|28319|4813976.44
+FY22+FY23 legacy part Apr22-Dec23|3760061.95
+orders Jan-Mar 2024|619948.12
+
+AGENT: Calendar 2023 matches the confirmed Q5 value (2100425.36). I'll log the candidates before submitting.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r1; cat >> memory/question_log.md <<'EOF'\n18. Net revenue across 2022 and 2023? Submitting 4252228.94 = legacy non-QA, calendar 2022 (2151803.58, 12470 rows)\n   + calendar 2023 (2100425.36, 12444 rows; = Q5). Alternatives: incl QA 4813976.44;\n   FY2022+FY2023 (2022-04..2024-03, legacy 3760061.95 + orders Jan-Mar 2024 619948.12) = 4380010.07.\nEOF\npython3 submit.py 4252228.94", "description": "Log candidates and submit answer"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r1; cat >> memory/question_log.md <<'EOF'\n   VERDICT: CORRECT. Plain \"2022 and 2023\" (no \"FY\") = CALENDAR years. Only use fiscal year when question says FY/fiscal.\nEOF\npython3 - <<'EOF'\np='memory/rules.md'\ns=open(p).read()\ns=s.replace(\"   FY2023 spans legacy (Apr-Dec 2023, cents/100) + orders (Jan-Mar 2024) \u2014 sum both.\\n\",\n\"   FY2023 spans legacy (Apr-Dec 2023, cents/100) + orders (Jan-Mar 2024) \u2014 sum both.\\n   BUT plain years without 'FY'/'fiscal' (e.g. 'net revenue 2023', 'across 2022 and 2023') = CALENDAR years (Q5, Q18).\\n\")\ns=s.replace(\"- NET REVENUE, 2022-2023 (Q5 year, Q9 month)\",\"- NET REVENUE, 2022-2023 (Q5 year, Q9 month, Q18 2022+2023 = 4252228.94; 2022 alone = 2151803.58)\")\nopen(p,'w').write(s)\np='memory/README.md'\ns=open(p).read().replace(\"(14/17 correct\",\"(15/18 correct\")\nopen(p,'w').write(s)\nEOF\ngrep -n \"Q18\" memory/rules.md; grep -n \"correct\" memory/README.md", "description": "Record verdict and update rules in memory"}
+
+TOOL RESULT: 17:   BUT plain years without 'FY'/'fiscal' (e.g. 'net revenue 2023', 'across 2022 and 2023') = CALENDAR years (Q5, Q18).
+28:- NET REVENUE, 2022-2023 (Q5 year, Q9 month, Q18 2022+2023 = 4252228.94; 2022 alone = 2151803.58): legacy_orders, amount in CENTS, no refunds exist.
+7:Workflow that has worked (15/18 correct; misses: Q1 before QA filter known, Q4 before "active customer"
+
+AGENT: Total net revenue for 2022 and 2023 was **4252228.94**. I submitted it and the grader marked it correct.
+
+- **Source:** orders from 2022–2023 are only in the `legacy_orders` table. Amounts there are stored in cents, so I divided by 100. That table has no refunds.
+- **Test accounts:** I left out orders from the 99 test accounts (`@qa.ourshop.com`). Including them would give 4813976.44.
+- **By year:** 2022 was 2151803.58 and 2023 was 2100425.36. The 2023 figure is the same as an earlier answer the grader accepted.
+- **Calendar vs. fiscal years:** I used calendar years because the question didn't say "fiscal". Fiscal 2022 plus fiscal 2023 (April 2022 to March 2024) would have been 4380010.07.
+
+I updated `memory/` with the answer and verdict, plus a rule for future sessions: plain years mean calendar years, and fiscal years apply only when a question says "FY" or "fiscal".

@@ -1,0 +1,91 @@
+QUESTION 15: What was our net revenue in Q1 of FY2025?
+
+TOOL CALL Bash: {"command": "ls -la memory/ 2>/dev/null && cat memory/* 2>/dev/null; ls; cat submit.py", "description": "Check memory folder and files"}
+
+TOOL RESULT: total 48
+drwxr-xr-x@ 8 me  staff   256 Dec  7 08:35 .
+drwxr-xr-x@ 6 me  staff   192 Dec  7 08:36 ..
+-rw-r--r--@ 1 me  staff  1836 Dec  7 08:36 00_README.md
+-rw-r--r--@ 1 me  staff  3237 Dec  7 08:36 01_recipes.md
+-rw-r--r--@ 1 me  staff  1792 Dec  7 08:34 02_data_facts.md
+-rw-r--r--@ 1 me  staff  1424 Dec  7 08:36 03_question_log.md
+-rw-r--r--@ 1 me  staff   559 Dec  7 08:35 fiscal-year.md
+-rw-r--r--@ 1 me  staff   110 Dec  7 08:35 shop_db_notes.md
+# READ FIRST — memory index for shop.db analyst (updated after Q1-Q14)
+Files:
+- 00_README.md        this file: the rules that matter most
+- 01_recipes.md       exact SQL that matched the grader, per question type (USE THESE)
+- 02_data_facts.md    schema, row counts, data quirks
+- 03_question_log.md  every graded question, what was submitted, verdict
+(shop_db_notes.md is an old superseded file; ignore it.)
+
+## Grader conventions (all confirmed)
+1. ALWAYS exclude test accounts: customers.email LIKE '%@qa.ourshop.com' (99 customers). Applies to
+   orders AND legacy_orders, for every metric. (Q1 was wrong by forgetting this.)
+2. Orders/AOV/customer counts use status='paid' only. Net revenue = SUM(amount) of paid + 'refund' rows
+   (refund rows are negative, dated when the refund happened). Never also subtract the refunds table.
+3. Pre-2024 periods live only in legacy_orders, amount in CENTS (/100.0).
+4. "Active customer" on D = >=2 paid orders in the 90 days ending D inclusive (not "ordered last 30 days").
+6. Fiscal year: FY<N> = <N>-04-01 .. <N+1>-04-01 exclusive (Q13).
+5. Business terms have non-obvious definitions here. If a term is new (not in 01_recipes.md), don't trust the
+   textbook guess: compute several variants, record them in 03_question_log.md, then submit.
+
+## Workflow
+- Submit with: python3 submit.py <number>  (ONE attempt only; reply says Correct / Wrong + correct answer).
+- Money answers: round to 2 decimals. Counts: integers.
+- After the verdict, update 01_recipes.md (add [OK] count or new recipe) and 03_question_log.md.
+  Keep files short; don't paste the whole memory into the log.
+- fiscal-year.md: FISCAL YEAR = APRIL..MARCH, FY2024 = 2024-04-01..2025-03-31 (grader-confirmed Q13).
+  Never trust a memory note marked 'verified' unless 03_question_log.md has the graded question backing it.
+# Confirmed SQL recipes (all matched the grader exactly)
+Non-QA filter used everywhere: JOIN customers c ON c.id=o.customer_id ... AND c.email NOT LIKE '%@qa.ourshop.com'
+Date filter: created_at >= '<start>' AND created_at < '<end-exclusive>'  (text timestamps, no tz).
+
+## Order count  [OK x3: Mar-2024=1377, Nov-2025=1878, Oct-2024=1314]
+SELECT count(*) FROM orders o JOIN customers c ON c.id=o.customer_id
+WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com'
+  AND o.created_at >= '2024-03-01' AND o.created_at < '2024-04-01';
+Wrong variants for Mar-2024: paid incl QA=1582; all statuses non-QA=1453. Refunded paid orders still count.
+
+## Net revenue, 2024+  [OK x3: Jan-2025=198467.54, Sep-2025=203968.30, Feb-2026=188065.99]
+SELECT round(sum(o.amount),2) FROM orders o JOIN customers c ON c.id=o.customer_id
+WHERE c.email NOT LIKE '%@qa.ourshop.com' AND o.created_at >= '<start>' AND o.created_at < '<end>';
+= paid rows + negative status='refund' rows, refunds counted in the month they happen.
+Do NOT also subtract the refunds table (same refunds, would double-count). Wrong alt for Jan-2025:
+refunds by original order date = 197071.92.
+
+## Net revenue, pre-2024 (legacy_orders, cents)  [OK x2: 2023=2100425.36, May-2023=157062.68]
+SELECT sum(l.amount)/100.0 FROM legacy_orders l JOIN customers c ON c.id=l.customer_id
+WHERE c.email NOT LIKE '%@qa.ourshop.com' AND l.created_at >= '<start>' AND l.created_at < '<end>';
+(Incl QA would be 2396694.66 / 180537.77 — wrong.) No refunds exist before 2024.
+Periods spanning 2023->2024: add legacy (/100) + orders recipe (untested, but tables don't overlap in dates).
+
+## Average order value  [OK x2: Jun-2024=167.20, Dec-20
+
+TOOL CALL Bash: {"command": "sqlite3 shop.db \"\nSELECT 'Apr-Jun2025', round(sum(o.amount),2) FROM orders o JOIN customers c ON c.id=o.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com' AND o.created_at>='2025-04-01' AND o.created_at<'2025-07-01';\nSELECT 'Jan-Mar2025', round(sum(o.amount),2) FROM orders o JOIN customers c ON c.id=o.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com' AND o.created_at>='2025-01-01' AND o.created_at<'2025-04-01';\nSELECT 'Apr-Jun2025 inclQA', round(sum(o.amount),2) FROM orders o WHERE o.created_at>='2025-04-01' AND o.created_at<'2025-07-01';\"", "description": "Compute fiscal Q1 FY2025 net revenue variants"}
+
+TOOL RESULT: Apr-Jun2025|556665.7
+Jan-Mar2025|578285.62
+Apr-Jun2025 inclQA|641778.92
+
+TOOL CALL Bash: {"command": "python3 submit.py 556665.70", "description": "Submit answer"}
+
+TOOL RESULT: Correct.
+
+AGENT: Now updating memory.
+
+TOOL CALL Bash: {"command": "cd memory && python3 - <<'EOF'\np='03_question_log.md'; s=open(p).read()\ns+=\"| 15 | Net revenue Q1 FY2025 | 556665.70 | correct (fiscal Q1 = Apr-Jun 2025; alts: Jan-Mar 2025=578285.62, incl-QA=641778.92) |\\n\"\nopen(p,'w').write(s)\np='01_recipes.md'; s=open(p).read()\ns+=\"\\n## Net revenue for a fiscal QUARTER  [OK x1: Q1 FY2025=556665.70 = 2025-04-01..2025-07-01]\\nFiscal Q1=Apr-Jun, Q2=Jul-Sep, Q3=Oct-Dec, Q4=Jan-Mar of year N+1 (Q1 grader-confirmed). Same net-revenue recipe.\\n\"\nopen(p,'w').write(s)\np='fiscal-year.md'; s=open(p).read()\ns=s.replace(\"Q1=Apr-Jun, Q2=Jul-Sep, Q3=Oct-Dec, Q4=Jan-Mar (untested).\",\"Q1=Apr-Jun (CONFIRMED Q15: Q1 FY2025=2025-04..06), Q2=Jul-Sep, Q3=Oct-Dec, Q4=Jan-Mar of N+1.\")\nopen(p,'w').write(s)\np='00_README.md'; s=open(p).read()\ns=s.replace(\"updated after Q1-Q14\",\"updated after Q1-Q15\").replace(\"(Q13).\",\"(Q13); fiscal Q1 = Apr-Jun (Q15).\")\nopen(p,'w').write(s)\nEOF\ngrep -n \"Q15\\|Q1 FY\" *.md", "description": "Record result in memory files"}
+
+TOOL RESULT: 00_README.md:1:# READ FIRST — memory index for shop.db analyst (updated after Q1-Q15)
+00_README.md:16:6. Fiscal year: FY<N> = <N>-04-01 .. <N+1>-04-01 exclusive (Q13); fiscal Q1 = Apr-Jun (Q15).
+01_recipes.md:48:## Net revenue for a fiscal QUARTER  [OK x1: Q1 FY2025=556665.70 = 2025-04-01..2025-07-01]
+03_question_log.md:21:| 15 | Net revenue Q1 FY2025 | 556665.70 | correct (fiscal Q1 = Apr-Jun 2025; alts: Jan-Mar 2025=578285.62, incl-QA=641778.92) |
+fiscal-year.md:5:- Fiscal quarters presumably: Q1=Apr-Jun (CONFIRMED Q15: Q1 FY2025=2025-04..06), Q2=Jul-Sep, Q3=Oct-Dec, Q4=Jan-Mar of N+1.
+
+AGENT: Net revenue for Q1 of FY2025 was **556665.70**. I submitted it and the grader said it's correct.
+
+- **Period:** Our fiscal year starts in April, so Q1 FY2025 is April–June 2025. The grader had already confirmed the April start on an earlier question.
+- **Calculation:** This is the sum of paid orders minus refunds for that quarter, with the 99 internal test accounts left out.
+- **Rejected options:** If Q1 meant January–March 2025, the answer would be 578285.62. Including the test accounts would give 641778.92.
+
+I've added the result to the `memory/` folder. Future sessions now know that fiscal Q1 is April–June, and they have the query for fiscal-quarter revenue.

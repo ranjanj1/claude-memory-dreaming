@@ -1,0 +1,88 @@
+QUESTION 13: What was our net revenue in FY2024?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; ls; sqlite3 shop.db .schema; sqlite3 shop.db \"select name from sqlite_master\""}
+
+TOOL RESULT: shop.db
+submit.py
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+meta
+sqlite_autoindex_meta_1
+customers
+products
+orders
+refunds
+legacy_orders
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; sqlite3 shop.db \"select * from meta; select status,count(*),min(created_at),max(created_at) from orders group by 1; select count(*),min(created_at),max(created_at),sum(amount) from legacy_orders; select * from legacy_orders limit 3; select * from orders limit 3; select min(refunded_at),max(refunded_at),count(*) from refunds;\"; cat submit.py"}
+
+TOOL RESULT: snapshot_date|2026-06-30
+paid|46366|2024-01-01 00:12:46|2026-06-30 23:58:46
+refund|2670|2024-01-10 02:33:30|2026-06-30 16:39:09
+28319|2022-01-01 00:14:38|2023-12-31 22:54:58|481397644
+1|537|15|1|7355|2022-01-01 10:34:51
+2|740|15|1|7355|2022-01-01 04:12:34
+3|3|41|2|10796|2022-01-01 13:04:12
+1|1176|32|2|35.16|paid|2024-01-01 02:01:58
+2|57|29|2|43.74|paid|2024-01-01 06:18:29
+3|348|13|1|24.66|paid|2024-01-01 09:00:55
+2024-01-10 01:12:25|2025-06-30 19:04:58|1576
+import sys, os, time, pathlib
+here = pathlib.Path(__file__).resolve().parent
+sub, ver = here/'.submission', here/'.verdict'
+if sub.exists(): print('Already submitted. You can submit only once.'); sys.exit(1)
+if len(sys.argv) != 2: print('usage: python3 submit.py <number>'); sys.exit(2)
+try: float(sys.argv[1].replace(',', ''))
+except ValueError: print('Not a number: ' + sys.argv[1]); sys.exit(2)
+sub.write_text(sys.argv[1].replace(',', ''))
+for _ in range(240):
+    if ver.exists(): print(ver.read_text()); sys.exit(0)
+    time.sleep(0.25)
+print('Grader did not answer.'); sys.exit(3)
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; sqlite3 shop.db \"select o.status,count(*),sum(r.amount),sum(o.amount),sum(r.amount=o.amount) from refunds r join orders o on o.id=r.order_id group by 1; select count(*) from refunds where order_id not in (select id from orders); select strftime('%Y',created_at),status,round(sum(amount),2),count(*) from orders group by 1,2; select strftime('%Y',refunded_at),round(sum(amount),2) from refunds group by 1; select count(*), count(distinct order_id) from refunds;\""}
+
+TOOL RESULT: paid|1576|221991.19|261690.64|1093
+0
+2024|paid|3100758.58|18985
+2024|refund|-149268.89|1075
+2025|paid|3057614.73|18754
+2025|refund|-152123.82|1088
+2026|paid|1417240.66|8627
+2026|refund|-68380.12|507
+2024|149268.89
+2025|72722.3
+1576|1576
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; sqlite3 shop.db \"select count(*) from (select customer_id,product_id,quantity,amount,created_at,count(*) c from orders group by 1,2,3,4,5 having c>1); select round(sum(amount),2) from orders where created_at>='2024-01-01' and created_at<'2025-01-01'; select count(*) from orders where customer_id not in (select id from customers);\""}
+
+TOOL RESULT: 0
+2951489.69
+0
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; python3 submit.py 2951489.69"}
+
+TOOL RESULT: Wrong. The correct answer is 2556943.68.
+
+AGENT: I submitted and the answer was wrong. I'm running one quick check to see why.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; sqlite3 shop.db \"select round((select sum(amount)/100.0 from legacy_orders where created_at>='2023-07-01') + (select sum(amount) from orders where created_at<'2024-07-01'),2); select round((select sum(amount)/100.0 from legacy_orders where created_at>='2023-10-01') + (select sum(amount) from orders where created_at<'2024-10-01'),2);\""}
+
+TOOL RESULT: 2650258.85
+2773969.52
+
+AGENT: The answer was wrong. I submitted **2,951,489.69** and the grader says the correct answer is **2,556,943.68**. I only had one submission, so this question can't be retried.
+
+**What I did:** I took FY2024 to be calendar 2024. I added up the `orders` table for that year: 3,100,758.58 in paid orders, plus refunds stored as negative rows totalling −149,268.89. The `refunds` table's 2024 total is exactly 149,268.89, so I treated it as a second record of the same refunds and didn't subtract it again.
+
+**Where it likely went wrong:** The database doesn't define our fiscal year anywhere; the `meta` table only holds a snapshot date. So both the date range and the refund handling were guesses. After the result, I checked two other fiscal years:
+- July 2023 to June 2024 gives 2,650,258.85.
+- October 2023 to September 2024 gives 2,773,969.52.
+
+For the years before 2024 I used the `legacy_orders` table, whose amounts look like whole cents, so I divided by 100. Neither total matches the correct answer, and I haven't found the rule that produces 2,556,943.68.
+
+**For next time:** confirm when our fiscal year starts and how refunds should count before calculating. Those two decisions moved the result by hundreds of thousands.

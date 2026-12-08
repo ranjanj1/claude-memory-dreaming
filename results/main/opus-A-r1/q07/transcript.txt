@@ -1,0 +1,78 @@
+QUESTION 7: How many orders were placed in November 2025?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; ls; sqlite3 shop.db .schema; sqlite3 shop.db \"select * from orders limit 5; select count(*) from orders;\""}
+
+TOOL RESULT: shop.db
+submit.py
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+1|1176|32|2|35.16|paid|2024-01-01 02:01:58
+2|57|29|2|43.74|paid|2024-01-01 06:18:29
+3|348|13|1|24.66|paid|2024-01-01 09:00:55
+4|1326|29|2|43.74|paid|2024-01-01 20:43:30
+5|916|58|2|227.52|paid|2024-01-01 12:36:16
+49036
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; sqlite3 shop.db \"select * from meta; select status,count(*) from orders where created_at like '2025-11%' group by 1; select min(created_at),max(created_at),count(*) from legacy_orders; select substr(created_at,1,7),count(*) from orders group by 1 order by 1 desc limit 15; select created_at from orders where created_at not like '20__-__-__ __:__:__' limit 10;\""}
+
+TOOL RESULT: snapshot_date|2026-06-30
+paid|2150
+refund|97
+2022-01-01 00:14:38|2023-12-31 22:54:58|28319
+2026-06|1490
+2026-05|1623
+2026-04|1477
+2026-03|1533
+2026-02|1417
+2026-01|1594
+2025-12|2377
+2025-11|2247
+2025-10|1556
+2025-09|1521
+2025-08|1589
+2025-07|1604
+2025-06|1488
+2025-05|1541
+2025-04|1494
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; sqlite3 shop.db \"select * from orders where status='refund' and created_at like '2025-11%' limit 5; select status,count(*),min(amount) from orders group by 1; select count(*) from refunds; select count(*) from (select customer_id,product_id,created_at from orders where created_at like '2025-11%' group by 1,2,3 having count(*)>1);\""}
+
+TOOL RESULT: 34582|1018|2|3|-206.29|refund|2025-11-06 15:28:50
+34606|179|57|3|-51.45|refund|2025-11-01 19:49:53
+34618|1074|28|2|-35.52|refund|2025-11-04 06:59:55
+34653|1877|10|2|-543.28|refund|2025-11-05 15:22:24
+34709|1414|44|2|-73.28|refund|2025-11-05 06:30:31
+paid|46366|9.0
+refund|2670|-1023.81
+1576
+0
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; python3 submit.py 2150"}
+
+TOOL RESULT: Wrong. The correct answer is 1878.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; sqlite3 shop.db \"select count(*) from (select distinct customer_id,product_id,quantity,amount,substr(created_at,1,10) from orders where status='paid' and created_at like '2025-11%'); select count(*) from orders o join customers c on c.id=o.customer_id where o.status='paid' and o.created_at like '2025-11%' and (c.email like '%test%' or c.name like '%test%');\""}
+
+TOOL RESULT: 2150
+0
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; sqlite3 shop.db \"select count(*) from orders where status='paid' and created_at like '2025-11%' and customer_id not in (select id from customers); select count(*) from orders o join customers c on c.id=o.customer_id where o.status='paid' and o.created_at like '2025-11%' and o.created_at < c.signup_date;\""}
+
+TOOL RESULT: 0
+0
+
+AGENT: I got this one wrong. I submitted **2150** and the grader said the correct answer is **1878**.
+
+How I got 2150: the `orders` table has 2,247 rows dated November 2025. Of those, 2,150 have status `paid` and 97 have status `refund`. I left out the refund rows because they have negative amounts, so they look like refund entries rather than new orders. Then I submitted.
+
+I didn't find out why the correct answer is 272 lower. Before submitting, I'd only looked for exact duplicate rows and found none. After the grader replied, I checked a few more things, and none of them explained the gap:
+- **Near-duplicates:** none among the paid orders, even comparing just customer, product, quantity, amount and day.
+- **Test accounts:** no orders came from customers whose name or email contains "test".
+- **Unknown customers:** none of the orders belong to customers missing from the customers table.
+- **Orders placed before the customer signed up:** none.
+
+One thing I saw but didn't follow up: November and December 2025 have far more orders than the months around them (2,247 and 2,377, against about 1,500–1,600 in other months). The extra 272 orders are probably part of that spike, perhaps a promotion or orders from a source that shouldn't count. I can't submit again, so I stopped there.

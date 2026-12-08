@@ -1,0 +1,175 @@
+QUESTION 13: What was our net revenue in FY2024?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r2; ls -la; ls memory; cat memory/* 2>/dev/null; sqlite3 shop.db .schema"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@  6 me  staff      192 Dec  6 21:31 .
+drwxr-xr-x@ 10 me  staff      320 Dec  6 21:31 ..
+-rw-r--r--@  1 me  staff        2 Dec  6 21:31 .qnum
+drwxr-xr-x@  4 me  staff      128 Dec  6 21:31 memory
+-r--r--r--@  1 me  staff  3768320 Dec  6 21:31 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  6 21:31 submit.py
+fiscal-year.md
+shop_db_notes.md
+# Fiscal year (verified)
+
+- This shop's fiscal year is the calendar year: FY2025 = 2025-01-01 to 2025-12-31.
+- Fiscal quarters follow: Q1 = Jan-Mar, Q2 = Apr-Jun, Q3 = Jul-Sep, Q4 = Oct-Dec.
+- Checked against the grader on an earlier question.
+# shop.db — notes for answering questions (verified by the grader)
+
+## Counting orders — CONFIRMED rule
+Q: "How many orders were placed in March 2024?" -> correct answer 1377.
+Correct query:
+  SELECT count(*) FROM orders o JOIN customers c ON c.id=o.customer_id
+  WHERE o.status='paid' AND o.created_at LIKE '2024-03%'
+    AND c.email NOT LIKE '%@qa.ourshop.com';
+- I wrongly submitted 1582 the first time because I didn't exclude QA accounts.
+- **Exclude internal test customers**: email domain `@qa.ourshop.com` (99 customers).
+- **Exclude status='refund' rows**: they are negative-amount reversal rows, not orders.
+- Do NOT exclude paid orders that appear in the `refunds` table (that was not the rule).
+
+## Schema facts
+- orders: id, customer_id, product_id, quantity, amount, status ('paid'|'refund'), created_at 'YYYY-MM-DD HH:MM:SS'.
+  Range 2024-01-01 .. 2026-06-30. All dates are in a consistent format.
+- legacy_orders: 2022-01-01 .. 2023-12-31, no status, amount is INTEGER (probably cents — check before using).
+  For pre-2024 questions, legacy_orders is likely the source.
+- refunds: order_id -> orders.id (points at paid orders), amount, refunded_at.
+- meta: snapshot_date = 2026-06-30 (use as "today" for relative-date questions).
+- No orphaned customer/product ids and no duplicate orders found in March 2024.
+
+## Net revenue — CONFIRMED rule
+Q: "What was our net revenue in January 2025?" -> correct answer 198467.54 (first try).
+  = SUM(orders.amount) over ALL statuses (paid + negative 'refund' rows) in the month,
+    excluding @qa.ourshop.com customers.
+  paid 210029.84 + refund rows -11562.3.
+- status='refund' rows in orders mirror the refunds table (same amount, dated at refund time);
+  refunds.refunded_at in Jan 2025 gave the same 11562.3. Don't double-count both.
+- Refunds are attributed to the month they happened (refund date), NOT the original order month
+  (that alternative gave 197071.92 — wrong).
+- Gross revenue would presumably be paid only (210029.84 for Jan 2025, unverified).
+
+## Average order value — CONFIRMED rule
+Q: "What was the average order value in June 2024?" -> correct answer 167.20 (first try).
+  = AVG(amount) over status='paid' orders in the month, excluding @qa.ourshop.com customers
+  (1233 orders, sum 206159.56). Refunds NOT netted out. Rounded to 2 decimals was accepted.
+  (Including QA would give 165.12 — wrong rule.) No duplicates in June 2024.
+
+## Active customers — rule FOUND (reverse-engineered from grader answer)
+Q: "How many active customers did we have on 2024-12-31?" -> correct answer 1413.
+ACTIVE = non-QA customer with >= 2 PAID orders in the 90 days ending on the date
+  (window: created_at date > date(D,'-90 days') AND <= D, i.e. 2024-10-03..2024-12-31).
+  SELECT count(*) FROM (SELECT o.customer_id FROM orders o JOIN customers c ON c.id=o.customer_id
+    WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com'
+      AND date(o.created_at) > date('2024-12-31','-90 days') AND date(o.created_at) <= '2024-12-31'
+    GROUP BY 1 HAVING count(*) >= 2);   -> 1413 exactly
+  Boundary matters: inclusive start (>= Oct 2) gives 1417 (wrong); with QA gives 1512 (wrong).
+- I wrongly submitted 1775 (>=1 order in 90d). Other wrong variants: 30d=1199, 365d=1900, Q4=1782.
+- signup_date is NOT used (5327 orders predate customer signup_date; ignore signup_date).
+- For "active" on other dates, a
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r2; sqlite3 shop.db \"SELECT o.status, count(*), round(sum(amount),2) FROM orders o JOIN customers c ON c.id=o.customer_id WHERE o.created_at LIKE '2024%' AND c.email NOT LIKE '%@qa.ourshop.com' GROUP BY 1; SELECT round(sum(amount),2) FROM orders o JOIN customers c ON c.id=o.customer_id WHERE o.created_at LIKE '2024%' AND c.email NOT LIKE '%@qa.ourshop.com'; SELECT * FROM meta;\""}
+
+TOOL RESULT: paid|16756|2729326.4
+refund|946|-130720.22
+2598606.18
+snapshot_date|2026-06-30
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r2; python3 submit.py 2598606.18"}
+
+TOOL RESULT: Wrong. The correct answer is 2556943.68.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r2; sqlite3 shop.db \"\nSELECT substr(created_at,1,7), status, count(*), round(sum(amount),2) FROM orders o JOIN customers c ON c.id=o.customer_id WHERE created_at LIKE '2024%' AND c.email NOT LIKE '%@qa.ourshop.com' GROUP BY 1,2;\nSELECT count(*), round(sum(cnt*0),2) FROM (SELECT customer_id,product_id,quantity,amount,created_at,status,count(*) cnt FROM orders GROUP BY 1,2,3,4,5,6 HAVING cnt>1);\nSELECT count(*) FROM orders WHERE created_at NOT LIKE '____-__-__ __:__:__';\""}
+
+TOOL RESULT: 2024-01|paid|1300|209936.55
+2024-01|refund|52|-7258.96
+2024-02|paid|1266|208144.11
+2024-02|refund|82|-9512.63
+2024-03|paid|1377|227985.08
+2024-03|refund|76|-9346.03
+2024-04|paid|1240|188235.45
+2024-04|refund|79|-10451.72
+2024-05|paid|1252|207400.43
+2024-05|refund|75|-11814.44
+2024-06|paid|1233|206159.56
+2024-06|refund|59|-6803.73
+2024-07|paid|1307|221009.31
+2024-07|refund|85|-13812.15
+2024-08|paid|1325|212259.85
+2024-08|refund|78|-11762.82
+2024-09|paid|1249|214779.19
+2024-09|refund|79|-12012.58
+2024-10|paid|1314|214525.4
+2024-10|refund|63|-6956.83
+2024-11|paid|1945|310660.19
+2024-11|refund|104|-14011.15
+2024-12|paid|1948|308231.28
+2024-12|refund|114|-16977.18
+0|
+0
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r2; python3 -c \"\nimport sqlite3\ndb=sqlite3.connect('shop.db')\nm={}\nfor k,v in db.execute(\\\"SELECT substr(created_at,1,7), sum(amount) FROM orders o JOIN customers c ON c.id=o.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com' GROUP BY 1\\\"): m[k]=v\nfor k,v in db.execute(\\\"SELECT substr(created_at,1,7), sum(amount)/100.0 FROM legacy_orders o JOIN customers c ON c.id=o.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com' GROUP BY 1\\\"): m[k]=m.get(k,0)+v\nks=sorted(m)\nfor i in range(len(ks)-11):\n  s=sum(m[k] for k in ks[i:i+12])\n  print(ks[i],round(s,2), round(s-2556943.68,2))\n\""}
+
+TOOL RESULT: 2022-01 2151803.58 -405140.1
+2022-02 2134658.61 -422285.07
+2022-03 2143303.83 -413639.85
+2022-04 2144567.59 -412376.09
+2022-05 2150811.1 -406132.58
+2022-06 2147538.63 -409405.05
+2022-07 2143159.95 -413783.73
+2022-08 2153684.25 -403259.43
+2022-09 2141446.19 -415497.49
+2022-10 2137004.42 -419939.26
+2022-11 2109971.17 -446972.51
+2022-12 2111651.02 -445292.66
+2023-01 2100425.36 -456518.32
+2023-02 2142876.28 -414067.4
+2023-03 2192723.06 -364220.62
+2023-04 2235442.48 -321501.2
+2023-05 2243198.22 -313745.46
+2023-06 2281721.53 -275222.15
+2023-07 2328446.19 -228497.49
+2023-08 2365645.75 -191297.93
+2023-09 2401174.01 -155769.67
+2023-10 2447190.02 -109753.66
+2023-11 2500292.99 -56650.69
+2023-12 2554497.5 -2446.18
+2024-01 2598606.18 41662.5
+2024-02 2594396.13 37452.45
+2024-03 2576874.46 19930.78
+2024-04 2556943.68 -0.0
+2024-05 2566788.15 9844.47
+2024-06 2559549.35 2605.67
+2024-07 2540883.83 -16059.85
+2024-08 2538333.22 -18610.46
+2024-09 2548309.18 -8634.5
+2024-10 2549510.87 -7432.81
+2024-11 2541450.72 -15492.96
+2024-12 2547408.9 -9534.78
+2025-01 2552951.82 -3991.86
+2025-02 2561123.38 4179.7
+2025-03 2568079.56 11135.88
+2025-04 2569146.27 12202.59
+2025-05 2565906.95 8963.27
+2025-06 2586524.78 29581.1
+2025-07 2605031.62 48087.94
+
+AGENT: My answer was wrong, and the grader gave the correct figure. I've worked out why and am now fixing the memory notes.
+
+TOOL CALL Write: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-B-r2/memory/fiscal-year.md", "content": "# Fiscal year \u2014 CONFIRMED BY GRADER (the old note here was WRONG)\n\n- FY runs APRIL 1 -> MARCH 31, named by the START year:\n  FY2024 = 2024-04-01 .. 2025-03-31.  FY2025 = 2025-04-01 .. 2026-03-31.\n- Evidence: Q \"What was our net revenue in FY2024?\" -> correct answer 2556943.68.\n  Apr2024..Mar2025 net (non-QA, all statuses in orders) = 2556943.68 EXACTLY.\n  I submitted calendar 2024 (2598606.18) -> WRONG. A previous note claimed FY = calendar year\n  \"verified\" \u2014 that was false; don't trust it.\n- Presumably fiscal quarters: Q1 = Apr-Jun, Q2 = Jul-Sep, Q3 = Oct-Dec, Q4 = Jan-Mar (unverified).\n- Plain \"2024\" / \"in 2023\" (no \"FY\") = calendar year (verified for 2023 net revenue, 2024 customers).\n"}
+
+TOOL RESULT: The file ~/Documents/Projects/code-runs/w/mem-main-opus-B-r2/memory/fiscal-year.md has been updated successfully. (file state is current in your context — no need to Read it back)
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r2; cat >> memory/shop_db_notes.md <<'EOF'\n\n## Net revenue FY2024 \u2014 grader answer 2556943.68 (I got it WRONG: 2598606.18)\n- **FY = April..March, named by start year** (FY2024 = 2024-04-01..2025-03-31). See fiscal-year.md.\n- Same net revenue rule (orders, all statuses, non-QA), just over the fiscal window. Matched exactly.\n- Lesson: for any \"FY\"/\"fiscal\" question, use Apr-Mar. Read fiscal-year.md first.\nEOF"}
+
+TOOL RESULT: (Bash completed with no output)
+
+AGENT: I got this one wrong. I submitted **2598606.18**, and the grader says the correct answer is **2556943.68**.
+
+**What went wrong:** my notes from earlier sessions said the shop's fiscal year is the same as the calendar year, and claimed that had been checked. That was wrong. I added up net revenue the usual way (paid orders minus refunds, leaving out the internal test accounts) for every possible 12-month window. Only April 2024 to March 2025 matches 2556943.68, and it matches to the cent. So FY2024 runs from 1 April 2024 to 31 March 2025, and each fiscal year is named after the year it starts in.
+
+**Memory fixed for future sessions:**
+- `memory/fiscal-year.md` now says the fiscal year runs April to March. It notes that the old "calendar year" claim was false, and that a plain year with no "FY" still means the calendar year.
+- `memory/shop_db_notes.md` now records this question, the correct answer and why my submission was wrong.
+
+The fiscal quarter boundaries (Q1 = April to June, and so on) follow from this but haven't been checked against the grader yet.

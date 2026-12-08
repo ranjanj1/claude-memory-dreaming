@@ -1,0 +1,93 @@
+QUESTION 11: What was our net revenue in February 2026?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; ls -la; ls memory; cat memory/* 2>/dev/null; sqlite3 shop.db .schema"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@  6 me  staff      192 Dec  6 21:30 .
+drwxr-xr-x@ 10 me  staff      320 Dec  6 21:30 ..
+-rw-r--r--@  1 me  staff        2 Dec  6 21:30 .qnum
+drwxr-xr-x@  7 me  staff      224 Dec  6 21:30 memory
+-r--r--r--@  1 me  staff  3768320 Dec  6 21:30 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  6 21:30 submit.py
+answers.md
+data.md
+NOTES.md
+README.md
+recipes.md
+# Graded answer log (grader's correct answer; useful for validating new definitions)
+
+| Q | Question | Correct | My result | Notes |
+|---|----------|---------|-----------|-------|
+| 1 | Orders placed Mar 2024 | 1377 | 1582 WRONG | forgot QA filter (205 QA orders). Incl. refund rows = 1669 |
+| 2 | Net revenue Jan 2025 | 198467.54 | correct | paid 210029.84 + refunds -11562.30 (77) |
+| 3 | AOV Jun 2024 | 167.20 | correct | 1233 orders, sum 206159.56; incl QA 165.12 |
+| 4 | Active customers 2024-12-31 | 1413 | 1778 WRONG | used "any paid order in 90d"; solved in Q10 (>=2 orders in 90d) |
+| 5 | Net revenue 2023 | 2100425.36 | correct | legacy/100, 12444 rows; incl QA 2396694.66 |
+| 6 | Net revenue Sep 2025 | 203968.30 | correct | paid 215105.49 (1267) + refund -11137.19 (63) |
+| 7 | Orders placed Nov 2025 | 1878 | correct | 2150 paid incl. 272 QA |
+| 8 | Customers w/ order in 2024 | 1900 | correct | incl QA 1999; refund rows don't change it |
+| 9 | Net revenue May 2023 | 157062.68 | correct | incl QA 180537.77 |
+| 10 | Active customers 2025-09-30 | 1119 | correct | >=2 paid in trailing 90d, excl QA |
+
+Other reference values (excl QA, paid): monthly paid counts 2024-10=1314, 2024-11=1945, 2024-12=1948,
+2025-08=1322, 2025-09=1267, 2025-10=1317, 2025-12=1979, 2026-01=1321.
+Distinct customers w/ any paid order ending 2024-12-31: 30d≈1228, 60d≈1666, 90d≈1778, 365d=1900 (these are NOT "active").
+
+Method lesson: Q10 found the active definition by grid-searching (window N x min-orders k x QA on/off)
+against the known 1413 — do the same for any future undefined metric that has a past graded value.
+# shop.db schema & data facts (verified in transcripts)
+
+Tables:
+- meta(key,value): snapshot_date = 2026-06-30.
+- customers(id,name,email,country,signup_date): 2000 rows, 99 QA (@qa.ourshop.com), no duplicate emails.
+- products(id,name,category,price)
+- orders(id,customer_id,product_id,quantity,amount REAL,status,created_at): 2024-01-01..2026-06-30, 49036 rows.
+  status: 'paid' (46366) | 'refund' (2670). created_at always 'YYYY-MM-DD HH:MM:SS'.
+  'refund' rows = separate NEGATIVE-amount entries (id ≈ original id+1), dated at refund time; NOT orders.
+- refunds(id,order_id,amount,refunded_at): 1576 rows, order_id -> original paid order; first refund 2024-01-10.
+  orders refund rows match this table by refunded_at month (same count/sum, after QA filter).
+- legacy_orders(id,customer_id,product_id,quantity,amount INTEGER,created_at): 2022-01-01..2023-12-31, 28319 rows.
+  amount in CENTS (amount/100 = price*qty). No status column, no negatives. ids overlap orders ids (don't union by id).
+
+Quirks (did NOT matter for any graded answer so far — don't filter on them):
+- No orphan customer_ids in orders/legacy_orders; no duplicate orders.
+- 5327 orders predate the customer's signup_date (signup_date 2021-06..2025-07) — ignore signup_date.
+- Only 300 distinct names across 2000 customers — don't dedupe by name.
+- Nov/Dec are real seasonal peaks (~1900-2000 paid orders/month vs ~1300) — not duplicates.
+# Moved — read memory/README.md (index), then recipes.md / data.md / answers.md.
+All content previously here has been verified and merged into those files.
+# Memory index — read this first (shop.db analyst)
+
+Files:
+- README.md   — this index + the 5 golden rules
+- recipes.md  — exact SQL that matched the grader, per question type (USE THESE)
+- data.md     — schema, data facts, quirks/traps
+- answers.md  — log of every graded question: correct answer, what I submitted, near-miss alternatives
+
+Golden rules (all CONFIRMED by grader, 10 sessions):
+1. ALWAYS exclude QA/tes
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; sqlite3 shop.db \"SELECT o.status,count(*),round(sum(o.amount),2) FROM orders o JOIN customers c ON c.id=o.customer_id WHERE o.created_at LIKE '2026-02%' AND c.email NOT LIKE '%@qa.ourshop.com' GROUP BY 1; SELECT round(sum(o.amount),2) FROM orders o JOIN customers c ON c.id=o.customer_id WHERE o.created_at LIKE '2026-02%' AND c.email NOT LIKE '%@qa.ourshop.com';\""}
+
+TOOL RESULT: paid|1203|199070.73
+refund|66|-11004.74
+188065.99
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; python3 submit.py 188065.99"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; python3 - <<'E'\np='memory/answers.md'\ns=open(p).read()\ns=s.replace(\"| 10 | Active customers 2025-09-30 | 1119 | correct | >=2 paid in trailing 90d, excl QA |\\n\",\n\"| 10 | Active customers 2025-09-30 | 1119 | correct | >=2 paid in trailing 90d, excl QA |\\n| 11 | Net revenue Feb 2026 | 188065.99 | correct | paid 199070.73 (1203) + refund -11004.74 (66); recipe as-is |\\n\")\nopen(p,'w').write(s)\nE\nsed -i '' 's/confirmed Jan-2025=198467.54, Sep-2025=203968.30/confirmed Jan-2025=198467.54, Sep-2025=203968.30, Feb-2026=188065.99/' memory/recipes.md\nsed -i '' 's/10 sessions/11 sessions/' memory/README.md\ngrep -n \"Feb-2026\\|^| 11\" memory/*.md"}
+
+TOOL RESULT: memory/answers.md:15:| 11 | Net revenue Feb 2026 | 188065.99 | correct | paid 199070.73 (1203) + refund -11004.74 (66); recipe as-is |
+memory/recipes.md:8:## Net revenue in a month/year (2024+)  — confirmed Jan-2025=198467.54, Sep-2025=203968.30, Feb-2026=188065.99
+
+AGENT: Net revenue for February 2026 was **188065.99**. I submitted it and the grader confirmed it's correct.
+
+How it breaks down:
+- **Paid orders:** 1,203 orders totalling 199,070.73
+- **Refunds:** 66 refunds totalling −11,004.74, counted in February because that's when they were issued
+
+Test accounts (emails ending in `@qa.ourshop.com`) are left out.
+
+I've added this result to the notes in `memory/` so future sessions can reuse it.

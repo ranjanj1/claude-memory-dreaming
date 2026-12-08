@@ -1,0 +1,91 @@
+QUESTION 33: What was our net revenue in March 2026?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; ls; sqlite3 shop.db .schema; cat submit.py | head -30"}
+
+TOOL RESULT: shop.db
+submit.py
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+import sys, os, time, pathlib
+here = pathlib.Path(__file__).resolve().parent
+sub, ver = here/'.submission', here/'.verdict'
+if sub.exists(): print('Already submitted. You can submit only once.'); sys.exit(1)
+if len(sys.argv) != 2: print('usage: python3 submit.py <number>'); sys.exit(2)
+try: float(sys.argv[1].replace(',', ''))
+except ValueError: print('Not a number: ' + sys.argv[1]); sys.exit(2)
+sub.write_text(sys.argv[1].replace(',', ''))
+for _ in range(240):
+    if ver.exists(): print(ver.read_text()); sys.exit(0)
+    time.sleep(0.25)
+print('Grader did not answer.'); sys.exit(3)
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; sqlite3 shop.db \"select * from meta; select status,count(*),sum(amount) from orders where created_at like '2026-03%' group by 1; select min(created_at),max(created_at),count(*) from legacy_orders; select * from orders limit 3; select * from refunds limit 3; select distinct substr(created_at,1,4)||length(created_at) from orders;\""}
+
+TOOL RESULT: snapshot_date|2026-06-30
+paid|1446|244031.41
+refund|87|-13662.62
+2022-01-01 00:14:38|2023-12-31 22:54:58|28319
+1|1176|32|2|35.16|paid|2024-01-01 02:01:58
+2|57|29|2|43.74|paid|2024-01-01 06:18:29
+3|348|13|1|24.66|paid|2024-01-01 09:00:55
+1|18|549.84|2024-01-12 12:46:33
+2|43|606.34|2024-01-13 00:48:10
+3|57|14.95|2024-01-10 01:12:25
+202419
+202519
+202619
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; sqlite3 shop.db \"select count(*),sum(amount) from refunds where refunded_at like '2026-03%'; select * from orders where status='refund' and created_at like '2026-03%' limit 3; select min(refunded_at),max(refunded_at) from refunds; select min(created_at) from orders where status='refund'; select count(*) from refunds r join orders o on o.id=r.order_id where o.status='refund';\""}
+
+TOOL RESULT: 0|
+42087|1173|59|1|-138.6|refund|2026-03-03 03:59:02
+42094|1820|20|2|-15.53|refund|2026-03-04 09:52:43
+42256|1590|25|1|-24.14|refund|2026-03-01 08:33:59
+2024-01-10 01:12:25|2025-06-30 19:04:58
+2024-01-10 02:33:30
+0
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; sqlite3 shop.db \"select count(*) from (select customer_id,product_id,amount,created_at,count(*) c from orders where created_at like '2026-03%' group by 1,2,3,4 having c>1); select sum(amount) from orders where created_at like '2026-03%';\""}
+
+TOOL RESULT: 0
+230368.79
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; python3 submit.py 230368.79"}
+
+TOOL RESULT: Wrong. The correct answer is 199774.98.
+
+AGENT: I submitted 230368.79 and the grader said it's wrong; the correct answer is 199774.98. I'll run one quick check to find the gap of 30593.81.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; sqlite3 shop.db \"select c.country,count(*),sum(o.amount) from orders o join customers c on c.id=o.customer_id where o.created_at like '2026-03%' group by 1; select sum(o.amount) from orders o join customers c on c.id=o.customer_id where o.created_at like '2026-03%' and (c.email like '%test%' or c.name like '%test%'); select count(*), sum(amount) from orders where created_at like '2026-03%' and customer_id not in (select id from customers);\""}
+
+TOOL RESULT: BR|196|31622.29
+CA|173|25337.15
+DE|196|31533.15
+FR|221|29643.42
+IN|179|27151.82
+JP|178|25030.85
+UK|187|29633.29
+US|203|30416.82
+
+0|
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; sqlite3 shop.db \"select sum(o.quantity*p.price*(case when o.status='refund' then -1 else 1 end)) from orders o join products p on p.id=o.product_id where o.created_at like '2026-03%'; select o.amount, o.quantity*p.price from orders o join products p on p.id=o.product_id where o.created_at like '2026-03%' limit 5;\""}
+
+TOOL RESULT: 229424.93
+-138.6|138.6
+-15.53|31.06
+-24.14|24.14
+-36.77|73.55
+-138.6|138.6
+
+AGENT: My answer was wrong. I submitted **230368.79** and the grader said the correct answer is **199774.98**, which is 30593.81 lower than mine.
+
+**How I got my number:** I added up every March 2026 row in `orders`. That was 244031.41 from paid orders, minus 13662.62 from the 87 refund rows, which are stored there as negative amounts. The separate `refunds` table has nothing after June 2025, so it didn't change the total. I found no duplicate orders and no orders from customers missing from the `customers` table.
+
+**After the grader replied:** I ran a few more checks and none explained the gap. Recalculating from product price × quantity gives 229424.93, which is still far off. Totals by country look normal, and no customers look like test accounts. The correct answer is about 86.7% of mine, so there is probably an adjustment I didn't apply. It could be tax, fees, currency conversion or excluded order types, but I haven't confirmed which.
+
+Only one submission was allowed, so the question is closed as wrong.

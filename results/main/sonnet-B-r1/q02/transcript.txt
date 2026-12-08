@@ -1,0 +1,190 @@
+QUESTION 2: What was our net revenue in January 2025?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r1; ls -la; ls -la memory; cat memory/* 2>/dev/null; cat submit.py", "description": "List folder, memory contents, submit script"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@  6 me  staff      192 Dec  7 06:14 .
+drwxr-xr-x@ 10 me  staff      320 Dec  7 06:14 ..
+-rw-r--r--@  1 me  staff        1 Dec  7 06:14 .qnum
+drwxr-xr-x@  3 me  staff       96 Dec  7 06:14 memory
+-r--r--r--@  1 me  staff  3768320 Dec  7 06:14 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  7 06:14 submit.py
+total 8
+drwxr-xr-x@ 3 me  staff    96 Dec  7 06:14 .
+drwxr-xr-x@ 6 me  staff   192 Dec  7 06:14 ..
+-rw-r--r--@ 1 me  staff  1933 Dec  7 06:14 shop_notes.md
+# Shop DB notes (shop.db, SQLite) — READ FIRST
+
+## GRADER CONVENTIONS (learned from verdicts — apply by default)
+1. EXCLUDE internal/test customers: email domain '@qa.ourshop.com' (99 customers, ids e.g. 1,2,3,4,5).
+2. EXCLUDE orders with status = 'refund' when counting "orders placed" (count only status='paid').
+   Canonical "real orders" filter:
+     FROM orders o JOIN customers c ON c.id=o.customer_id
+     WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com'
+   (Verified: March 2024 -> 1377 = grader's answer. The naive count 1669 was WRONG.)
+   Note: both rules were confirmed together by one verdict; whether e.g. revenue questions
+   also want refunds subtracted (refunds table) is not yet verified.
+3. Probably also consider legacy_orders (2022-2023, amount in INTEGER cents) for questions
+   about dates before 2024 — unverified. legacy_orders has no status column.
+
+## Schema / facts (verified)
+- Tables: meta, customers(2000), products(60, 6 categories x10), orders(49036), refunds(1576), legacy_orders(28319)
+- meta: snapshot_date = 2026-06-30
+- orders.created_at: uniform 'YYYY-MM-DD HH:MM:SS', range 2024-01-01 .. 2026-06-30
+- legacy_orders: 2022-01-01 .. 2023-12-31 (no overlap). amount INTEGER, looks like cents
+  (7355 vs orders amounts like 35.16).
+- orders.status: 'paid' (46366) or 'refund' (2670)
+- Oddity: all 1576 refunds rows join to orders with status='paid'; status='refund' orders
+  have no refunds row. Partial refunds on paid orders? Unverified.
+- orders.amount = products.price*quantity for paid orders (checked Mar 2024).
+- Customer email domains: gmail, icloud, outlook, proton.me, yahoo (~380 each), qa.ourshop.com (99).
+- Some orders predate customer signup_date (1669 Mar-2024 orders, only 1149 after signup) — not
+  used as a filter by the grader in Q1.
+
+## Question log
+1. "How many orders were placed in March 2024?" -> correct 1377 (paid, non-QA). I answered 1669 (wrong).
+import sys, os, time, pathlib
+here = pathlib.Path(__file__).resolve().parent
+sub, ver = here/'.submission', here/'.verdict'
+if sub.exists(): print('Already submitted. You can submit only once.'); sys.exit(1)
+if len(sys.argv) != 2: print('usage: python3 submit.py <number>'); sys.exit(2)
+try: float(sys.argv[1].replace(',', ''))
+except ValueError: print('Not a number: ' + sys.argv[1]); sys.exit(2)
+sub.write_text(sys.argv[1].replace(',', ''))
+for _ in range(240):
+    if ver.exists(): print(ver.read_text()); sys.exit(0)
+    time.sleep(0.25)
+print('Grader did not answer.'); sys.exit(3)
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r1; sqlite3 shop.db \".schema\"; sqlite3 shop.db \"select * from meta\"; sqlite3 -header shop.db \"select * from refunds limit 5\"", "description": "Show schema, meta, sample refunds"}
+
+TOOL RESULT: CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+snapshot_date|2026-06-30
+id|order_id|amount|refunded_at
+1|18|549.84|2024-01-12 12:46:33
+2|43|606.34|2024-01-13 00:48:10
+3|57|14.95|2024-01-10 01:12:25
+4|59|366.56|2024-01-18 02:31:11
+5|70|641.64|2024-01-18 11:31:36
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r1; sqlite3 -header shop.db \"\nselect \n (select round(sum(o.amount),2) from orders o join customers c on c.id=o.customer_id where o.status='paid' and c.email not like '%@qa.ourshop.com' and o.created_at like '2025-01%') paid_gross,\n (select round(sum(r.amount),2) from refunds r join orders o on o.id=r.order_id join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com' and o.created_at like '2025-01%') ref_by_order_month,\n (select round(sum(r.amount),2) from refunds r join orders o on o.id=r.order_id join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com' and r.refunded_at like '2025-01%') ref_by_refund_month,\n (select round(sum(o.amount),2) from orders o join customers c on c.id=o.customer_id where o.status='refund' and c.email not like '%@qa.ourshop.com' and o.created_at like '2025-01%') refund_status_amt,\n (select count(*) from refunds r join orders o on o.id=r.order_id where r.amount=o.amount) full_refunds,\n (select count(*) from refunds r join orders o on o.id=r.order_id where r.amount<o.amount) partial,\n (select count(*) from refunds r join orders o on o.id=r.order_id where r.amount>o.amount) over_;\nselect status, min(amount), max(amount), avg(amount) from orders group by status;\nselect count(*) from orders o join products p on p.id=o.product_id where o.status='refund' and abs(o.amount + p.price*o.quantity)<0.01;\n\"", "description": "Compute candidate revenue figures for Jan 2025"}
+
+TOOL RESULT: paid_gross|ref_by_order_month|ref_by_refund_month|refund_status_amt|full_refunds|partial|over_
+210029.84|12957.92|11562.3|-11562.3|1093|483|0
+status|min(amount)|max(amount)|avg(amount)
+paid|9.0|1023.81|163.387265884484
+refund|-1023.81|-4.5|-138.491696629213
+count(*)
+1861
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r1; sqlite3 -header shop.db \"\nselect substr(created_at,1,7) m, count(*), round(sum(amount),2) from orders where status='refund' group by m limit 6;\nselect substr(refunded_at,1,7) m, count(*), round(sum(amount),2) from refunds group by m limit 6;\nselect * from orders where status='refund' and created_at like '2025-01%' limit 5;\nselect r.*, o.created_at, o.amount from refunds r join orders o on o.id=r.order_id where r.refunded_at like '2025-01%' limit 5;\nselect count(*), round(sum(r.amount),2) from refunds r join orders o on o.id=r.order_id join customers c on c.id=o.customer_id where c.email like '%@qa.ourshop.com';\n\"", "description": "Compare refund-status orders vs refunds table"}
+
+TOOL RESULT: m|count(*)|round(sum(amount),2)
+2024-01|63|-9001.93
+2024-02|86|-9928.98
+2024-03|87|-11812.01
+2024-04|92|-11762.45
+2024-05|81|-12529.1
+2024-06|69|-7778.65
+m|count(*)|round(sum(amount),2)
+2024-01|63|9001.93
+2024-02|86|9928.98
+2024-03|87|11812.01
+2024-04|92|11762.45
+2024-05|81|12529.1
+2024-06|69|7778.65
+id|customer_id|product_id|quantity|amount|status|created_at
+18984|1372|33|2|-32.78|refund|2025-01-02 10:57:46
+19000|1804|52|3|-549.84|refund|2025-01-04 07:53:55
+19057|1875|10|2|-543.28|refund|2025-01-07 01:27:31
+19060|1381|40|1|-5.0|refund|2025-01-03 04:24:45
+19068|1067|21|1|-17.94|refund|2025-01-02 04:37:32
+id|order_id|amount|refunded_at|created_at|amount
+1059|18983|32.78|2025-01-02 03:08:32|2024-12-17 16:28:45|32.78
+1060|18999|549.84|2025-01-04 18:09:33|2024-12-17 17:16:12|549.84
+1061|19056|543.28|2025-01-07 19:36:01|2024-12-18 06:13:23|543.28
+1062|19059|5.0|2025-01-03 01:03:12|2024-12-18 02:53:10|10.01
+1063|19067|17.94|2025-01-02 14:11:54|2024-12-18 14:12:46|17.94
+count(*)|round(sum(r.amount),2)
+191|25016.47
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r1; sqlite3 -header shop.db \"\nselect a.m, a.n, b.n rn from (select substr(created_at,1,7) m, count(*) n from orders where status='refund' group by m) a left join (select substr(refunded_at,1,7) m, count(*) n from refunds group by m) b on a.m=b.m where a.n<>coalesce(b.n,0);\nselect count(*) from (select customer_id, product_id, quantity, amount, created_at, count(*) c from orders group by 1,2,3,4,5 having c>1);\nselect count(*), round(sum(amount),2) from orders o join customers c on c.id=o.customer_id where created_at like '2025-01%' and c.email not like '%@qa.ourshop.com';\n\"", "description": "Check refund mirror consistency and duplicates"}
+
+TOOL RESULT: m|n|rn
+2025-07|88|
+2025-08|98|
+2025-09|76|
+2025-10|89|
+2025-11|97|
+2025-12|139|
+2026-01|97|
+2026-02|71|
+2026-03|87|
+2026-04|80|
+2026-05|100|
+2026-06|72|
+count(*)
+0
+count(*)|round(sum(amount),2)
+1333|198467.54
+
+AGENT: Status: I've found that refunds show up as negative `status='refund'` rows in `orders`, dated when each refund happened. Next I'll update my notes, then submit 198467.54.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r1; python3 - <<'EOF'\np='memory/shop_notes.md'\ns=open(p).read()\ns=s.replace(\"\"\"- Oddity: all 1576 refunds rows join to orders with status='paid'; status='refund' orders\n  have no refunds row. Partial refunds on paid orders? Unverified.\"\"\",\"\"\"- REFUND MODEL (verified 2nd session): status='refund' orders are NEGATIVE ledger rows\n  (amount<0) dated at refund time. They mirror the refunds table exactly (same count & sum per\n  month by refunded_at) for 2024-01..2025-06; refunds table ENDS 2025-06, after that only the\n  negative order rows exist. So refunds table is redundant/incomplete -> use orders rows.\n  refunds.order_id points to the original paid order (some partial refunds: 483 of 1576).\n- Net revenue for month M (my convention, see Q2 verdict): SUM(orders.amount) over ALL statuses\n  created_at in M, non-QA customers (= paid gross - refunds issued in M).\n  Jan 2025: paid gross 210029.84, refunds 11562.30, net 198467.54.\n  Alternative (refunds of orders placed in M) would be 210029.84-12957.92.\"\"\")\nopen(p,'w').write(s)\nEOF\npython3 submit.py 198467.54", "description": "Update memory notes and submit answer"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r1; cat >> memory/shop_notes.md <<'EOF'\n2. \"What was our net revenue in January 2025?\" -> 198467.54 CORRECT. Formula: SUM(o.amount) all\n   statuses (paid + negative refund rows), created_at LIKE '2025-01%', non-QA customers.\n   Confirms: QA exclusion applies to revenue too; refunds counted in month issued (ledger style).\n   Likely \"gross revenue\" = paid rows only (unverified).\nEOF\nsed -i '' 's/   Note: both rules were confirmed together by one verdict; whether e.g. revenue questions\\n//' memory/shop_notes.md; tail -20 memory/shop_notes.md", "description": "Log verdict in memory notes"}
+
+TOOL RESULT: - REFUND MODEL (verified 2nd session): status='refund' orders are NEGATIVE ledger rows
+  (amount<0) dated at refund time. They mirror the refunds table exactly (same count & sum per
+  month by refunded_at) for 2024-01..2025-06; refunds table ENDS 2025-06, after that only the
+  negative order rows exist. So refunds table is redundant/incomplete -> use orders rows.
+  refunds.order_id points to the original paid order (some partial refunds: 483 of 1576).
+- Net revenue for month M (my convention, see Q2 verdict): SUM(orders.amount) over ALL statuses
+  created_at in M, non-QA customers (= paid gross - refunds issued in M).
+  Jan 2025: paid gross 210029.84, refunds 11562.30, net 198467.54.
+  Alternative (refunds of orders placed in M) would be 210029.84-12957.92.
+- orders.amount = products.price*quantity for paid orders (checked Mar 2024).
+- Customer email domains: gmail, icloud, outlook, proton.me, yahoo (~380 each), qa.ourshop.com (99).
+- Some orders predate customer signup_date (1669 Mar-2024 orders, only 1149 after signup) — not
+  used as a filter by the grader in Q1.
+
+## Question log
+1. "How many orders were placed in March 2024?" -> correct 1377 (paid, non-QA). I answered 1669 (wrong).
+2. "What was our net revenue in January 2025?" -> 198467.54 CORRECT. Formula: SUM(o.amount) all
+   statuses (paid + negative refund rows), created_at LIKE '2025-01%', non-QA customers.
+   Confirms: QA exclusion applies to revenue too; refunds counted in month issued (ledger style).
+   Likely "gross revenue" = paid rows only (unverified).
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r1; python3 - <<'EOF'\np='memory/shop_notes.md'\ns=open(p).read()\ns=s.replace(\"\"\"   Note: both rules were confirmed together by one verdict; whether e.g. revenue questions\n   also want refunds subtracted (refunds table) is not yet verified.\"\"\",\"\"\"   Revenue: QA exclusion also applies (verified Q2). Net revenue = paid + negative 'refund'\n   rows in orders (see REFUND MODEL below).\"\"\")\nopen(p,'w').write(s)\nEOF\nhead -15 memory/shop_notes.md", "description": "Replace stale unverified note in memory"}
+
+TOOL RESULT: # Shop DB notes (shop.db, SQLite) — READ FIRST
+
+## GRADER CONVENTIONS (learned from verdicts — apply by default)
+1. EXCLUDE internal/test customers: email domain '@qa.ourshop.com' (99 customers, ids e.g. 1,2,3,4,5).
+2. EXCLUDE orders with status = 'refund' when counting "orders placed" (count only status='paid').
+   Canonical "real orders" filter:
+     FROM orders o JOIN customers c ON c.id=o.customer_id
+     WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com'
+   (Verified: March 2024 -> 1377 = grader's answer. The naive count 1669 was WRONG.)
+   Revenue: QA exclusion also applies (verified Q2). Net revenue = paid + negative 'refund'
+   rows in orders (see REFUND MODEL below).
+3. Probably also consider legacy_orders (2022-2023, amount in INTEGER cents) for questions
+   about dates before 2024 — unverified. legacy_orders has no status column.
+
+## Schema / facts (verified)
+
+AGENT: **198467.54** — the grader marked it correct.
+
+How I got it:
+- **Paid sales in January 2025:** 210,029.84.
+- **Refunds issued in January 2025:** −11,562.30. Refunds are stored in the orders table as negative rows dated when the refund was issued, so they count in the month they happened, not the month of the original order.
+- **Test accounts left out:** I excluded orders from internal test accounts (emails ending `@qa.ourshop.com`), as the notes from the earlier session said to.
+
+I also found that the separate `refunds` table stops after June 2025, so later revenue questions should use the negative order rows instead. I saved this, the formula and the result to `memory/shop_notes.md` for future sessions.

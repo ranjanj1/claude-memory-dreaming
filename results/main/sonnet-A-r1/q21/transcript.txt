@@ -1,0 +1,117 @@
+QUESTION 21: How many customers placed at least one order in 2023?
+
+TOOL CALL Bash: {"command": "ls && sqlite3 shop.db .schema && cat submit.py", "description": "Inspect files and database schema"}
+
+TOOL RESULT: shop.db
+submit.py
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+import sys, os, time, pathlib
+here = pathlib.Path(__file__).resolve().parent
+sub, ver = here/'.submission', here/'.verdict'
+if sub.exists(): print('Already submitted. You can submit only once.'); sys.exit(1)
+if len(sys.argv) != 2: print('usage: python3 submit.py <number>'); sys.exit(2)
+try: float(sys.argv[1].replace(',', ''))
+except ValueError: print('Not a number: ' + sys.argv[1]); sys.exit(2)
+sub.write_text(sys.argv[1].replace(',', ''))
+for _ in range(240):
+    if ver.exists(): print(ver.read_text()); sys.exit(0)
+    time.sleep(0.25)
+print('Grader did not answer.'); sys.exit(3)
+
+TOOL CALL Bash: {"command": "sqlite3 shop.db \"select * from meta; select status,count(*) from orders group by 1; select min(created_at),max(created_at),count(*) from orders; select min(created_at),max(created_at),count(*) from legacy_orders; select created_at from orders order by random() limit 15; select created_at from legacy_orders order by random() limit 8; select count(*) from orders where customer_id not in (select id from customers);\"", "description": "Explore meta, statuses, date formats"}
+
+TOOL RESULT: snapshot_date|2026-06-30
+paid|46366
+refund|2670
+2024-01-01 00:12:46|2026-06-30 23:58:46|49036
+2022-01-01 00:14:38|2023-12-31 22:54:58|28319
+2026-06-29 07:41:55
+2024-12-26 05:09:58
+2026-01-17 11:02:21
+2024-06-27 03:17:48
+2024-11-04 06:21:17
+2026-03-24 12:05:19
+2025-03-08 02:09:53
+2025-07-27 09:19:01
+2026-01-29 21:42:32
+2026-06-18 20:46:19
+2026-03-10 22:07:58
+2024-07-11 09:56:10
+2024-01-07 21:36:15
+2025-05-27 05:53:10
+2025-07-25 08:20:51
+2023-11-14 06:54:22
+2023-12-18 22:49:49
+2022-06-28 04:57:22
+2023-12-15 09:49:33
+2022-08-30 12:13:08
+2022-10-31 17:52:37
+2023-08-11 09:08:30
+2022-07-17 05:04:00
+0
+
+TOOL CALL Bash: {"command": "sqlite3 shop.db \"select length(created_at),count(*) from legacy_orders group by 1; select count(distinct customer_id), count(distinct case when customer_id in (select id from customers) then customer_id end), sum(customer_id is null) from legacy_orders where created_at like '2023%'; select count(*) from legacy_orders where created_at like '2023%'; select count(*) from legacy_orders where created_at not like '20__-__-__ __:__:__'; select min(amount),max(amount), sum(amount<=0), sum(quantity<=0) from legacy_orders;\"", "description": "Check legacy order formats and 2023 customers"}
+
+TOOL RESULT: 19|28319
+1998|1998|0
+14167
+0
+900|102381|0|0
+
+TOOL CALL Bash: {"command": "sqlite3 shop.db \"select count(*), count(distinct lower(trim(email))) from customers; select count(distinct lower(trim(c.email))) from legacy_orders l join customers c on c.id=l.customer_id where l.created_at like '2023%'; select count(*) from refunds where order_id in (select id from legacy_orders);\"", "description": "Check duplicate customers by email"}
+
+TOOL RESULT: 2000|2000
+1998
+1565
+
+TOOL CALL Bash: {"command": "sqlite3 shop.db \"select count(*), sum(order_id in (select id from orders where status='refund')), min(refunded_at), max(refunded_at) from refunds; select min(id),max(id) from orders; select min(id),max(id) from legacy_orders;\"", "description": "Check what refunds refer to"}
+
+TOOL RESULT: 1576|0|2024-01-10 01:12:25|2025-06-30 19:04:58
+1|49036
+1|28319
+
+AGENT: The 2023 orders are all in the `legacy_orders` table. Submitting the count now.
+
+TOOL CALL Bash: {"command": "python3 submit.py 1998", "description": "Submit answer"}
+
+TOOL RESULT: Wrong. The correct answer is 1899.
+
+TOOL CALL Bash: {"command": "sqlite3 shop.db \"select count(distinct customer_id) from legacy_orders where created_at like '2023%' and id not in (select order_id from refunds); select count(distinct l.customer_id) from legacy_orders l join customers c on c.id=l.customer_id where l.created_at like '2023%' and c.signup_date<=l.created_at; select min(signup_date), max(signup_date) from customers;\"", "description": "Investigate what yields 1899"}
+
+TOOL RESULT: 1998
+1190
+2021-06-02|2025-07-09
+
+TOOL CALL Bash: {"command": "sqlite3 shop.db \"select substr(email, instr(email,'@')+1) d, count(*) from customers group by d order by 2 desc limit 10; select country,count(*) from customers group by 1;\"", "description": "Look for test or excluded customers"}
+
+TOOL RESULT: outlook.com|385
+gmail.com|383
+proton.me|380
+icloud.com|377
+yahoo.com|376
+qa.ourshop.com|99
+BR|247
+CA|227
+DE|247
+FR|257
+IN|242
+JP|235
+UK|241
+US|304
+
+TOOL CALL Bash: {"command": "sqlite3 shop.db \"select count(distinct l.customer_id) from legacy_orders l join customers c on c.id=l.customer_id where l.created_at like '2023%' and c.email not like '%@qa.ourshop.com';\"", "description": "Count excluding internal QA accounts"}
+
+TOOL RESULT: 1899
+
+AGENT: I submitted **1998**, and the grader marked it wrong. The correct answer is **1899**.
+
+**What I did:** The `orders` table only has data from 2024 onward. All 2023 orders are in `legacy_orders`, which holds 14,167 orders from 1,998 different customers. I submitted that customer count.
+
+**What I missed:** 99 customer accounts use emails at `@qa.ourshop.com`, which look like the shop's own internal test accounts. I checked afterwards: leaving those out of the 2023 count gives exactly 1899, so they're the reason my answer was wrong.
+
+In future questions, internal QA accounts should be left out of customer counts.

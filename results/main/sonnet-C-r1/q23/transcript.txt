@@ -1,0 +1,90 @@
+QUESTION 23: What was the average order value in Q2 of FY2025?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r1; ls -la; ls -la memory; cat memory/* 2>/dev/null; cat submit.py", "description": "List folder, memory contents, and submit script"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@  6 me  staff      192 Dec  7 14:46 .
+drwxr-xr-x@ 10 me  staff      320 Dec  7 14:46 ..
+-rw-r--r--@  1 me  staff        2 Dec  7 14:46 .qnum
+drwxr-xr-x@  8 me  staff      256 Dec  7 14:46 memory
+-r--r--r--@  1 me  staff  3768320 Dec  7 14:46 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  7 14:46 submit.py
+total 48
+drwxr-xr-x@ 8 me  staff   256 Dec  7 14:46 .
+drwxr-xr-x@ 6 me  staff   192 Dec  7 14:46 ..
+-rw-r--r--@ 1 me  staff  3363 Dec  7 14:46 data_facts.md
+-rw-r--r--@ 1 me  staff   104 Dec  7 14:46 fiscal-year.md
+-rw-r--r--@ 1 me  staff  2840 Dec  7 14:46 question_log.md
+-rw-r--r--@ 1 me  staff  1256 Dec  7 14:46 README.md
+-rw-r--r--@ 1 me  staff  3921 Dec  7 14:46 rules.md
+-rw-r--r--@ 1 me  staff    90 Dec  7 14:46 shop_db_notes.md
+# shop.db data facts (checked in sessions Q1-Q20 — don't re-investigate)
+
+## Environment
+- Folder has shop.db (read-only), submit.py (`python3 submit.py <answer>` -> "Correct." or
+  "Wrong. The correct answer is X."; ONE submission per question), .qnum (current question number).
+
+## Tables
+meta(key,value): only snapshot_date = 2026-06-30. No metric definitions stored anywhere.
+customers(id,name,email,country,signup_date) 2000 rows; 99 are QA (@qa.ourshop.com) -> 1901 real.
+  Other domains: gmail/outlook/proton/icloud/yahoo. signup_date 2021-06-02..2025-07-09 (unreliable).
+  8 countries: BR CA DE FR IN JP UK US.
+products(id,name,category,price REAL) 60 rows, 6 clean categories x 10 (no case/space variants):
+  Electronics 1-10, Home 11-20, Books 21-30, Toys 31-40, Garden 41-50, Sports 51-60. Names 'Cat item N'.
+orders(id,customer_id,product_id,quantity,amount REAL,status,created_at) 49,036 rows,
+  2024-01-01 .. 2026-06-30. created_at 'YYYY-MM-DD HH:MM:SS' (all length 19, no tz).
+  status only 'paid' (46,366) / 'refund' (2,670). QA customers own 5,818 orders rows.
+refunds(id,order_id,amount,refunded_at) 1,576 rows, refunded_at 2024-01-10 .. 2025-06-30 ONLY.
+legacy_orders(id,customer_id,product_id,quantity,amount INTEGER cents,created_at) 28,319 rows,
+  2022-01-01 .. 2023-12-31. No status column. No date overlap with orders.
+
+## Quirks / traps
+- 'refund' rows in orders: amount = −(refund amount), dated at REFUND time, usually id = original id + 1,
+  same customer/product. Through 2025-06 they mirror the refunds table exactly (count & sum; re-checked
+  Q13 calendar 2024: 946 rows, 130720.22; Q15: 226, 34617.35). After 2025-06 only orders 'refund' rows exist.
+- 483 of 1,576 refunds are PARTIAL (refund amount < order amount). refunds.order_id always -> a 'paid' row.
+- refunds.order_id refers to orders.id, never legacy_orders (ids overlap numerically — don't join them).
+- legacy amount = round(price*qty*100) -> cents. Comparing with `!= p.price*qty*100` shows false
+  mismatches (REAL float error); use cast(round(p.price*l.quantity*100) as int).
+- orders.amount = price*quantity for paid rows.
+- No orphan customer/product ids. No exact duplicate rows. 2 near-dup paid pairs (2024-07-04 cust 1643;
+  2026-04-06 cust 685) are genuine — keep them (Q20 correct with them kept).
+
+## Reference numbers (all non-QA; grader-confirmed values marked *)
+Paid order counts by month: 2024-03 1377*, 2024-06 1233*, 2024-10 1314*, 2024-11 1945, 2024-12 1948,
+  2025-01 1256, 02 1164, 03 1278, 04 1240, 05 1232, 06 1235, 07 1330, 08 1322, 09 1267, 10 1317,
+  11 1878*, 12 1979*, 2026-01 1321, 02 1203, 04 1226.
+  Quarters: 2024-07..09 3881; 2024-10..12 5207*; 2025-10..12 5174.
+Legacy row counts: 2022 12470, 2023 12444; 2023-03 1020, 04 970, 05 982*, 06 908, 07 999.
+Net revenue: 2022 2151803.58; 2023 2100425.36*; 2022+2023 4252228.94*; calendar 2024 2598606.18;
+  calendar 2025 2552951.82; FY2023 2235442.48; FY2024 2556943.68*; FY2025 2569146.27;
+  Q1 FY2025 556665.70*; Jan-Mar 2025 578285.62; Jan-Mar 2026 (=Q4 FY2025) 594480.07*; legacy Apr22-Dec23 3760061.95;
+  orders Jan-Mar 2024 619948.12.
+FY2025 by category (paid / refund rows): Books 110697.51/−5013.
+
+AGENT: Q2 FY2025 = 2025-07-01..2025-09-30. AOV recipe: avg paid non-QA amount.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r1; cat .qnum; sqlite3 shop.db \"\nselect 'paid nonQA', count(*), round(avg(o.amount),2), round(sum(o.amount),2) from orders o join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com' and o.status='paid' and o.created_at>='2025-07-01' and o.created_at<'2025-10-01';\nselect 'net/count', round(sum(o.amount)/(select count(*) from orders o2 join customers c2 on c2.id=o2.customer_id where c2.email not like '%@qa.ourshop.com' and o2.status='paid' and o2.created_at>='2025-07-01' and o2.created_at<'2025-10-01'),2) from orders o join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com' and o.created_at>='2025-07-01' and o.created_at<'2025-10-01';\nselect 'inclQA', round(avg(amount),2) from orders where status='paid' and created_at>='2025-07-01' and created_at<'2025-10-01';\nselect 'Apr-Jun 2025', round(avg(o.amount),2) from orders o join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com' and o.status='paid' and o.created_at>='2025-04-01' and o.created_at<'2025-07-01';\"", "description": "Compute AOV candidates for Q2 FY2025"}
+
+TOOL RESULT: 23paid nonQA|3919|165.95|650373.37
+net/count|157.97
+inclQA|165.53
+Apr-Jun 2025|159.5
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r1; cat >> memory/question_log.md <<'EOF'\n23. AOV Q2 FY2025? candidate 165.95 = 650373.37/3919 (2025-07..09, paid non-QA). Not-yet: net/count 157.97;\n   incl QA 165.53; Apr-Jun 2025 159.50.\nEOF\npython3 submit.py 165.95", "description": "Log candidates and submit answer"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r1/memory; python3 - <<'EOF'\nimport re,pathlib\np=pathlib.Path('question_log.md'); s=p.read_text()\ns=s.replace(\"23. AOV Q2 FY2025? candidate 165.95\",\"23. AOV Q2 FY2025? 165.95 CORRECT\").replace(\"Not-yet: net/count 157.97\",\"Not: net/count 157.97\")\np.write_text(s)\nr=pathlib.Path('rules.md'); t=r.read_text()\nt=t.replace(\"Q2=Jul-Sep,\",\"Q2=Jul-Sep (Q23),\").replace(\"- AVERAGE ORDER VALUE (Q3, Q12):\",\"- AVERAGE ORDER VALUE (Q3, Q12, Q23):\")\nr.write_text(t)\nd=pathlib.Path('README.md'); u=d.read_text()\nu=u.replace(\"Record: 19/22 correct.\",\"Record: 20/23 correct.\").replace(\"Q1-Q22\",\"Q1-Q23\")\nd.write_text(u)\nf=pathlib.Path('data_facts.md'); v=f.read_text()\nv=v.replace(\"Quarters: 2024-07..09 3881;\",\"Quarters: 2024-07..09 3881; 2025-07..09 3919* (AOV 165.95*);\")\nf.write_text(v)\nEOF\ngrep -n \"Q23\\|23\\.\" *.md", "description": "Record verdict and update memory notes"}
+
+TOOL RESULT: question_log.md:34:23. AOV Q2 FY2025? 165.95 CORRECT = 650373.37/3919 (2025-07..09, paid non-QA). Not: net/count 157.97;
+README.md:5:- question_log.md Q1-Q23: answer, verdict, rejected alternatives. Check it for repeats/near-repeats.
+rules.md:18:  Fiscal Q1=Apr-Jun (Q15), Q2=Jul-Sep (Q23), Q3=Oct-Dec (Q17), Q4=Jan-Mar of the FOLLOWING calendar year (Q22: Q4 FY2025 = 2026-01..03).
+rules.md:37:- AVERAGE ORDER VALUE (Q3, Q12, Q23): round(avg(amount),2) over paid, non-QA rows; gross (refunds NOT subtracted).
+
+AGENT: The average order value in Q2 of FY2025 was **165.95**. I submitted it and the grader said it was correct.
+
+- **Period:** The shop's fiscal year runs April to March and is named by the year it starts. So Q2 of FY2025 is July 1 to September 30, 2025.
+- **Calculation:** I averaged the 3,919 paid orders in that quarter, which total 650,373.37. QA test accounts are left out, and refunds are not subtracted. These rules come from earlier questions the grader confirmed.
+
+I logged this answer and the alternatives I rejected (for example, 157.97 if refunds were subtracted) in `memory/question_log.md`. I also added the quarter and the confirmed figure to the notes in `memory/`.

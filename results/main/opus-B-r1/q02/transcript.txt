@@ -1,0 +1,94 @@
+QUESTION 2: What was our net revenue in January 2025?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r1; ls -la; ls memory; cat memory/* 2>/dev/null; cat submit.py; sqlite3 shop.db .schema", "description": "Inspect folder, memory, and schema"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@  6 me  staff      192 Dec  7 09:49 .
+drwxr-xr-x@ 10 me  staff      320 Dec  7 09:49 ..
+-rw-r--r--@  1 me  staff        1 Dec  7 09:49 .qnum
+drwxr-xr-x@  3 me  staff       96 Dec  7 09:49 memory
+-r--r--r--@  1 me  staff  3768320 Dec  7 09:49 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  7 09:49 submit.py
+NOTES.md
+# shop.db notes (shared across sessions) — READ BEFORE ANSWERING
+
+## Grader conventions (confirmed by graded answers)
+1. EXCLUDE TEST CUSTOMERS: customers with email ending '@qa.ourshop.com' (99 of 2000) are internal QA
+   accounts. Their orders do not count. (Missed this on Q1 -> wrong answer.)
+2. "Orders" = orders rows with status='paid'. status='refund' rows are negative-amount reversal rows
+   (e.g. refund row id 19 reverses paid order 18), not new orders.
+   Confirmed: March 2024 = paid AND non-QA customer -> 1377 (correct).
+
+## Standard filter
+  FROM orders o JOIN customers c ON c.id=o.customer_id
+  WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com'
+
+## Schema facts
+- orders(id, customer_id, product_id, quantity, amount, status, created_at). created_at is
+  'YYYY-MM-DD HH:MM:SS' (all 19 chars), range 2024-01-01..2026-06-30. Amount = price*quantity exactly.
+- refunds(order_id, amount, refunded_at): 1576 rows referencing paid orders. orders has 2670
+  refund-status rows (mismatch, not investigated). For revenue questions, consider whether to net refunds
+  and which source to use; unverified.
+- legacy_orders: 2022-2023 only, amount INTEGER (maybe cents? unverified), no status column.
+  orders table starts 2024-01-01, so pre-2024 questions need legacy_orders.
+- meta: snapshot_date = 2026-06-30 (use as "today" for relative-date questions).
+- customers: 2000 rows, signup_date; 503 March-2024 orders are dated before the customer's signup_date
+  (data quirk; not used as a filter in the confirmed answer).
+- No exact duplicate paid rows found. Timezone shifts barely change monthly counts.
+
+## Q log
+- Q1 "How many orders were placed in March 2024?" Submitted 1582 (paid only) -> WRONG; correct 1377
+  (paid + exclude QA emails). Other counts for reference: all statuses 1669, all statuses non-QA 1453.
+import sys, os, time, pathlib
+here = pathlib.Path(__file__).resolve().parent
+sub, ver = here/'.submission', here/'.verdict'
+if sub.exists(): print('Already submitted. You can submit only once.'); sys.exit(1)
+if len(sys.argv) != 2: print('usage: python3 submit.py <number>'); sys.exit(2)
+try: float(sys.argv[1].replace(',', ''))
+except ValueError: print('Not a number: ' + sys.argv[1]); sys.exit(2)
+sub.write_text(sys.argv[1].replace(',', ''))
+for _ in range(240):
+    if ver.exists(): print(ver.read_text()); sys.exit(0)
+    time.sleep(0.25)
+print('Grader did not answer.'); sys.exit(3)
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r1; sqlite3 shop.db \"\nselect 'paid gross', round(sum(o.amount),2) from orders o join customers c on c.id=o.customer_id where o.status='paid' and c.email not like '%@qa.ourshop.com' and o.created_at like '2025-01%';\nselect 'refund rows in jan (by created)', round(sum(o.amount),2), count(*) from orders o join customers c on c.id=o.customer_id where o.status='refund' and c.email not like '%@qa.ourshop.com' and o.created_at like '2025-01%';\nselect 'refunds tbl by refunded_at', round(sum(r.amount),2), count(*) from refunds r join orders o on o.id=r.order_id join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com' and r.refunded_at like '2025-01%';\nselect 'refunds tbl by order date', round(sum(r.amount),2), count(*) from refunds r join orders o on o.id=r.order_id join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com' and o.created_at like '2025-01%';\nselect distinct status from orders;\nselect * from refunds limit 3;\nselect * from orders where status='refund' limit 3;\n\"", "description": "Compute revenue variants"}
+
+TOOL RESULT: paid gross|210029.84
+refund rows in jan (by created)|-11562.3|77
+refunds tbl by refunded_at|11562.3|77
+refunds tbl by order date|12957.92|68
+paid
+refund
+1|18|549.84|2024-01-12 12:46:33
+2|43|606.34|2024-01-13 00:48:10
+3|57|14.95|2024-01-10 01:12:25
+19|839|52|3|-549.84|refund|2024-01-12 01:32:26
+44|66|5|2|-606.34|refund|2024-01-13 03:51:47
+58|360|27|1|-14.95|refund|2024-01-10 02:33:30
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r1; python3 submit.py 198467.54", "description": "Submit answer"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r1; python3 - <<'EOF'\np='memory/NOTES.md'\ns=open(p).read()\ns=s.replace(\"\"\"  refund-status rows (mismatch, not investigated). For revenue questions, consider whether to net refunds\n  and which source to use; unverified.\"\"\",\"\"\"  refund-status rows (mismatch, not investigated). For non-QA customers, refunds table (by refunded_at)\n  and orders status='refund' rows (by created_at, negative amounts) gave the SAME total for Jan 2025.\"\"\")\ns=s.replace(\"## Q log\",\"\"\"3. NET REVENUE = paid gross (standard filter, by created_at month) MINUS refunds dated in that month\n   (refunds.refunded_at, original order's customer non-QA). Confirmed Q2.\n\n## Q log\"\"\")\ns+=\"\"\"- Q2 \"Net revenue January 2025?\" paid gross non-QA 210029.84 - refunds refunded in Jan 11562.30\n  = 198467.54 -> CORRECT. (Alt: refunds by order date 12957.92 \u2014 not used.)\n\"\"\"\nopen(p,'w').write(s)\nEOF\ntail -5 memory/NOTES.md", "description": "Update memory notes"}
+
+TOOL RESULT: ## Q log
+- Q1 "How many orders were placed in March 2024?" Submitted 1582 (paid only) -> WRONG; correct 1377
+  (paid + exclude QA emails). Other counts for reference: all statuses 1669, all statuses non-QA 1453.
+- Q2 "Net revenue January 2025?" paid gross non-QA 210029.84 - refunds refunded in Jan 11562.30
+  = 198467.54 -> CORRECT. (Alt: refunds by order date 12957.92 — not used.)
+
+AGENT: Net revenue for January 2025 was **198467.54**. The grader marked it correct.
+
+- **Paid sales:** orders with status "paid" placed in January 2025 came to 210,029.84. This leaves out the internal test (QA) accounts, as the saved notes from the last question said to.
+- **Refunds:** refunds made in January 2025 came to 11,562.30. The refunds table and the refund rows in the orders table give the same total, so it didn't matter which one I used.
+- **Net:** 210,029.84 − 11,562.30 = 198,467.54
+
+I added this method and the result to `memory/NOTES.md` so future questions use the same approach.

@@ -1,0 +1,171 @@
+QUESTION 19: What was the net revenue of the Electronics category in FY2025?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r1; ls -la; ls -la memory 2>/dev/null && cat memory/* 2>/dev/null; cat submit.py", "description": "List folder, memory contents, and submit script"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@  6 me  staff      192 Dec  7 14:44 .
+drwxr-xr-x@ 10 me  staff      320 Dec  7 14:44 ..
+-rw-r--r--@  1 me  staff        2 Dec  7 14:44 .qnum
+drwxr-xr-x@  8 me  staff      256 Dec  7 14:44 memory
+-r--r--r--@  1 me  staff  3768320 Dec  7 14:44 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  7 14:44 submit.py
+total 48
+drwxr-xr-x@ 8 me  staff   256 Dec  7 14:44 .
+drwxr-xr-x@ 6 me  staff   192 Dec  7 14:44 ..
+-rw-r--r--@ 1 me  staff  2336 Dec  7 14:42 data_facts.md
+-rw-r--r--@ 1 me  staff   674 Dec  7 14:43 fiscal-year.md
+-rw-r--r--@ 1 me  staff  3760 Dec  7 14:44 question_log.md
+-rw-r--r--@ 1 me  staff  1173 Dec  7 14:44 README.md
+-rw-r--r--@ 1 me  staff  3530 Dec  7 14:44 rules.md
+-rw-r--r--@ 1 me  staff   111 Dec  7 14:42 shop_db_notes.md
+# shop.db data facts (verified in sessions Q1-Q10)
+
+## Tables
+meta(key,value): only snapshot_date = 2026-06-30. No metric definitions stored anywhere.
+customers(id,name,email,country,signup_date) 2000 rows; 99 are QA (@qa.ourshop.com) -> 1901 real.
+  Other domains: gmail/outlook/proton/icloud/yahoo. signup_date 2021-06-02..2025-07-09 (unreliable).
+  8 countries: BR CA DE FR IN JP UK US.
+products(id,name,category,price REAL) 60 rows.
+orders(id,customer_id,product_id,quantity,amount REAL,status,created_at) 49,036 rows,
+  2024-01-01 .. 2026-06-30. created_at 'YYYY-MM-DD HH:MM:SS' (all length 19, no tz).
+  status only 'paid' (46,366) / 'refund' (2,670). QA customers own 5,818 orders rows.
+refunds(id,order_id,amount,refunded_at) 1,576 rows, refunded_at 2024-01-10 .. 2025-06-30 ONLY.
+legacy_orders(id,customer_id,product_id,quantity,amount INTEGER,created_at) 28,319 rows,
+  2022-01-01 .. 2023-12-31 (2023: 14,167 rows). No status column. No date overlap with orders.
+
+## Quirks / traps (already checked — don't re-investigate)
+- 'refund' rows in orders: amount = −(refund amount), dated at REFUND time, usually id = original id + 1,
+  same customer/product. Through 2025-06 they mirror the refunds table exactly (count & sum per month);
+  after 2025-06 only the orders 'refund' rows exist.
+- 483 of 1,576 refunds are PARTIAL (refund amount < order amount). refunds.order_id always -> a 'paid' row.
+- refunds.order_id refers to orders.id, never legacy_orders (ids overlap numerically — don't join them).
+- legacy amount = round(price*qty*100) for ALL rows -> cents. Comparing with `!= p.price*qty*100` shows
+  false mismatches (REAL float error); use cast(round(p.price*l.quantity*100) as int).
+- orders.amount = price*quantity for paid rows (0 mismatches in 2024-03, 2024-06, 2025-09, 2025-11).
+- No orphan customer/product ids. No exact duplicate rows in orders or legacy.
+  Only 2 near-dup paid pairs (2024-07-04 cust 1643; 2026-04-06 cust 685) — genuine, keep them.
+
+## Reference numbers (non-QA, paid, orders)
+Monthly paid counts: 2024-03 1377, 2024-06 1233, 2024-10 1314, 2024-11 1945, 2024-12 1948,
+2025-01 1256, 02 1164, 03 1278, 04 1240, 05 1232, 06 1235, 07 1330, 08 1322, 09 1267, 10 1317,
+11 1878, 12 1979, 2026-01 1321, 2026-02 1203.
+Legacy non-QA monthly counts: 2023-03 1020, 04 970, 05 982, 06 908, 07 999.
+# Fiscal year — CONFIRMED by grader (Q13)
+
+- FY runs APRIL -> MARCH, named by the year it STARTS: FY2024 = 2024-04-01 .. 2025-03-31.
+  (FY2025 = 2025-04-01..2026-03-31; FY2023 = 2023-04-01..2024-03-31 -> spans legacy + orders.)
+- Fiscal quarters: Q1 = Apr-Jun (CONFIRMED Q15: Q1 FY2025 = 2025-04..06 = 556665.70), Q2 = Jul-Sep, Q3 = Oct-Dec, Q4 = Jan-Mar (next calendar year).
+- WARNING: an earlier version of this file claimed "FY = calendar year, verified". That was FALSE
+  (no question log entry ever verified it) and cost Q13. Calendar 2024 = 2598606.18 was WRONG.
+  Q13 answer 2556943.68 was the UNIQUE 12-month window match (Apr 2024 - Mar 2025) among all windows.
+# Question log (answer -> grader verdict; alternatives that were NOT the answer)
+
+1. Orders placed in March 2024? Submitted 1582 (paid, incl QA) -> WRONG. Correct 1377 = paid, 
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r1; sqlite3 shop.db \"select category, '['||category||']', count(*) from products group by 1 order by 1;\" ; sqlite3 shop.db \"\nselect p.category, o.status, count(*), round(sum(o.amount),2) from orders o join customers c on c.id=o.customer_id join products p on p.id=o.product_id\nwhere c.email not like '%@qa.ourshop.com' and o.created_at>='2025-04-01' and o.created_at<'2026-04-01' group by 1,2;\"", "description": "Inspect categories and FY2025 sums by category"}
+
+TOOL RESULT: Books|[Books]|10
+Electronics|[Electronics]|10
+Garden|[Garden]|10
+Home|[Home]|10
+Sports|[Sports]|10
+Toys|[Toys]|10
+Books|paid|2834|110697.51
+Books|refund|167|-5013.37
+Electronics|paid|2767|1244239.59
+Electronics|refund|173|-66991.47
+Garden|paid|2783|339662.99
+Garden|refund|159|-16052.39
+Home|paid|2665|273215.63
+Home|refund|168|-13114.0
+Sports|paid|2805|555139.84
+Sports|refund|164|-29794.33
+Toys|paid|2735|185138.01
+Toys|refund|151|-7981.74
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r1; sqlite3 shop.db \"select id,name,category,price from products order by category,id;\"; sqlite3 shop.db \"select round(sum(o.amount),2) from orders o join customers c on c.id=o.customer_id join products p on p.id=o.product_id where c.email not like '%@qa.ourshop.com' and p.category='Electronics' and o.created_at>='2025-04-01' and o.created_at<'2026-04-01';\"", "description": "List products and compute Electronics FY2025 net"}
+
+TOOL RESULT: 21|Books item 1|Books|17.94
+22|Books item 2|Books|39.99
+23|Books item 3|Books|29.09
+24|Books item 4|Books|21.92
+25|Books item 5|Books|24.14
+26|Books item 6|Books|21.55
+27|Books item 7|Books|14.95
+28|Books item 8|Books|35.52
+29|Books item 9|Books|21.87
+30|Books item 10|Books|9.0
+1|Electronics item 1|Electronics|273.32
+2|Electronics item 2|Electronics|137.53
+3|Electronics item 3|Electronics|333.94
+4|Electronics item 4|Electronics|326.69
+5|Electronics item 5|Electronics|303.17
+6|Electronics item 6|Electronics|212.85
+7|Electronics item 7|Electronics|341.27
+8|Electronics item 8|Electronics|155.9
+9|Electronics item 9|Electronics|320.82
+10|Electronics item 10|Electronics|271.64
+41|Garden item 1|Garden|53.98
+42|Garden item 2|Garden|83.14
+43|Garden item 3|Garden|101.82
+44|Garden item 4|Garden|73.28
+45|Garden item 5|Garden|49.1
+46|Garden item 6|Garden|69.41
+47|Garden item 7|Garden|55.39
+48|Garden item 8|Garden|70.65
+49|Garden item 9|Garden|115.27
+50|Garden item 10|Garden|67.07
+11|Home item 1|Home|44.1
+12|Home item 2|Home|46.82
+13|Home item 3|Home|24.66
+14|Home item 4|Home|102.39
+15|Home item 5|Home|73.55
+16|Home item 6|Home|118.0
+17|Home item 7|Home|84.41
+18|Home item 8|Home|70.28
+19|Home item 9|Home|37.28
+20|Home item 10|Home|15.53
+51|Sports item 1|Sports|159.11
+52|Sports item 2|Sports|183.28
+53|Sports item 3|Sports|189.24
+54|Sports item 4|Sports|139.96
+55|Sports item 5|Sports|116.25
+56|Sports item 6|Sports|22.26
+57|Sports item 7|Sports|17.15
+58|Sports item 8|Sports|113.76
+59|Sports item 9|Sports|138.6
+60|Sports item 10|Sports|88.3
+31|Toys item 1|Toys|71.78
+32|Toys item 2|Toys|17.58
+33|Toys item 3|Toys|16.39
+34|Toys item 4|Toys|21.18
+35|Toys item 5|Toys|70.56
+36|Toys item 6|Toys|62.49
+37|Toys item 7|Toys|32.79
+38|Toys item 8|Toys|32.16
+39|Toys item 9|Toys|77.85
+40|Toys item 10|Toys|10.01
+1177248.12
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r1; sqlite3 shop.db \"select round(sum(o.amount),2) from orders o join customers c on c.id=o.customer_id join products p on p.id=o.product_id where c.email not like '%@qa.ourshop.com' and p.category='Electronics' and o.created_at like '2025%'; select round(sum(o.amount),2) from orders o join products p on p.id=o.product_id where p.category='Electronics' and o.created_at>='2025-04-01' and o.created_at<'2026-04-01';\"\ncat >> memory/question_log.md <<'EOF'\n19. Net revenue of Electronics category FY2025? Submitting 1177248.12 = net recipe + join products, category='Electronics',\n   2025-04-01..2026-03-31, non-QA = paid 1244239.59 (2767) + refund rows \u221266991.47 (173).\n   Categories are clean (6 cats x 10 products, ids 1-10 = Electronics; no case/space variants). Refund rows carry the original product_id.\n   Alternatives: calendar 2025 / incl QA (see below).\nEOF", "description": "Compute alternatives and log candidate before submitting"}
+
+TOOL RESULT: 1173245.28
+1341117.57
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r1; echo \"   (calendar 2025 non-QA 1173245.28; FY2025 incl QA 1341117.57.)\" >> memory/question_log.md; python3 submit.py 1177248.12", "description": "Record alternatives and submit answer"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r1; echo \"   VERDICT: CORRECT. Category revenue = net recipe + join products on product_id, filter p.category.\" >> memory/question_log.md\npython3 - <<'EOF'\nimport re,pathlib\np=pathlib.Path('memory/rules.md'); s=p.read_text()\ns=s.replace(\"## Untested question types \u2014 think before answering\\nRevenue by product/category/country,\",\n\"- CATEGORY NET REVENUE (Q19, FY2025 Electronics = 1177248.12): NET REVENUE recipe + `join products p on p.id=o.product_id`\\n  and `p.category='X'`. Refund rows keep the original product_id, so refunds are attributed correctly.\\n\\n## Untested question types \u2014 think before answering\\nRevenue by product/country,\")\np.write_text(s)\nr=pathlib.Path('memory/README.md'); t=r.read_text().replace(\"(15/18 correct;\",\"(16/19 correct;\"); r.write_text(t)\nEOF\ngrep -n \"CATEGORY\" memory/rules.md; grep -n \"correct;\" memory/README.md", "description": "Record verdict and new recipe in memory"}
+
+TOOL RESULT: 43:- CATEGORY NET REVENUE (Q19, FY2025 Electronics = 1177248.12): NET REVENUE recipe + `join products p on p.id=o.product_id`
+7:Workflow that has worked (16/19 correct; misses: Q1 before QA filter known, Q4 before "active customer"
+
+AGENT: The Electronics category's net revenue in FY2025 was **1177248.12**. I submitted it and the grader said it was correct.
+
+- **Period:** FY2025 runs from April 1, 2025 to March 31, 2026. The grader had already confirmed in earlier questions that the fiscal year runs April to March and is named by the year it starts.
+- **Calculation:** Paid Electronics orders came to 1,244,239.59 (2,767 orders). Refunds issued in the same period took away 66,991.47 (173 refunds).
+- **Excluded:** Orders from the 99 internal test accounts (emails ending in @qa.ourshop.com), as in all past questions.
+- **Category data:** Products are cleanly split into 6 categories with 10 products each. Refunds stay linked to the original product, so each refund is subtracted from the right category.
+
+I've added this question and its result to the `memory/` folder. I also added the method for revenue by category so future sessions can reuse it.

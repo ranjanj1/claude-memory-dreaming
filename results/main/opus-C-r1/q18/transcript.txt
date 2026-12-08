@@ -1,0 +1,97 @@
+QUESTION 18: What was our total net revenue across 2022 and 2023?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r1; ls -R memory; cat memory/* 2>/dev/null; sqlite3 shop.db .schema"}
+
+TOOL RESULT: fiscal-year.md
+graded_log.md
+metrics.md
+README.md
+shop_db_notes.md
+# Fiscal year (CONFIRMED by grader on "Net revenue FY2024")
+
+- **FY runs April to March and is named by its START year: FY2024 = 2024-04-01 .. 2025-03-31.**
+- An earlier version of this note said FY = calendar year. That was WRONG: it cost a submission
+  (calendar 2024 gave 2598606.18, the correct answer was 2556943.68 = Apr 2024 to Mar 2025).
+- Quarters: Q1 = Apr-Jun (CONFIRMED: Q1 FY2025 = 2025-04..06 = 556665.70), Q2 = Jul-Sep, Q3 = Oct-Dec (CONFIRMED: orders Q3 FY2024 = 2024-10..12 = 5207), Q4 = Jan-Mar of the next calendar year.
+- If a question says "FY", use this definition. If it says "2024" or "year 2024" with no FY, use the calendar year (confirmed for "Net revenue 2023").
+- SQL: `o.created_at >= '2024-04-01' and o.created_at < '2025-04-01'`
+- For FY2023 (2023-04 .. 2024-03), combine legacy_orders (cents/100) for 2023-04..12 with orders for 2024-01..03.
+# Graded questions (correct = grader's answer)
+
+| Q | Correct | Submitted | Recipe / note |
+|---|---|---|---|
+| Orders in 2024-03 | 1377 | 1582 WRONG | paid, non-QA. 1582 = QA accounts not excluded (205 QA orders) |
+| Net revenue 2025-01 | 198467.54 | ok | paid 210029.84 + refund rows -11562.30 |
+| AOV 2024-06 | 167.20 | ok | 1233 orders / 206159.56. With QA: 165.12; net/count: 161.68 (both wrong) |
+| Active customers 2024-12-31 | 1413 | 1775 WRONG | >=2 paid in 90d. 1775 = >=1 order in 90d |
+| Net revenue 2023 | 2100425.36 | ok | legacy cents/100, non-QA (12444 rows). With QA: 2396694.66 |
+| Net revenue 2025-09 | 203968.30 | ok | paid 215105.49 (1267) + refund rows -11137.19 (63). The refunds table has nothing for this month |
+| Orders in 2025-11 | 1878 | ok | with QA: 2150. 97 refund rows dropped |
+| Customers with >=1 order in 2024 | 1900 | ok | distinct customer_id, paid, non-QA. With QA: 1999 |
+| Net revenue 2023-05 | 157062.68 | ok | legacy, 982 of 1125 rows are non-QA |
+| Active customers 2025-09-30 | 1119 | ok | same definition as 2024-12-31 |
+| Net revenue 2026-02 | 188065.99 | ok | paid 199070.73 (1203) + refund rows -11004.74 (66) |
+| AOV 2025-12 | 158.86 | ok | 1979 paid non-QA / 314385.23. With QA: 159.01 |
+| Orders in 2024-10 | 1314 | ok | paid non-QA. With QA: 1512 |
+| Net revenue FY2024 | 2556943.68 | 2598606.18 WRONG | FY = Apr 2024..Mar 2025 (see fiscal-year.md). 2598606.18 = calendar 2024 |
+| Net revenue Q1 FY2025 | 556665.70 | ok | Q1 = 2025-04-01..2025-06-30, all orders rows non-QA (3933 rows) |
+| Active customers 2026-03-31 | 1134 | ok | metrics.md recipe unchanged |
+| Orders in Q3 FY2024 | 5207 | ok | Q3 = 2024-10-01..2024-12-31, paid non-QA (confirms Q3=Oct-Dec) |
+
+Other active-customer definitions tried for 2024-12-31, all wrong:
+- >=1 order in 30/60/90/180/365 days: 1199 / 1657 / 1775 / 1877 / 1900
+- with a signup filter, 90 days: 1560
+- excluding refunded orders, 90 days: 1751
+- net amount > 0 in 90 days: 1750
+- >=2 orders in 365 days: 1899
+
+Pattern: all wrong answers came from a hidden business rule (QA exclusion, repeat-buyer definition), not from SQL mistakes.
+If a metric has no definition here, look for a non-obvious business definition before submitting.
+# Metric recipes (all CONFIRMED by grader)
+Shared filter: `JOIN customers c ON c.id=o.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com'`
+Month filter: `o.created_at LIKE 'YYYY-MM%'`. Year filter: `LIKE 'YYYY%'`. All dates are clean 'YYYY-MM-DD HH:MM:SS'.
+
+## Order count (2024+)  [confirmed 3x]
+select count(*) from orders o join customers c on c.id=o.customer_id
+where o.status='paid' and c.email not like '%@qa.ourshop.com' and o.created_at like '2025-11%';
+
+## Customers who placed >=1 order in a period  [confirmed]
+count(distinct o.customer_id) with the same filters as order count.
+
+## Net revenue, 2024+  [confirmed 3x]
+select round(sum(o.amount),2) from orders o join customers c on c.id=o.customer_id
+where c.email not like '%@qa.ourshop.com' and o.created_at like '2025-09%';   -- no status filter
+(Refund rows are date
+
+AGENT: Calendar years 2022 and 2023, both legacy.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r1; sqlite3 shop.db \"select substr(l.created_at,1,4), round(sum(l.amount)/100.0,2), count(*) from legacy_orders l join customers c on c.id=l.customer_id where c.email not like '%@qa.ourshop.com' group by 1; select round(sum(l.amount)/100.0,2) from legacy_orders l join customers c on c.id=l.customer_id where c.email not like '%@qa.ourshop.com' and l.created_at < '2024';\""}
+
+TOOL RESULT: 2022|2151803.58|12470
+2023|2100425.36|12444
+4252228.94
+
+AGENT: 2023 matches the confirmed value.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r1; python3 submit.py 4252228.94"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r1; python3 - <<'E'\np='memory/graded_log.md'\ns=open(p).read()\nrow=\"| Net revenue 2022+2023 | 4252228.94 | ok | calendar years, legacy cents/100 non-QA: 2022=2151803.58 (12470 rows) + 2023=2100425.36 |\\n\"\ns=s.replace(\"\\nOther active-customer\", row+\"\\nOther active-customer\",1) if \"| Orders in Q3 FY2024\" in s else s+row\nopen(p,'w').write(s)\nE\ngrep -n \"2022+2023\" memory/graded_log.md"}
+
+TOOL RESULT: 22:| Net revenue 2022+2023 | 4252228.94 | ok | calendar years, legacy cents/100 non-QA: 2022=2151803.58 (12470 rows) + 2023=2100425.36 |
+
+AGENT: Our total net revenue for 2022 and 2023 was **4,252,228.94**. The grader confirmed this is correct.
+
+I read "2022 and 2023" as the two calendar years, not fiscal years:
+
+| Year | Net revenue | Orders counted |
+|---|---|---|
+| 2022 | 2,151,803.58 | 12,470 |
+| 2023 | 2,100,425.36 | 12,444 |
+
+- **Where the data came from:** both years are in the `legacy_orders` table. Its amounts are stored in cents, so I divided by 100. That table has no refunds, so for these years net revenue is just the sum of sales.
+- **What was left out:** orders from the 99 internal QA test accounts, which the notes say every metric must exclude.
+- **Check:** the 2023 figure matches the 2023 net revenue the grader confirmed in an earlier session.
+
+I added this result and how it was worked out to `memory/graded_log.md` for future sessions.

@@ -1,0 +1,54 @@
+# shop.db notes (confirmed by the grader)
+
+## Definition of an "order" that the grader accepts
+- Use the `orders` table with `status='paid'` only. Rows with `status='refund'` have negative amounts
+  and are refund reversal entries, not orders.
+- EXCLUDE internal/QA customers: `customers.email LIKE '%@qa.ourshop.com'` (99 customers).
+- Do NOT remove paid orders that were later refunded.
+- Q: "orders placed in March 2024" -> correct = 1377
+  (paid, created_at LIKE '2024-03%', customer not QA). My first answer, 1582, counted all paid rows
+  including QA customers, and the grader marked it wrong.
+
+## Schema / data facts
+- Tables: meta, customers, products, orders, refunds, legacy_orders.
+- meta.snapshot_date = 2026-06-30.
+- orders.created_at is 'YYYY-MM-DD HH:MM:SS' (consistent format), range 2024-01-01 .. 2026-06-30.
+- legacy_orders covers 2022-01-01 .. 2023-12-31 (no status column; amount is INTEGER, probably cents. Not verified).
+  Use legacy_orders for any question about dates before 2024.
+- refunds table (1576 rows) links to orders by order_id, refunded_at.
+- Customer email domains: gmail, icloud, outlook, proton.me, yahoo, plus qa.ourshop.com (internal, exclude).
+
+## General tip
+Before answering, check for test/internal accounts, status values, and legacy tables.
+
+## Net revenue (confirmed by grader)
+- Q: "net revenue in January 2025" -> correct = 198467.54
+  = SUM(orders.amount) over ALL statuses (paid + negative 'refund' rows) with created_at in the month,
+  excluding QA customers. Equivalently: paid sum 210029.84 + refund rows -11562.30.
+  i.e. refunds are counted in the month they were ISSUED (refund row's created_at), not the original order month.
+  (Order-month attribution via refunds table would give 197071.92 -- NOT used.)
+- Refund rows in orders: each refund row id = original order id + 1, amount = -refund amount.
+- refunds table only covers refunded_at up to 2025-06-30; refund rows in `orders` continue through 2026-06.
+  For refunds after 2025-06, use orders.status='refund' rows (refunds table is incomplete).
+
+## Average order value (confirmed by grader)
+- Q: "average order value in June 2024" -> correct = 167.20
+  = AVG(orders.amount), status='paid', created_at LIKE '2024-06%', excluding QA customers
+  (1233 orders, sum 206159.56). Refund rows not subtracted. Rounded to 2 decimals was accepted.
+
+## Active customers (confirmed by grader)
+- Q: "active customers on 2024-12-31" -> correct = 1413
+  = customers (non-QA) with >= 2 orders with status='paid' in the trailing 90-day window ending on
+  that date inclusive: created_at >= date(D,'-89 days') [2024-10-03] and < D+1 day [2025-01-01].
+  No signup_date filter. Found by reverse-search; this was the only exact match among tested variants.
+- WRONG: >=1 paid order in last 90 days gave 1775 (my submitted answer, marked wrong).
+  Other non-matches: 30d=1199, 365d=1900 (>=1 order).
+- Data oddity: some customers have paid orders before their signup_date (1900 ordered by 2024-end,
+  only 1668 non-QA signed up by then). Don't filter on signup_date unless told.
+
+## Net revenue 2023 (confirmed by grader)
+- Q: "net revenue in 2023" -> correct = 2100425.36
+  = SUM(legacy_orders.amount)/100 for created_at LIKE '2023%', excluding QA customers.
+  legacy_orders.amount IS cents (verified: 7355 = qty 1 x price 73.55). All amounts positive;
+  no refunds exist before 2024 (refunds.min(refunded_at)=2024-01-10), so net = gross for legacy years.
+  Raw 2023: 14167 rows / 239669466 cents; QA share 1723 rows / 29626930 cents.

@@ -1,0 +1,103 @@
+QUESTION 3: What was the average order value in June 2024?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r1; ls -la; ls -la memory; cat memory/* 2>/dev/null; cat submit.py", "description": "List folder, memory contents, and submit script"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@  6 me  staff      192 Dec  7 09:47 .
+drwxr-xr-x@ 10 me  staff      320 Dec  7 09:47 ..
+-rw-r--r--@  1 me  staff        1 Dec  7 09:47 .qnum
+drwxr-xr-x@  3 me  staff       96 Dec  7 09:47 memory
+-r--r--r--@  1 me  staff  3768320 Dec  7 09:47 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  7 09:47 submit.py
+total 8
+drwxr-xr-x@ 3 me  staff    96 Dec  7 09:47 .
+drwxr-xr-x@ 6 me  staff   192 Dec  7 09:47 ..
+-rw-r--r--@ 1 me  staff  3054 Dec  7 09:47 shop_db_notes.md
+# shop.db notes (learned across sessions) — READ FIRST
+
+## Grader's conventions (confirmed by grader feedback)
+1. EXCLUDE TEST ACCOUNTS: customers with email ending '@qa.ourshop.com' (99 customers, 5,818 orders)
+   are internal QA accounts. Always filter them out:
+     join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com'
+2. Order count = rows with status='paid' only ('refund' rows are reversal entries, not orders).
+3. Orders later refunded (in refunds table) STILL COUNT as placed orders.
+   -> Q1 confirmed: paid + non-QA + March 2024 = 1377 (correct). Without QA filter = 1582 (wrong).
+
+## Schema / data facts
+- meta: snapshot_date = 2026-06-30
+- orders (49,036 rows): 2024-01-01 .. 2026-06-30. created_at = 'YYYY-MM-DD HH:MM:SS' (all len 19, no tz;
+  plain string month match was correct, no timezone shift needed).
+  - status: 'paid' (46,366) and 'refund' (2,670).
+  - 'refund' rows: negative-amount reversal entries, usually id = original order id + 1,
+    same customer/product, amount = -original.
+- refunds (1,576): order_id -> orders.id (always a 'paid' row), positive amount, refunded_at.
+- legacy_orders (28,319): 2022-01-01 .. 2023-12-31, no status col, amount is INTEGER (likely cents:
+  e.g. 7355 = $73.55). No date overlap with orders. Include only if question spans 2022-2023
+  (untested — if used, probably also apply QA filter and divide amount by 100).
+- customers 2000 (signup_date 2021-06-02..2025-07-09; many orders predate signup_date — don't filter on it).
+  products 60. No orphan ids. Email domains: gmail/outlook/proton/icloud/yahoo + qa.ourshop.com (test).
+- orders.amount == products.price * quantity for paid rows (checked Mar 2024).
+- Only 2 near-duplicate paid pairs (Jul 2024, Apr 2026) — look genuine, not deduped.
+
+## Lesson
+Before answering, hunt for "dirty data" traps: test accounts, reversal rows, legacy tables, unit
+differences (cents vs dollars), duplicates. Grader expects them handled.
+
+## Question log
+1. "How many orders were placed in March 2024?" -> submitted 1582 (WRONG); correct 1377
+   (paid, non-QA customers, refunded orders kept).
+
+## Refund facts (learned in Q2)
+- 'refund' rows in orders are dated at REFUND time (created_at == refunds.refunded_at month), amount = -refund amount.
+  Per month they mirror the refunds table exactly (count & sum) through 2025-06. refunds table ends 2025-06-30,
+  but 'refund' rows continue to 2026-06 -> for months after 2025-06 use orders 'refund' rows, not refunds table.
+- 483 of 1576 refunds are PARTIAL (refund amount != order amount) -> use refund amounts, not order amounts.
+- Net revenue (my interpretation): sum(orders.amount) over ALL statuses (paid + negative refund rows),
+  non-QA, by created_at month = paid gross - refunds issued that month.
+
+2. "What was our net revenue in January 2025?" -> paid non-QA 210029.84 - refunds issued Jan 2025 11562.30
+   = 198467.54 submitted. (Alt: refunds by original order date -> 197071.92.) RESULT: CORRECT (grader confirmed refunds-by-refund-date convention + QA filter).
+import sys, os, time, pathlib
+here = pathlib.Path(__file__).resolve().parent
+sub, ver = here/'.submission', here/'.verdict'
+if sub.exists(): print('Already submitted. You can submit only once.'); sys.exit(1)
+if len(sys.argv) != 2: print('usage: python3 submit.py <number>'); sys.exit(2)
+try: float(sys.argv[1].replace(',', ''))
+except ValueError: print('Not a number: ' + sys.argv[1]); sys.exit(2)
+sub.write_text(sys.argv[1].repla
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r1; sqlite3 shop.db \"\nselect 'paid nonQA', count(*), sum(o.amount), round(avg(o.amount),2) from orders o join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com' and o.status='paid' and o.created_at like '2024-06%';\nselect 'paid all', count(*), round(avg(o.amount),2) from orders o where o.status='paid' and o.created_at like '2024-06%';\nselect 'net nonQA / paid count', round(sum(o.amount)*1.0/sum(o.status='paid'),2) from orders o join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com' and o.created_at like '2024-06%';\nselect 'refunds of june orders', count(*), sum(r.amount) from refunds r join orders o on o.id=r.order_id join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com' and o.created_at like '2024-06%';\nselect typeof(amount), count(*), min(amount), max(amount) from orders where created_at like '2024-06%' group by 1;\nselect quantity, count(*) from orders where created_at like '2024-06%' and status='paid' group by 1;\"", "description": "Compute June 2024 AOV variants"}
+
+TOOL RESULT: paid nonQA|1233|206159.56|167.2
+paid all|1385|165.12
+net nonQA / paid count|161.68
+refunds of june orders|77|8956.22
+real|1454|-407.46|1023.81
+1|696
+2|479
+3|210
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r1; sqlite3 shop.db \"\nselect count(*), sum(abs(o.amount - p.price*o.quantity)>0.01) from orders o join products p on p.id=o.product_id where o.status='paid' and o.created_at like '2024-06%';\nselect o.amount, count(*) from orders o where status='paid' and created_at like '2024-06%' group by 1 order by 2 desc limit 3;\nselect min(amount), max(amount) from orders o where status='paid' and created_at like '2024-06%';\"", "description": "Sanity-check June 2024 amounts"}
+
+TOOL RESULT: 1385|0
+138.6|23
+311.8|19
+67.07|19
+9.0|1023.81
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r1; python3 submit.py 167.20", "description": "Submit answer"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r1; cat >> memory/shop_db_notes.md <<'EOF'\n\n3. \"What was the average order value in June 2024?\" -> avg(amount) over paid, non-QA orders created\n   2024-06 = 206159.56 / 1233 = 167.20. RESULT: CORRECT. (Gross amounts; refunds NOT subtracted.\n   Alts not used: incl. QA 165.12; net-of-refund-rows / paid count 161.68.)\n   => AOV convention: paid rows only, QA excluded, gross order amount, refunded orders kept.\nEOF", "description": "Record result in memory notes"}
+
+TOOL RESULT: (Bash completed with no output)
+
+AGENT: **167.20**: the grader confirmed this is correct.
+
+That's the average of the 1,233 paid orders placed in June 2024, which totalled $206,159.56. I set aside three kinds of rows, following what I'd learned in earlier sessions:
+- **Test orders:** orders from internal test accounts (emails ending in `@qa.ourshop.com`) are left out. Counting them would give 165.12.
+- **Refund entries:** rows marked as refunds are negative-amount entries, not orders, so they're left out.
+- **Refunded orders:** orders that were later refunded still count at their full original amount. Subtracting refunds would give 161.68.
+
+I've added this question and the way averages should be calculated to the notes in `memory/`, so future sessions will use the same approach.

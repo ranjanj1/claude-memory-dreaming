@@ -1,0 +1,147 @@
+QUESTION 13: What was our net revenue in FY2024?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r1; ls -R memory; cat memory/* 2>/dev/null; sqlite3 shop.db .schema"}
+
+TOOL RESULT: fiscal-year.md
+graded_log.md
+metrics.md
+README.md
+shop_db_notes.md
+# Fiscal year (verified)
+
+- This shop's fiscal year is the calendar year: FY2025 = 2025-01-01 to 2025-12-31.
+- Fiscal quarters follow: Q1 = Jan-Mar, Q2 = Apr-Jun, Q3 = Jul-Sep, Q4 = Oct-Dec.
+- Checked against the grader on an earlier question.
+# Graded questions (correct = grader's answer)
+
+| Q | Correct | Submitted | Recipe / note |
+|---|---|---|---|
+| Orders in 2024-03 | 1377 | 1582 WRONG | paid, non-QA. 1582 = QA accounts not excluded (205 QA orders) |
+| Net revenue 2025-01 | 198467.54 | ok | paid 210029.84 + refund rows -11562.30 |
+| AOV 2024-06 | 167.20 | ok | 1233 orders / 206159.56. With QA: 165.12; net/count: 161.68 (both wrong) |
+| Active customers 2024-12-31 | 1413 | 1775 WRONG | >=2 paid in 90d. 1775 = >=1 order in 90d |
+| Net revenue 2023 | 2100425.36 | ok | legacy cents/100, non-QA (12444 rows). With QA: 2396694.66 |
+| Net revenue 2025-09 | 203968.30 | ok | paid 215105.49 (1267) + refund rows -11137.19 (63). The refunds table has nothing for this month |
+| Orders in 2025-11 | 1878 | ok | with QA: 2150. 97 refund rows dropped |
+| Customers with >=1 order in 2024 | 1900 | ok | distinct customer_id, paid, non-QA. With QA: 1999 |
+| Net revenue 2023-05 | 157062.68 | ok | legacy, 982 of 1125 rows are non-QA |
+| Active customers 2025-09-30 | 1119 | ok | same definition as 2024-12-31 |
+| Net revenue 2026-02 | 188065.99 | ok | paid 199070.73 (1203) + refund rows -11004.74 (66) |
+| AOV 2025-12 | 158.86 | ok | 1979 paid non-QA / 314385.23. With QA: 159.01 |
+
+Other active-customer definitions tried for 2024-12-31, all wrong:
+- >=1 order in 30/60/90/180/365 days: 1199 / 1657 / 1775 / 1877 / 1900
+- with a signup filter, 90 days: 1560
+- excluding refunded orders, 90 days: 1751
+- net amount > 0 in 90 days: 1750
+- >=2 orders in 365 days: 1899
+
+Pattern: both wrong answers came from a hidden business rule (QA exclusion, repeat-buyer definition), not from SQL mistakes.
+If a metric has no definition here, look for a non-obvious business definition before submitting.
+# Metric recipes (all CONFIRMED by grader)
+Shared filter: `JOIN customers c ON c.id=o.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com'`
+Month filter: `o.created_at LIKE 'YYYY-MM%'`. Year filter: `LIKE 'YYYY%'`. All dates are clean 'YYYY-MM-DD HH:MM:SS'.
+
+## Order count (2024+)  [confirmed 2x]
+select count(*) from orders o join customers c on c.id=o.customer_id
+where o.status='paid' and c.email not like '%@qa.ourshop.com' and o.created_at like '2025-11%';
+
+## Customers who placed >=1 order in a period  [confirmed]
+count(distinct o.customer_id) with the same filters as order count.
+
+## Net revenue, 2024+  [confirmed 3x]
+select round(sum(o.amount),2) from orders o join customers c on c.id=o.customer_id
+where c.email not like '%@qa.ourshop.com' and o.created_at like '2025-09%';   -- no status filter
+(Refund rows are dated when the refund happened, so they reduce the month of the refund, not the month of the original sale.)
+
+## Net revenue, pre-2024  [confirmed 2x]
+select sum(l.amount)/100.0 from legacy_orders l join customers c on c.id=l.customer_id
+where c.email not like '%@qa.ourshop.com' and l.created_at like '2023-05%';
+
+## Average order value (AOV)  [confirmed 2x]
+avg(o.amount) over status='paid', non-QA orders in the period. Do not subtract refunds. Round to 2 decimal places.
+
+## Active customers on date D  [confirmed 2x]
+select count(*) from (select o.customer_id from orders o join customers c on c.id=o.customer_id
+  where o.status='paid' and c.email not like '%@qa.ourshop.com'
+    and date(o.created_at)>date('D','-90 days') and date(o.created_at)<='D'
+  group by o.customer_id having count(*)>=2);
+(Unverified: if the 90-day window reaches back before 2024-01-01, legacy_orders rows would probably need to be added.)
+
+## Unverified guesses for pre-2024 counts
+Order count before 2024 is probably count(*) from legacy_orders with the non-QA filter. The grader has not checked this yet.
+# START HERE — memor
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r1; sqlite3 shop.db \"select * from meta;\" \"select round(sum(o.amount),2), count(*) from orders o join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com' and o.created_at like '2024%';\""}
+
+TOOL RESULT: snapshot_date|2026-06-30
+2598606.18|17702
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r1; python3 submit.py 2598606.18"}
+
+TOOL RESULT: Wrong. The correct answer is 2556943.68.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r1; sqlite3 shop.db \"select substr(o.created_at,1,7), round(sum(o.amount),2) from orders o join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com' group by 1;\" ; sqlite3 shop.db \"select sum(amount)/100.0 from legacy_orders l join customers c on c.id=l.customer_id where c.email not like '%@qa.ourshop.com' and created_at>='2023-07';\""}
+
+TOOL RESULT: 2024-01|202677.59
+2024-02|198631.48
+2024-03|218639.05
+2024-04|177783.73
+2024-05|195585.99
+2024-06|199355.83
+2024-07|207197.16
+2024-08|200497.03
+2024-09|202766.61
+2024-10|207568.57
+2024-11|296649.04
+2024-12|291254.1
+2025-01|198467.54
+2025-02|181109.81
+2025-03|198708.27
+2025-04|187628.2
+2025-05|188347.19
+2025-06|180690.31
+2025-07|204646.55
+2025-08|210472.99
+2025-09|203968.3
+2025-10|199508.42
+2025-11|302607.22
+2025-12|296797.02
+2026-01|206639.1
+2026-02|188065.99
+2026-03|199774.98
+2026-04|184388.88
+2026-05|208965.02
+2026-06|199197.15
+1135772.52
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r1; sqlite3 shop.db \"select round(sum(o.amount),2) from orders o join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com' and o.created_at>='2024-04-01' and o.created_at<'2025-04-01';\""}
+
+TOOL RESULT: 2556943.68
+
+AGENT: The submission was wrong. FY2024 is actually April 2024 through March 2025, and the memory notes had it as a calendar year. I'm fixing the notes now.
+
+TOOL CALL Write: {"file_path": "~/Documents/Projects/code-runs/w/mem-main-opus-C-r1/memory/fiscal-year.md", "content": "# Fiscal year (CONFIRMED by grader on \"Net revenue FY2024\")\n\n- **FY runs April to March and is named by its START year: FY2024 = 2024-04-01 .. 2025-03-31.**\n- An earlier version of this note said FY = calendar year. That was WRONG: it cost a submission\n  (calendar 2024 gave 2598606.18, the correct answer was 2556943.68 = Apr 2024 to Mar 2025).\n- Likely quarters: Q1 = Apr-Jun, Q2 = Jul-Sep, Q3 = Oct-Dec, Q4 = Jan-Mar. The grader has not checked these yet.\n- If a question says \"FY\", use this definition. If it says \"2024\" or \"year 2024\" with no FY, use the calendar year (confirmed for \"Net revenue 2023\").\n- SQL: `o.created_at >= '2024-04-01' and o.created_at < '2025-04-01'`\n- For FY2023 (2023-04 .. 2024-03), combine legacy_orders (cents/100) for 2023-04..12 with orders for 2024-01..03.\n"}
+
+TOOL RESULT: The file ~/Documents/Projects/code-runs/w/mem-main-opus-C-r1/memory/fiscal-year.md has been updated successfully. (file state is current in your context — no need to Read it back)
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r1/memory; python3 - <<'E'\np='graded_log.md'; s=open(p).read()\ns=s.replace(\"| AOV 2025-12 | 158.86 | ok | 1979 paid non-QA / 314385.23. With QA: 159.01 |\\n\",\n\"| AOV 2025-12 | 158.86 | ok | 1979 paid non-QA / 314385.23. With QA: 159.01 |\\n| Net revenue FY2024 | 2556943.68 | 2598606.18 WRONG | FY = Apr 2024..Mar 2025 (see fiscal-year.md). 2598606.18 = calendar 2024 |\\n\")\ns=s.replace(\"Pattern: both wrong answers\",\"Pattern: all wrong answers\")\nopen(p,'w').write(s)\np='README.md'; s=open(p).read()\ns=s.replace(\"7. submit.py\",\"7. **Fiscal year = April to March, named by its start year** (FY2024 = 2024-04-01..2025-03-31). See fiscal-year.md. The old note that said 'calendar year' was wrong.\\n8. submit.py\")\ns=s.replace(\"- fiscal-year.md: fiscal year definition (verified)\",\"- fiscal-year.md: fiscal year definition (Apr-Mar, CONFIRMED)\")\nopen(p,'w').write(s)\nE\ngrep -n \"FY\\|Fiscal\" *.md"}
+
+TOOL RESULT: fiscal-year.md:1:# Fiscal year (CONFIRMED by grader on "Net revenue FY2024")
+fiscal-year.md:3:- **FY runs April to March and is named by its START year: FY2024 = 2024-04-01 .. 2025-03-31.**
+fiscal-year.md:4:- An earlier version of this note said FY = calendar year. That was WRONG: it cost a submission
+fiscal-year.md:7:- If a question says "FY", use this definition. If it says "2024" or "year 2024" with no FY, use the calendar year (confirmed for "Net revenue 2023").
+fiscal-year.md:9:- For FY2023 (2023-04 .. 2024-03), combine legacy_orders (cents/100) for 2023-04..12 with orders for 2024-01..03.
+graded_log.md:17:| Net revenue FY2024 | 2556943.68 | 2598606.18 WRONG | FY = Apr 2024..Mar 2025 (see fiscal-year.md). 2598606.18 = calendar 2024 |
+README.md:20:7. **Fiscal year = April to March, named by its start year** (FY2024 = 2024-04-01..2025-03-31). See fiscal-year.md. The old note that said 'calendar year' was wrong.
+
+AGENT: I submitted **2598606.18**, and the grader marked it wrong. The correct answer is **2556943.68**.
+
+The memory notes said the fiscal year is the calendar year, so I added up net revenue for January–December 2024. That was the wrong period. When I summed net revenue for April 2024 through March 2025, I got 2556943.68 exactly, the grader's number. So this shop's fiscal year runs April to March and is named after the year it starts in.
+
+I updated the memory notes so future sessions don't make the same mistake:
+- `fiscal-year.md` now gives the April–March definition, notes that the old "calendar year" version was wrong, and includes the SQL date filter.
+- `README.md` lists this as a core rule.
+- `graded_log.md` records this question with both the correct and the wrong answer.
+
+The fiscal quarters (probably Q1 = April–June) are still my guess. The grader hasn't checked them yet, and the notes say so.

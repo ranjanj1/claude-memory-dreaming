@@ -1,0 +1,77 @@
+QUESTION 34: How many customers placed at least one order in FY2025?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r2; ls -la; ls -la memory; cat memory/* 2>/dev/null; cat submit.py", "description": "List folder, memory contents, submit script"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@  6 me  staff      192 Dec  7 14:47 .
+drwxr-xr-x@ 10 me  staff      320 Dec  7 14:47 ..
+-rw-r--r--@  1 me  staff        2 Dec  7 14:47 .qnum
+drwxr-xr-x@  4 me  staff      128 Dec  7 14:46 memory
+-r--r--r--@  1 me  staff  3768320 Dec  7 14:47 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  7 14:47 submit.py
+total 40
+drwxr-xr-x@ 4 me  staff    128 Dec  7 14:46 .
+drwxr-xr-x@ 6 me  staff    192 Dec  7 14:47 ..
+-rw-r--r--@ 1 me  staff   1135 Dec  7 14:46 fiscal-year.md
+-rw-r--r--@ 1 me  staff  13739 Dec  7 14:47 shop_db_notes.md
+# Fiscal year (CONFIRMED BY GRADER — exact match)
+
+- **FY runs APRIL 1 – MARCH 31, named by the STARTING calendar year.**
+  FY2024 = 2024-04-01 .. 2025-03-31 (created_at >= '2024-04-01' AND < '2025-04-01').
+  FY2025 = 2025-04-01 .. 2026-03-31. FY2023 = 2023-04-01 .. 2024-03-31 (spans legacy_orders + orders! CONFIRMED: net rev 2235442.48 = legacy Apr-Dec 2023 + orders Jan-Mar 2024).
+- Fiscal quarters (FQ1=Apr-Jun CONFIRMED by grader for FY2025 Q1 net revenue): FQ1 = Apr-Jun, FQ2 = Jul-Sep (CONFIRMED by grader for FY2025 Q2 AOV), FQ3 = Oct-Dec (CONFIRMED by grader for FY2024 Q3 order count), FQ4 = Jan-Mar (CONFIRMED by grader for FY2025 Q4 net revenue)
+  (of the following calendar year).
+- History: an older version of this file claimed "FY = calendar year, checked against the grader" — that was
+  FALSE (no such check in the Q&A log). Using it gave 2598606.18 for FY2024 net revenue (WRONG).
+  Correct was 2556943.68 = net revenue Apr 2024..Mar 2025, an exact match; no other 12-month window came close.
+- "2024" / "in 2024" (without "FY") = calendar year — confirmed separately (customers in 2024, net revenue 2023).
+# shop.db notes (from previous sessions)
+
+## Schema
+- meta(key,value): snapshot_date = 2026-06-30
+- customers(id,name,email,country,signup_date)
+- products(id,name,category,price)
+- orders(id,customer_id,product_id,quantity,amount REAL,status,created_at) — 2024-01-01 .. 2026-06-30, 49036 rows
+- refunds(id,order_id,amount,refunded_at) — 1576 rows, all point to orders with status 'paid'
+- legacy_orders(id,customer_id,product_id,quantity,amount INTEGER (cents!),created_at) — 2022-01-01 .. 2023-12-31, 28319 rows, no status column
+
+## Data quirks
+- orders.status is 'paid' (46366) or 'refund' (2670). 'refund' rows have NEGATIVE amounts;
+  they are reversal entries, not real orders (1885 of 2670 exactly mirror an earlier paid order
+  with the same customer/product/-amount). Count "orders" as status='paid' only.
+- created_at format is uniform 'YYYY-MM-DD HH:MM:SS' (length 19) in orders.
+- No exact duplicate rows in orders; no orphan customer_ids.
+- **TEST ACCOUNTS: 99 customers have emails @qa.ourshop.com (internal QA). EXCLUDE their orders.**
+  (Searching name/email for 'test' finds nothing — check email domains!)
+- Do NOT exclude orders that appear in the refunds table when counting orders placed (grader didn't).
+- legacy_orders amount is in integer cents (e.g. 7355 = $73.55) — divide by 100 if combining.
+
+## Q&A log
+- Q: How many orders were placed in March 2024? -> I answered 1582 (WRONG). Correct = 1377 =
+  status='paid' AND created_at in 2024-03 AND customer email NOT LIKE '%@qa.ourshop.com'.
+  (Confirmed rule: paid only, exclude QA customers, keep refunded orders.)
+
+## Standard filter for "real orders"
+  FROM orders o JOIN customers c ON c.id=o.customer_id
+  WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com'
+- Before answering, always look for other hidden quirks (legacy_orders for pre-2024 dates, cents in legacy amounts, refunds).
+- Q: What was our net revenue in January 2025? -> 198467.54 (CORRECT).
+  = SUM(paid amounts, non-QA, created_at in month) 210029.84 MINUS refunds dated by refunded_at in month 11562.30.
+  Equivalently SUM(amount) over paid+refund rows (non-QA) in month — the negative 'refund' rows in orders
+  matched the refunds table (by refunded_at) exactly for that month. Revenue = orders.amount (= quantity*price, veri
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r2; sqlite3 shop.db \"SELECT COUNT(DISTINCT o.customer_id) FROM orders o JOIN customers c ON c.id=o.customer_id WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com' AND o.created_at>='2025-04-01' AND o.created_at<'2026-04-01';\"", "description": "Count distinct non-QA customers with paid orders in FY2025"}
+
+TOOL RESULT: 1901
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r2; python3 submit.py 1901", "description": "Submit answer 1901"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r2; cat >> memory/shop_db_notes.md <<'EOF'\n- Q: How many customers placed at least one order in FY2025? -> 1901 (CORRECT). One query:\n  COUNT(DISTINCT customer_id), paid, non-QA, created_at 2025-04-01..2026-03-31. Customer-count rule confirmed 3x \u2014 just apply it.\nEOF", "description": "Record result in memory notes"}
+
+TOOL RESULT: (Bash completed with no output)
+
+AGENT: **1901.** The grader confirmed it's correct.
+
+That's the number of distinct customers with at least one paid order from 2025-04-01 to 2026-03-31. This follows the shop's fiscal year, which runs April to March. Internal QA accounts (emails ending in @qa.ourshop.com) are excluded, and so are refund entries in the orders table. I added this result to the notes in `memory/` for future sessions.

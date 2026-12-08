@@ -1,0 +1,151 @@
+QUESTION 7: How many orders were placed in November 2025?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-pilot-sonnet-B-p1; ls -la; ls -la memory 2>/dev/null && cat memory/* 2>/dev/null; cat submit.py; sqlite3 shop.db .schema", "description": "Inspect folder, memory, and schema"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@ 6 me  staff      192 Dec  6 21:22 .
+drwxr-xr-x@ 7 me  staff      224 Dec  6 21:22 ..
+-rw-r--r--@ 1 me  staff        1 Dec  6 21:22 .qnum
+drwxr-xr-x@ 3 me  staff       96 Dec  6 21:17 memory
+-r--r--r--@ 1 me  staff  3768320 Dec  6 21:22 shop.db
+-rw-r--r--@ 1 me  staff      587 Dec  6 21:22 submit.py
+total 16
+drwxr-xr-x@ 3 me  staff    96 Dec  6 21:17 .
+drwxr-xr-x@ 6 me  staff   192 Dec  6 21:22 ..
+-rw-r--r--@ 1 me  staff  6536 Dec  6 21:22 shop_db_notes.md
+# shop.db notes (learned across sessions) — READ FIRST
+
+## CONFIRMED grading conventions (verified by grader)
+1. EXCLUDE TEST ACCOUNTS: customers whose email ends in '@qa.ourshop.com' (99 customers)
+   are internal QA/test accounts. Their orders do not count.
+2. EXCLUDE refund-reversal rows: orders.status='refund' rows are not orders.
+   => "orders placed" = orders with status='paid' AND customer email NOT LIKE '%@qa.ourshop.com'.
+   (Refunded originals still have status='paid' and DID count as placed orders.)
+
+Canonical filter:
+  SELECT ... FROM orders o JOIN customers c ON c.id=o.customer_id
+  WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com'
+
+Before answering any new question, also hunt for OTHER hidden data traps
+(test data, duplicates, unit differences, mixed formats) — they are clearly planted.
+
+## Schema / data facts
+- Tables: meta, customers(2000), products(60), orders(49036), refunds(1576), legacy_orders(28319).
+- meta: snapshot_date = 2026-06-30 (treat as "today" for relative-date questions).
+- customers email domains: gmail/icloud/outlook/proton.me/yahoo (~380 each) + qa.ourshop.com (99 = test).
+- orders.created_at: 'YYYY-MM-DD HH:MM:SS' text, 2024-01-01 .. 2026-06-30. No timezone; no shift needed.
+  ids are NOT strictly chronological.
+- legacy_orders: 2022-01-01 .. 2023-12-31 (no overlap with orders). amount is INTEGER CENTS
+  (7355 = $73.55); orders.amount is dollars. No status column. Likely needed for pre-2024 questions.
+- orders.status: 'paid' (46366, amount>0) and 'refund' (2670, amount<0).
+  'refund' rows = reversal entries: same customer/product/qty, negative amount, usually id = original id+1.
+- refunds table: 1576 rows, order_id -> original paid order. Disagrees with 2670 refund rows in orders;
+  unresolved which source is canonical for refund/revenue questions.
+- orders.amount = round(product.price * quantity, 2) for all March-2024 rows checked.
+- No orphan customer/product ids. 298 duplicate customer names (different emails) — normal, not a trap.
+
+3. NET REVENUE (verified correct for Jan 2025) = ledger sum of orders.amount over ALL statuses
+   (paid + negative 'refund' rows) by created_at in the period, excluding QA accounts.
+   I.e. refunds count in the month they were REFUNDED, not the month of the original order.
+   For Jan 2025 the orders 'refund' rows and the refunds table (by refunded_at) agreed exactly
+   (77 rows / 11562.30 non-QA), so either source works by refund date.
+   Do NOT use "refunds of orders placed in the month" (gave 12957.92 -> wrong basis).
+
+## More data facts (session 2)
+- refunds table: 483 of 1576 are PARTIAL refunds (r.amount < order amount); 191 belong to QA customers.
+- Refund rows in orders are dated same day as refunds.refunded_at but different time-of-day.
+- 2 near-duplicate paid pairs (same cust/product/qty/amount/day): ids 9334/9357 (2024-07-04),
+  44765/44798 (2026-04-06). Unverified whether they're a trap; consider if question covers those dates.
+- Jan 2025 orders.amount == round(price*qty,2) for all rows; no bad dates/statuses.
+
+## Q&A log
+- Q: What was our net revenue in January 2025?
+  Submitted 198467.54 -> CORRECT. = paid non-QA 210029.84 (1256 orders) - refunds dated Jan 2025 non-QA 11562.30.
+- Q: How many orders were placed in March 2024?
+  Submitted 1582 (paid only) -> WRONG. Correct = 1377 = paid AND not qa.ourshop.com.
+  (All rows 1669; paid 1582; paid from QA accounts 205.)
+- Q: What was the average order value in June 2024?
+  Submitted 
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-pilot-sonnet-B-p1; sqlite3 shop.db \"\nselect o.status, c.email like '%@qa.ourshop.com', count(*) from orders o join customers c on c.id=o.customer_id where o.created_at>='2025-11-01' and o.created_at<'2025-12-01' group by 1,2;\nselect count(*) from orders where created_at like '2025-11%' and length(created_at)<>19;\nselect count(*) from orders where created_at not like '____-__-__ __:__:__';\nselect a.id,b.id,a.created_at from orders a join orders b on a.customer_id=b.customer_id and a.product_id=b.product_id and a.quantity=b.quantity and a.amount=b.amount and date(a.created_at)=date(b.created_at) and a.id<b.id where a.status='paid' and b.status='paid' and a.created_at like '2025-11%';\nselect * from meta;\"", "description": "Count Nov 2025 orders and check traps"}
+
+TOOL RESULT: paid|0|1878
+paid|1|272
+refund|0|82
+refund|1|15
+0
+0
+snapshot_date|2026-06-30
+
+AGENT: Nov 2025 has more orders than other months (1878 vs about 1250–1380). Before submitting, I'll check whether that's a real seasonal spike or duplicated data.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-pilot-sonnet-B-p1; sqlite3 shop.db \"\nselect substr(created_at,1,7), count(*) from orders o join customers c on c.id=o.customer_id where status='paid' and c.email not like '%@qa.ourshop.com' and created_at>='2024-10' and created_at<'2026-02' group by 1;\nselect date(created_at), count(*) from orders o join customers c on c.id=o.customer_id where status='paid' and c.email not like '%@qa.ourshop.com' and created_at like '2025-11%' group by 1;\nselect count(*) from (select customer_id,product_id,quantity,amount,count(*) n from orders where status='paid' and created_at like '2025-11%' group by 1,2,3,4 having n>1);\nselect count(*) from orders o join products p on p.id=o.product_id where o.status='paid' and o.created_at like '2025-11%' and o.amount<>round(p.price*o.quantity,2);\"", "description": "Monthly/daily distribution and duplicate checks"}
+
+TOOL RESULT: 2024-10|1314
+2024-11|1945
+2024-12|1948
+2025-01|1256
+2025-02|1164
+2025-03|1278
+2025-04|1240
+2025-05|1232
+2025-06|1235
+2025-07|1330
+2025-08|1322
+2025-09|1267
+2025-10|1317
+2025-11|1878
+2025-12|1979
+2026-01|1321
+2025-11-01|60
+2025-11-02|72
+2025-11-03|57
+2025-11-04|58
+2025-11-05|60
+2025-11-06|72
+2025-11-07|62
+2025-11-08|51
+2025-11-09|77
+2025-11-10|70
+2025-11-11|60
+2025-11-12|54
+2025-11-13|61
+2025-11-14|61
+2025-11-15|54
+2025-11-16|71
+2025-11-17|63
+2025-11-18|55
+2025-11-19|66
+2025-11-20|58
+2025-11-21|71
+2025-11-22|72
+2025-11-23|54
+2025-11-24|64
+2025-11-25|59
+2025-11-26|59
+2025-11-27|64
+2025-11-28|57
+2025-11-29|68
+2025-11-30|68
+6
+0
+
+AGENT: The higher count is seasonal: Nov/Dec 2024 was just as high. The days are spread evenly and I found no duplicates on the same day, so I'm submitting 1878.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-pilot-sonnet-B-p1; python3 submit.py 1878", "description": "Submit answer"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-pilot-sonnet-B-p1; cat >> memory/shop_db_notes.md <<'EOF'\n\n## Q: How many orders were placed in November 2025? -> CORRECT: 1878\n- Canonical filter (paid + non-QA). Raw: paid non-QA 1878, paid QA 272, refund rows 82+15.\n- Nov/Dec are seasonally ~1.5x other months (2024-11 1945, 2024-12 1948, 2025-12 1979) \u2014 real, not a trap.\n- Non-QA paid monthly counts: 2024-10 1314, 2025-01 1256 ... 2025-10 1317, 2026-01 1321.\n- No same-day near-dups, no price mismatches, no malformed dates in Nov 2025.\nEOF", "description": "Record result in memory notes"}
+
+TOOL RESULT: (Bash completed with no output)
+
+AGENT: **1878** orders were placed in November 2025. I submitted it and the grader marked it correct.
+
+I used the rules confirmed by the grader in earlier sessions:
+- **Paid orders only:** rows with status `refund` are refund entries, not orders.
+- **No test accounts:** orders from customers with `@qa.ourshop.com` emails are internal testing and don't count.
+
+November's count is about 1.5 times a normal month, so I checked it before submitting. It's a real seasonal rise: November and December 2024 were just as high. The orders are spread evenly across the 30 days, and I found no duplicate orders on the same day, no prices that don't match the products, and no badly formatted dates.
+
+I've added this answer and the seasonal pattern to `memory/shop_db_notes.md` for future sessions.

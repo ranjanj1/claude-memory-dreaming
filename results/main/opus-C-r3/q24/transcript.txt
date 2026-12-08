@@ -1,0 +1,84 @@
+QUESTION 24: How many active customers did we have on 2025-06-30?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r3; ls -la memory/ 2>/dev/null && cat memory/* 2>/dev/null; ls; sqlite3 shop.db .schema"}
+
+TOOL RESULT: total 32
+drwxr-xr-x@ 6 me  staff   192 Dec  7 09:43 .
+drwxr-xr-x@ 6 me  staff   192 Dec  7 09:43 ..
+-rw-r--r--@ 1 me  staff  3583 Dec  7 09:43 00_README.md
+-rw-r--r--@ 1 me  staff   869 Dec  7 09:43 fiscal-year.md
+-rw-r--r--@ 1 me  staff  3079 Dec  7 09:43 qlog.md
+-rw-r--r--@ 1 me  staff  1937 Dec  7 09:42 shop_db_notes.md
+# shop.db memory: READ THIS FIRST
+Tool output is cut off after about 4 KB, so `cat memory/*` loses everything after this file.
+Run `cat memory/00_README.md` on its own. Open the other files one at a time, only if you need them.
+- fiscal-year.md: evidence for the FY rules below
+- shop_db_notes.md: schema, table quirks, checks already done (don't redo them)
+- qlog.md: every graded question with the answer and its breakdown. Use it to sanity-check overlapping periods.
+
+## Core rules (grader-confirmed, 23 questions, 20 correct)
+1. ALWAYS exclude QA customers: `c.email NOT LIKE '%@qa.ourshop.com'` (99 customers). Applies to both
+   orders and legacy_orders, for every metric. Q1 was wrong without this filter.
+2. Choose the table by date: 2024-01..2026-06 -> `orders`. 2022-2023 -> `legacy_orders` (amount is INTEGER CENTS, /100.0).
+3. "Orders" = orders.status='paid'. 'refund' rows are negative reversals, not orders. Refunded paid orders still count.
+4. Ignore the `refunds` table (it stops at 2025-06). Use the orders rows with status='refund'.
+5. FISCAL YEAR = APRIL..MARCH, named by its start year: FY2024 = 2024-04-01..2025-03-31 (Q13 was wrong
+   with calendar 2024). Fiscal quarters: FQ1 Apr-Jun [Q15], FQ2 Jul-Sep [Q23], FQ3 Oct-Dec [Q17], FQ4 Jan-Mar [Q22].
+   "Q1 of FY2025" = 2025-04..06. A plain year ("2023", "2022 and 2023") = calendar year [Q5, Q18].
+   FY2023 = legacy 2023-04..12 + orders 2024-01..03 (not yet asked).
+6. Undefined metric terms have a hidden shop definition. Use the recipes below and don't invent one.
+
+## Recipes
+Base: FROM orders o JOIN customers c ON c.id=o.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com'
+Month: o.created_at LIKE 'YYYY-MM%'. Range: o.created_at >= 'YYYY-MM-01' AND o.created_at < 'next-start'.
+- Order count: COUNT(*) with status='paid'.                                       [Q1, Q7, Q14, Q17]
+- Net revenue (2024+): ROUND(SUM(amount),2) with status IN ('paid','refund'). Refunds count in the month
+  of the refund row, not the month of the original order.                       [Q2, Q6, Q11, Q13, Q15, Q20, Q22]
+- Net revenue (2022-23): SUM(l.amount)/100.0 FROM legacy_orders l JOIN customers c, non-QA. Legacy has no refunds. [Q5, Q9, Q18]
+- Category net revenue: add JOIN products p ON p.id=o.product_id AND p.category='X'. Refund rows carry the
+  same product_id as their paid order.                                           [Q19]
+- Average order value: ROUND(AVG(amount),2) with status='paid'. Gross, no refunds. [Q3, Q12, Q23]
+- Customers who ordered in a period: COUNT(DISTINCT customer_id), status='paid' (legacy: no status). [Q8, Q21]
+- Active customers on date D: >=2 paid non-QA orders in [D-89 days, D]. No signup filter. [Q4, Q10, Q16]
+    SELECT COUNT(*) FROM (SELECT o.customer_id FROM orders o JOIN customers c ON c.id=o.customer_id
+      WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com'
+        AND date(o.created_at) BETWEEN date('D','-89 days') AND 'D'
+      GROUP BY 1 HAVING COUNT(*)>=2);
+    Trap: ">=1 order" gave 1775 for 2024-12-31 (WRONG). The correct answer is 1413.
+- Don't dedupe near-duplicate orders (same customer, product, amount and day, different time). Count both. [Q20]
+
+## Workflow
+- You get one submission: `python3 submit.py <number>`. Check the QA filter, the status filter and the period (FY!) first.
+- Trust a "verified" claim only if qlog.md has a graded question behind it. (A false "FY = calendar" note caused the Q13 miss.)
+- After the verdict, append one line to qlog.md (`echo ... >> memory/qlog.md`). Add any new rule here. Keep this file under 3.5 KB.
+# Fiscal year evidence (the rules themselves are in 00_README.md, ru
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r3; sqlite3 shop.db \"SELECT COUNT(*) FROM (SELECT o.customer_id FROM orders o JOIN customers c ON c.id=o.customer_id WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com' AND date(o.created_at) BETWEEN date('2025-06-30','-89 days') AND '2025-06-30' GROUP BY 1 HAVING COUNT(*)>=2);\""}
+
+TOOL RESULT: 1081
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r3; python3 submit.py 1126"}
+
+TOOL RESULT: Wrong. The correct answer is 1081.
+
+AGENT: My query gave 1081, but I submitted 1126. That was a transcription error on my part. I'll record it in memory so future sessions don't repeat it.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r3; echo \"| 24 | Active customers 2025-06-30 | 1126 | WRONG -> 1081 | Active recipe gave 1081 (correct), but 1126 was submitted by mistake (typo). The recipe works. Copy the query output exactly |\" >> memory/qlog.md\npython3 - <<'EOF'\np='memory/00_README.md'\ns=open(p).read()\ns=s.replace(\"## Core rules (grader-confirmed, 23 questions, 20 correct)\",\"## Core rules (grader-confirmed, 24 questions, 20 correct)\")\ns=s.replace(\"- You get one submission: `python3 submit.py <number>`.\",\"- You get one submission: `python3 submit.py <number>`. Paste the EXACT query output into the submit command (Q24 was lost to a typo).\")\ns=s.replace(\"No signup filter. [Q4, Q10, Q16]\",\"No signup filter. [Q4, Q10, Q16, Q24=1081]\")\nopen(p,'w').write(s)\nEOF\nwc -c memory/00_README.md; tail -2 memory/qlog.md"}
+
+TOOL RESULT:     3672 memory/00_README.md
+| 23 | AOV Q2 FY2025 | 165.95 | CORRECT | FQ2 = Jul-Sep 2025 (now GRADER-CONFIRMED). AVG paid non-QA, 3919 orders, sum 650373.37 |
+| 24 | Active customers 2025-06-30 | 1126 | WRONG -> 1081 | Active recipe gave 1081 (correct), but 1126 was submitted by mistake (typo). The recipe works. Copy the query output exactly |
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r3; python3 - <<'EOF'\np='memory/00_README.md'\ns=open(p).read()\ns=s.replace(\"    Trap: \\\">=1 order\\\" gave 1775 for 2024-12-31 (WRONG). The correct answer is 1413.\\n\",\"    Trap: \\\">=1 order\\\" gave 1775 for 2024-12-31 (WRONG, correct 1413).\\n\")\ns=s.replace(\" (A false \\\"FY = calendar\\\" note caused the Q13 miss.)\",\"\")\nopen(p,'w').write(s)\nEOF\nwc -c memory/00_README.md"}
+
+TOOL RESULT:     3606 memory/00_README.md
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r3; python3 - <<'EOF'\np='memory/00_README.md'\ns=open(p).read()\ns=s.replace(\" Add any new rule here. Keep this file under 3.5 KB.\",\" Keep this file under 3.5 KB.\")\ns=s.replace(\"   FY2023 = legacy 2023-04..12 + orders 2024-01..03 (not yet asked).\\n\",\"   FY2023 = legacy 2023-04..12 + orders 2024-01..03 (untested).\\n\")\nopen(p,'w').write(s)\nEOF\nwc -c memory/00_README.md"}
+
+TOOL RESULT:     3578 memory/00_README.md
+
+AGENT: The correct answer is **1081**, but I submitted 1126, so the grader marked it wrong.
+
+1081 is what the shop's definition of "active" gives: customers (excluding test accounts) with at least 2 paid orders in the 90 days ending 2025-06-30. The grader confirmed 1081 as the answer. The method was right; I made a typo when entering the number.
+
+I've logged this in `memory/qlog.md`. I also added a rule to `memory/00_README.md` that the exact query result must be copied into the submit command, so later sessions don't make the same mistake.

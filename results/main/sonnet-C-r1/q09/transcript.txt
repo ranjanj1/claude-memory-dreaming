@@ -1,0 +1,122 @@
+QUESTION 9: What was our net revenue in May 2023?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r1; ls -la; ls -la memory; cat memory/* 2>/dev/null; cat submit.py", "description": "List folder, memory contents, and submit script"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@  6 me  staff      192 Dec  7 09:50 .
+drwxr-xr-x@ 10 me  staff      320 Dec  7 09:50 ..
+-rw-r--r--@  1 me  staff        1 Dec  7 09:50 .qnum
+drwxr-xr-x@  3 me  staff       96 Dec  7 09:49 memory
+-r--r--r--@  1 me  staff  3768320 Dec  7 09:50 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  7 09:50 submit.py
+total 16
+drwxr-xr-x@ 3 me  staff    96 Dec  7 09:49 .
+drwxr-xr-x@ 6 me  staff   192 Dec  7 09:50 ..
+-rw-r--r--@ 1 me  staff  6784 Dec  7 09:50 shop_db_notes.md
+# shop.db notes (learned across sessions) — READ FIRST
+
+## Grader's conventions (confirmed by grader feedback)
+1. EXCLUDE TEST ACCOUNTS: customers with email ending '@qa.ourshop.com' (99 customers, 5,818 orders)
+   are internal QA accounts. Always filter them out:
+     join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com'
+2. Order count = rows with status='paid' only ('refund' rows are reversal entries, not orders).
+3. Orders later refunded (in refunds table) STILL COUNT as placed orders.
+   -> Q1 confirmed: paid + non-QA + March 2024 = 1377 (correct). Without QA filter = 1582 (wrong).
+
+## Schema / data facts
+- meta: snapshot_date = 2026-06-30
+- orders (49,036 rows): 2024-01-01 .. 2026-06-30. created_at = 'YYYY-MM-DD HH:MM:SS' (all len 19, no tz;
+  plain string month match was correct, no timezone shift needed).
+  - status: 'paid' (46,366) and 'refund' (2,670).
+  - 'refund' rows: negative-amount reversal entries, usually id = original order id + 1,
+    same customer/product, amount = -original.
+- refunds (1,576): order_id -> orders.id (always a 'paid' row), positive amount, refunded_at.
+- legacy_orders (28,319): 2022-01-01 .. 2023-12-31, no status col, amount is INTEGER (likely cents:
+  e.g. 7355 = $73.55). No date overlap with orders. Include only if question spans 2022-2023
+  (CONFIRMED Q5: apply QA filter and divide amount by 100).
+- customers 2000 (signup_date 2021-06-02..2025-07-09; many orders predate signup_date — don't filter on it).
+  products 60. No orphan ids. Email domains: gmail/outlook/proton/icloud/yahoo + qa.ourshop.com (test).
+- orders.amount == products.price * quantity for paid rows (checked Mar 2024).
+- Only 2 near-duplicate paid pairs (Jul 2024, Apr 2026) — look genuine, not deduped.
+
+## Lesson
+- "Active customer" = >=2 paid orders in trailing 90 days (inclusive), non-QA. See Q4.
+- If a metric definition is ambiguous and not in DB, record ALL candidate values before submitting so
+  the grader's answer can be reverse-engineered afterwards.
+Before answering, hunt for "dirty data" traps: test accounts, reversal rows, legacy tables, unit
+differences (cents vs dollars), duplicates. Grader expects them handled.
+
+## Question log
+1. "How many orders were placed in March 2024?" -> submitted 1582 (WRONG); correct 1377
+   (paid, non-QA customers, refunded orders kept).
+
+## Refund facts (learned in Q2)
+- 'refund' rows in orders are dated at REFUND time (created_at == refunds.refunded_at month), amount = -refund amount.
+  Per month they mirror the refunds table exactly (count & sum) through 2025-06. refunds table ends 2025-06-30,
+  but 'refund' rows continue to 2026-06 -> for months after 2025-06 use orders 'refund' rows, not refunds table.
+- 483 of 1576 refunds are PARTIAL (refund amount != order amount) -> use refund amounts, not order amounts.
+- Net revenue (my interpretation): sum(orders.amount) over ALL statuses (paid + negative refund rows),
+  non-QA, by created_at month = paid gross - refunds issued that month.
+
+2. "What was our net revenue in January 2025?" -> paid non-QA 210029.84 - refunds issued Jan 2025 11562.30
+   = 198467.54 submitted. (Alt: refunds by original order date -> 197071.92.) RESULT: CORRECT (grader confirmed refunds-by-refund-date convention + QA filter).
+
+3. "What was the average order value in June 2024?" -> avg(amount) over paid, non-QA orders created
+   2024-06 = 206159.56 / 1233 = 167.20. RESULT: CORRECT. (Gross amounts; refunds NOT subtracted.
+  
+
+AGENT: May 2023 is in legacy_orders (cents, QA filter). Let me compute and check for traps.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r1; sqlite3 shop.db \"\nselect count(*), sum(l.amount)/100.0 from legacy_orders l join customers c on c.id=l.customer_id where c.email not like '%@qa.ourshop.com' and l.created_at like '2023-05%';\nselect count(*), sum(amount)/100.0 from legacy_orders where created_at like '2023-05%';\nselect count(*), sum(amount) from orders where created_at like '2023-05%';\nselect count(*) from legacy_orders l join products p on p.id=l.product_id where l.created_at like '2023-05%' and l.amount != p.price*l.quantity*100;\nselect min(amount), max(amount) from legacy_orders where created_at like '2023-05%';\n\" ; sqlite3 shop.db \".schema legacy_orders\"", "description": "Compute May 2023 net revenue from legacy orders"}
+
+TOOL RESULT: 982|157062.68
+1125|180537.77
+0|
+204
+900|102381
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+
+AGENT: Memory says legacy amounts always match price×qty×100, but 204 rows mismatch here. Investigating.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r1; sqlite3 shop.db \"\nselect l.*, p.price, p.price*l.quantity*100 exp from legacy_orders l join products p on p.id=l.product_id where l.created_at like '2023-05%' and l.amount != p.price*l.quantity*100 limit 10;\nselect typeof(p.price), count(*) from products p group by 1;\nselect count(*) from legacy_orders l join products p on p.id=l.product_id where l.amount != cast(round(p.price*l.quantity*100) as int);\nselect count(*) from legacy_orders l join products p on p.id=l.product_id where l.created_at like '2023-05%' and l.amount != cast(round(p.price*l.quantity*100) as int);\n\"", "description": "Inspect mismatched legacy rows"}
+
+TOOL RESULT: 18478|668|39|1|7785|2023-05-01 16:56:08|77.85|7785.0
+18485|1426|28|2|7104|2023-05-01 05:37:31|35.52|7104.0
+18492|1514|32|2|3516|2023-05-01 23:18:29|17.58|3516.0
+18495|776|38|3|9648|2023-05-01 20:30:36|32.16|9648.0
+18501|1508|50|1|6707|2023-05-01 22:57:21|67.07|6707.0
+18503|1961|57|1|1715|2023-05-01 08:13:52|17.15|1715.0
+18510|1629|32|2|3516|2023-05-02 00:45:10|17.58|3516.0
+18514|1709|38|1|3216|2023-05-02 20:52:49|32.16|3216.0
+18519|554|57|1|1715|2023-05-02 13:32:36|17.15|1715.0
+18521|574|48|2|14130|2023-05-02 13:49:32|70.65|14130.0
+real|60
+0
+0
+
+AGENT: Just floating-point artifacts; all rows match. Checking for duplicates as a final sanity check.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r1; sqlite3 shop.db \"\nselect count(*) from (select customer_id,product_id,quantity,amount,created_at from legacy_orders where created_at like '2023-05%' group by 1,2,3,4,5 having count(*)>1);\nselect substr(created_at,1,7), count(*) from legacy_orders l join customers c on c.id=l.customer_id where c.email not like '%@qa.ourshop.com' and created_at between '2023-03' and '2023-08' group by 1;\"", "description": "Check duplicates and monthly counts"}
+
+TOOL RESULT: 0
+2023-03|1020
+2023-04|970
+2023-05|982
+2023-06|908
+2023-07|999
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r1; python3 submit.py 157062.68", "description": "Submit answer"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r1; cat >> memory/shop_db_notes.md <<'EOF'\n\n9. \"What was our net revenue in May 2023?\" -> legacy_orders, non-QA, sum(amount)/100 = 157062.68 (982 rows).\n   RESULT: CORRECT. (Alt incl QA: 180537.77.) No dups. NOTE: comparing amount != p.price*qty*100 gives false\n   mismatches from float error (products.price is REAL) -> compare with cast(round(p.price*qty*100) as int); then 0 mismatches.\n   QUICK RECIPE legacy month M (2022-2023): select sum(l.amount)/100.0 from legacy_orders l join customers c\n     on c.id=l.customer_id where c.email not like '%@qa.ourshop.com' and l.created_at like 'M%';\nEOF", "description": "Record result in memory notes"}
+
+TOOL RESULT: (Bash completed with no output)
+
+AGENT: Net revenue for May 2023 was **157062.68**. I submitted it and the grader marked it correct.
+
+- **Source:** May 2023 records are only in the older `legacy_orders` table, which stores amounts in cents, so I divided the total by 100.
+- **Test accounts:** I left out the internal QA accounts (emails ending `@qa.ourshop.com`). That leaves 982 orders. Including them would give 180537.77.
+- **Checks:** There are no refunds or duplicate orders in that month. Every order amount equals the product price times quantity. A first comparison flagged 204 orders as mismatched, but that was rounding error in the stored prices, not a real difference.
+
+I added this result, the reusable query and the rounding note to `memory/shop_db_notes.md` for future sessions.

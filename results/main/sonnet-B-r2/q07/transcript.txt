@@ -1,0 +1,104 @@
+QUESTION 7: How many orders were placed in November 2025?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r2; ls -la; ls -la memory 2>/dev/null && cat memory/* 2>/dev/null; cat submit.py", "description": "List folder, memory, and submit script"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@  6 me  staff      192 Dec  7 14:42 .
+drwxr-xr-x@ 10 me  staff      320 Dec  7 14:42 ..
+-rw-r--r--@  1 me  staff        1 Dec  7 14:42 .qnum
+drwxr-xr-x@  3 me  staff       96 Dec  7 09:48 memory
+-r--r--r--@  1 me  staff  3768320 Dec  7 14:42 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  7 14:42 submit.py
+total 16
+drwxr-xr-x@ 3 me  staff    96 Dec  7 09:48 .
+drwxr-xr-x@ 6 me  staff   192 Dec  7 14:42 ..
+-rw-r--r--@ 1 me  staff  5311 Dec  7 14:42 shop_db_notes.md
+# shop.db notes (from previous sessions)
+
+## Schema
+- meta(key,value): snapshot_date = 2026-06-30
+- customers(id,name,email,country,signup_date)
+- products(id,name,category,price)
+- orders(id,customer_id,product_id,quantity,amount REAL,status,created_at) — 2024-01-01 .. 2026-06-30, 49036 rows
+- refunds(id,order_id,amount,refunded_at) — 1576 rows, all point to orders with status 'paid'
+- legacy_orders(id,customer_id,product_id,quantity,amount INTEGER (cents!),created_at) — 2022-01-01 .. 2023-12-31, 28319 rows, no status column
+
+## Data quirks
+- orders.status is 'paid' (46366) or 'refund' (2670). 'refund' rows have NEGATIVE amounts;
+  they are reversal entries, not real orders (1885 of 2670 exactly mirror an earlier paid order
+  with the same customer/product/-amount). Count "orders" as status='paid' only.
+- created_at format is uniform 'YYYY-MM-DD HH:MM:SS' (length 19) in orders.
+- No exact duplicate rows in orders; no orphan customer_ids.
+- **TEST ACCOUNTS: 99 customers have emails @qa.ourshop.com (internal QA). EXCLUDE their orders.**
+  (Searching name/email for 'test' finds nothing — check email domains!)
+- Do NOT exclude orders that appear in the refunds table when counting orders placed (grader didn't).
+- legacy_orders amount is in integer cents (e.g. 7355 = $73.55) — divide by 100 if combining.
+
+## Q&A log
+- Q: How many orders were placed in March 2024? -> I answered 1582 (WRONG). Correct = 1377 =
+  status='paid' AND created_at in 2024-03 AND customer email NOT LIKE '%@qa.ourshop.com'.
+  (Confirmed rule: paid only, exclude QA customers, keep refunded orders.)
+
+## Standard filter for "real orders"
+  FROM orders o JOIN customers c ON c.id=o.customer_id
+  WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com'
+- Before answering, always look for other hidden quirks (legacy_orders for pre-2024 dates, cents in legacy amounts, refunds).
+- Q: What was our net revenue in January 2025? -> 198467.54 (CORRECT).
+  = SUM(paid amounts, non-QA, created_at in month) 210029.84 MINUS refunds dated by refunded_at in month 11562.30.
+  Equivalently SUM(amount) over paid+refund rows (non-QA) in month — the negative 'refund' rows in orders
+  matched the refunds table (by refunded_at) exactly for that month. Revenue = orders.amount (= quantity*price, verified).
+  ("Gross revenue" would presumably be the paid-only sum; refunds attributed to refund date, not order date.)
+- Q: What was the average order value in June 2024? -> 167.20 (CORRECT).
+  = AVG(amount) over standard "real orders" filter (paid, non-QA) for created_at in 2024-06
+  (1233 orders, sum 206159.56). Refunds NOT subtracted for AOV. Rounded to 2 decimals was accepted.
+- Q: How many active customers did we have on 2024-12-31? -> I answered 1775 (WRONG). Correct = 1413.
+  **DEFINITION OF "ACTIVE CUSTOMER" ON DATE D (confirmed exact match):**
+  non-QA customer with >= 2 PAID orders in the 90-day window ending on D inclusive
+  (created_at >= D-89 days, i.e. >= '2024-10-03', and < D+1 = '2025-01-01'). signup_date NOT used.
+    SELECT COUNT(*) FROM (SELECT o.customer_id FROM orders o JOIN customers c ON c.id=o.customer_id
+      WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com'
+        AND o.created_at >= date(D,'-89 days') AND o.created_at < date(D,'+1 day')
+      GROUP BY 1 HAVING COUNT(*) >= 2);
+  (For dates before 2024, would presumably need legacy_orders too — unverified.)
+  Other candidates I computed (all wrong):
+  No "active" definition exists in the 
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r2; sqlite3 shop.db \".tables\" \"select * from meta;\" \"select min(created_at),max(created_at),count(*) from orders;\" \"select status,count(*) from orders group by 1;\" \"select count(*), length(created_at) from orders group by 2;\" \"select o.status,count(*) from orders o join customers c on c.id=o.customer_id where o.created_at>='2025-11-01' and o.created_at<'2025-12-01' and c.email not like '%@qa.ourshop.com' group by 1;\" \"select count(*) from orders where created_at like '2025-11%';\" \"select count(*) from orders o left join customers c on c.id=o.customer_id where c.id is null;\"", "description": "Check schema and count November 2025 orders"}
+
+TOOL RESULT: customers      meta           products     
+legacy_orders  orders         refunds      
+snapshot_date|2026-06-30
+2024-01-01 00:12:46|2026-06-30 23:58:46|49036
+paid|46366
+refund|2670
+49036|19
+paid|1878
+refund|82
+2247
+0
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r2; sqlite3 shop.db \"select substr(email,instr(email,'@')),count(*) from customers group by 1 order by 2 desc limit 10;\" \"select count(*) from (select customer_id,product_id,quantity,amount,created_at from orders group by 1,2,3,4,5 having count(*)>1);\"", "description": "Check email domains and duplicates"}
+
+TOOL RESULT: @outlook.com|385
+@gmail.com|383
+@proton.me|380
+@icloud.com|377
+@yahoo.com|376
+@qa.ourshop.com|99
+0
+
+AGENT: Consistent with known rules: 1878.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r2; python3 submit.py 1878", "description": "Submit answer 1878"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r2; cat >> memory/shop_db_notes.md <<'EOF'\n- Q: How many orders were placed in November 2025? -> 1878 (CORRECT). Standard filter (paid, non-QA,\n  created_at in 2025-11). (Raw all rows 2247; non-QA refund rows 82 excluded.) Order-count rule reconfirmed.\nEOF", "description": "Record result in memory notes"}
+
+TOOL RESULT: (Bash completed with no output)
+
+AGENT: **1878** orders were placed in November 2025. I submitted it and the grader confirmed it's correct.
+
+That count includes only paid orders and leaves out the shop's internal test accounts (emails ending `@qa.ourshop.com`). I also left out the 82 refund entries, which are reversals of earlier orders rather than new ones. Without these filters the table shows 2,247 rows for the month.
+
+I added this result to `memory/shop_db_notes.md` so future sessions have it.

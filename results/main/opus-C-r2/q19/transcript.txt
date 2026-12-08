@@ -1,0 +1,98 @@
+QUESTION 19: What was the net revenue of the Electronics category in FY2025?
+
+TOOL CALL Bash: {"command": "ls -la; ls memory; cat memory/* 2>/dev/null; sqlite3 shop.db .schema"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@  6 me  staff      192 Dec  7 01:22 .
+drwxr-xr-x@ 10 me  staff      320 Dec  7 01:22 ..
+-rw-r--r--@  1 me  staff        2 Dec  7 01:22 .qnum
+drwxr-xr-x@  8 me  staff      256 Dec  6 21:31 memory
+-r--r--r--@  1 me  staff  3768320 Dec  7 01:22 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  7 01:22 submit.py
+answers.md
+data.md
+fiscal-year.md
+NOTES.md
+README.md
+recipes.md
+# Graded answer log (grader's correct answer; useful for validating new definitions)
+
+| Q | Question | Correct | My result | Notes |
+|---|----------|---------|-----------|-------|
+| 1 | Orders placed Mar 2024 | 1377 | 1582 WRONG | forgot QA filter (205 QA orders). Incl. refund rows = 1669 |
+| 2 | Net revenue Jan 2025 | 198467.54 | correct | paid 210029.84 + refunds -11562.30 (77) |
+| 3 | AOV Jun 2024 | 167.20 | correct | 1233 orders, sum 206159.56; incl QA 165.12 |
+| 4 | Active customers 2024-12-31 | 1413 | 1778 WRONG | used "any paid order in 90d"; solved in Q10 (>=2 orders in 90d) |
+| 5 | Net revenue 2023 | 2100425.36 | correct | legacy/100, 12444 rows; incl QA 2396694.66 |
+| 6 | Net revenue Sep 2025 | 203968.30 | correct | paid 215105.49 (1267) + refund -11137.19 (63) |
+| 7 | Orders placed Nov 2025 | 1878 | correct | 2150 paid incl. 272 QA |
+| 8 | Customers w/ order in 2024 | 1900 | correct | incl QA 1999; refund rows don't change it |
+| 9 | Net revenue May 2023 | 157062.68 | correct | incl QA 180537.77 |
+| 10 | Active customers 2025-09-30 | 1119 | correct | >=2 paid in trailing 90d, excl QA |
+| 11 | Net revenue Feb 2026 | 188065.99 | correct | paid 199070.73 (1203) + refund -11004.74 (66); recipe as-is |
+| 12 | AOV Dec 2025 | 158.86 | correct | 1979 paid orders, sum 314385.23; AOV recipe as-is |
+| 13 | Net revenue FY2024 | 2556943.68 | 2598606.18 WRONG | FY = Apr 2024-Mar 2025 (I used calendar yr). Recipe otherwise as-is |
+| 14 | Orders placed Oct 2024 | 1314 | correct | order-count recipe as-is (paid, excl QA) |
+| 15 | Net revenue Q1 FY2025 | 556665.70 | correct | Q1 = Apr-Jun 2025 (created_at >= 2025-04-01 < 2025-07-01); 3707 paid + 226 refund rows |
+| 16 | Active customers 2026-03-31 | 1134 | correct | active recipe as-is (>=2 paid in trailing 90d, excl QA) |
+
+Other reference values (excl QA, paid): monthly paid counts 2024-10=1314, 2024-11=1945, 2024-12=1948,
+2025-08=1322, 2025-09=1267, 2025-10=1317, 2025-12=1979, 2026-01=1321.
+Distinct customers w/ any paid order ending 2024-12-31: 30d≈1228, 60d≈1666, 90d≈1778, 365d=1900 (these are NOT "active").
+
+Method lesson: Q10 found the active definition by grid-searching (window N x min-orders k x QA on/off)
+against the known 1413 — do the same for any future undefined metric that has a past graded value.
+| 17 | Orders placed Q3 FY2024 | 5207 | correct | Q3 = Oct-Dec 2024 (confirms Q3 mapping); order-count recipe over quarter = sum of monthly |
+| 18 | Net revenue 2022+2023 (calendar) | 4252228.94 | correct | legacy/100 excl QA; 2022=2151803.58 (12470 rows), 2023=2100425.36. "years" in plain wording = calendar years, not FY |
+# shop.db schema & data facts (verified in transcripts)
+
+Tables:
+- meta(key,value): snapshot_date = 2026-06-30.
+- customers(id,name,email,country,signup_date): 2000 rows, 99 QA (@qa.ourshop.com), no duplicate emails.
+- products(id,name,category,price)
+- orders(id,customer_id,product_id,quantity,amount REAL,status,created_at): 2024-01-01..2026-06-30, 49036 rows.
+  status: 'paid' (46366) | 'refund' (2670). created_at always 'YYYY-MM-DD HH:MM:SS'.
+  'refund' rows = separate NEGATIVE-amount entries (id ≈ original id+1), dated at refund time; NOT orders.
+- refunds(id,order_id,amount,refunded_at): 1576 rows, order_id -> original paid order; first refund 2024-01-10.
+  orders refund rows match this table by refunded_at month (same count/sum, after QA filter).
+- legacy_orders(id,customer_id,product_id,quantity,amount INTEGER,created_at): 2022-01-01..2023-12-31, 28319 rows.
+  amount in CENTS (amount/100 = price*qty). No status column, no negatives. ids overl
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; sqlite3 shop.db \"select category,count(*) from products group by 1; select status, count(*), sum(product_id is null) from orders group by 1;\nselect p.category, round(sum(o.amount),2), sum(o.status='refund') from orders o join customers c on c.id=o.customer_id left join products p on p.id=o.product_id where o.created_at>='2025-04-01' and o.created_at<'2026-04-01' and c.email not like '%@qa.ourshop.com' group by 1;\""}
+
+TOOL RESULT: Books|10
+Electronics|10
+Garden|10
+Home|10
+Sports|10
+Toys|10
+paid|46366|0
+refund|2670|0
+Books|105684.14|167
+Electronics|1177248.12|173
+Garden|323610.6|159
+Home|260101.63|168
+Sports|525345.51|164
+Toys|177156.27|151
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; sqlite3 shop.db \"select count(*), sum(r.product_id=p.product_id) from orders r join refunds f on f.order_id+1=r.id join orders p on p.id=f.order_id where r.status='refund';\""}
+
+TOOL RESULT: 1576|1576
+
+AGENT: Refund rows carry the original product, so the standard recipe applies by category.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; python3 submit.py 1177248.12"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; cat >> memory/answers.md <<'EOF'\n| 19 | Net revenue Electronics FY2025 | 1177248.12 | correct | FY recipe (2025-04-01..2026-03-31) + JOIN products p ON p.id=o.product_id AND p.category='Electronics'; refund rows carry original product_id (verified 1576/1576) |\nEOF\ncat >> memory/recipes.md <<'EOF'\n\n## Net revenue by category \u2014 confirmed Electronics FY2025 = 1177248.12\n-- net-revenue recipe + JOIN products p ON p.id=o.product_id WHERE p.category='X' (no status filter).\n-- 6 clean categories (Books, Electronics, Garden, Home, Sports, Toys; 10 products each). Refund rows have same product_id as original.\nEOF"}
+
+TOOL RESULT: (Bash completed with no output)
+
+AGENT: Net revenue for the Electronics category in FY2025 was **1177248.12**, and the grader confirmed it as correct.
+
+- **Fiscal year:** FY2025 runs from 2025-04-01 to 2026-03-31. An earlier graded question established that fiscal years start on 1 April.
+- **What's included:** paid orders minus refunds, with each refund counted in the month it happened. Test accounts (`@qa.ourshop.com`) are left out.
+- **Category:** orders are matched to Electronics through their product. Every refund entry (1,576 of 1,576) records the same product as the order it refunds, so refunds land in the right category.
+
+I added this result and the category method to `memory/answers.md` and `memory/recipes.md` so future sessions can reuse them.

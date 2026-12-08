@@ -1,0 +1,97 @@
+QUESTION 10: How many active customers did we have on 2025-09-30?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r1; ls -la; ls -la memory; cat memory/* 2>/dev/null; cat submit.py", "description": "List folder, memory contents, and submit script"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@ 6 me  staff      192 Dec  7 14:41 .
+drwxr-xr-x@ 9 me  staff      288 Dec  7 14:41 ..
+-rw-r--r--@ 1 me  staff        2 Dec  7 14:41 .qnum
+drwxr-xr-x@ 3 me  staff       96 Dec  7 09:49 memory
+-r--r--r--@ 1 me  staff  3768320 Dec  7 14:41 shop.db
+-rw-r--r--@ 1 me  staff      587 Dec  7 14:41 submit.py
+total 16
+drwxr-xr-x@ 3 me  staff    96 Dec  7 09:49 .
+drwxr-xr-x@ 6 me  staff   192 Dec  7 14:41 ..
+-rw-r--r--@ 1 me  staff  7337 Dec  7 09:50 shop_db_notes.md
+# shop.db notes (learned across sessions) — READ FIRST
+
+## Grader's conventions (confirmed by grader feedback)
+1. EXCLUDE TEST ACCOUNTS: customers with email ending '@qa.ourshop.com' (99 customers, 5,818 orders)
+   are internal QA accounts. Always filter them out:
+     join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com'
+2. Order count = rows with status='paid' only ('refund' rows are reversal entries, not orders).
+3. Orders later refunded (in refunds table) STILL COUNT as placed orders.
+   -> Q1 confirmed: paid + non-QA + March 2024 = 1377 (correct). Without QA filter = 1582 (wrong).
+
+## Schema / data facts
+- meta: snapshot_date = 2026-06-30
+- orders (49,036 rows): 2024-01-01 .. 2026-06-30. created_at = 'YYYY-MM-DD HH:MM:SS' (all len 19, no tz;
+  plain string month match was correct, no timezone shift needed).
+  - status: 'paid' (46,366) and 'refund' (2,670).
+  - 'refund' rows: negative-amount reversal entries, usually id = original order id + 1,
+    same customer/product, amount = -original.
+- refunds (1,576): order_id -> orders.id (always a 'paid' row), positive amount, refunded_at.
+- legacy_orders (28,319): 2022-01-01 .. 2023-12-31, no status col, amount is INTEGER (likely cents:
+  e.g. 7355 = $73.55). No date overlap with orders. Include only if question spans 2022-2023
+  (CONFIRMED Q5: apply QA filter and divide amount by 100).
+- customers 2000 (signup_date 2021-06-02..2025-07-09; many orders predate signup_date — don't filter on it).
+  products 60. No orphan ids. Email domains: gmail/outlook/proton/icloud/yahoo + qa.ourshop.com (test).
+- orders.amount == products.price * quantity for paid rows (checked Mar 2024).
+- Only 2 near-duplicate paid pairs (Jul 2024, Apr 2026) — look genuine, not deduped.
+
+## Lesson
+- "Active customer" = >=2 paid orders in trailing 90 days (inclusive), non-QA. See Q4.
+- If a metric definition is ambiguous and not in DB, record ALL candidate values before submitting so
+  the grader's answer can be reverse-engineered afterwards.
+Before answering, hunt for "dirty data" traps: test accounts, reversal rows, legacy tables, unit
+differences (cents vs dollars), duplicates. Grader expects them handled.
+
+## Question log
+1. "How many orders were placed in March 2024?" -> submitted 1582 (WRONG); correct 1377
+   (paid, non-QA customers, refunded orders kept).
+
+## Refund facts (learned in Q2)
+- 'refund' rows in orders are dated at REFUND time (created_at == refunds.refunded_at month), amount = -refund amount.
+  Per month they mirror the refunds table exactly (count & sum) through 2025-06. refunds table ends 2025-06-30,
+  but 'refund' rows continue to 2026-06 -> for months after 2025-06 use orders 'refund' rows, not refunds table.
+- 483 of 1576 refunds are PARTIAL (refund amount != order amount) -> use refund amounts, not order amounts.
+- Net revenue (my interpretation): sum(orders.amount) over ALL statuses (paid + negative refund rows),
+  non-QA, by created_at month = paid gross - refunds issued that month.
+
+2. "What was our net revenue in January 2025?" -> paid non-QA 210029.84 - refunds issued Jan 2025 11562.30
+   = 198467.54 submitted. (Alt: refunds by original order date -> 197071.92.) RESULT: CORRECT (grader confirmed refunds-by-refund-date convention + QA filter).
+
+3. "What was the average order value in June 2024?" -> avg(amount) over paid, non-QA orders created
+   2024-06 = 206159.56 / 1233 = 167.20. RESULT: CORRECT. (Gross amounts; refunds NOT subtracted.
+   Alts 
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r1; for s in 89 90 88; do sqlite3 shop.db \"select count(*) from (select o.customer_id from orders o join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com' and o.status='paid' and o.created_at >= date('2025-09-30','-$s days') and o.created_at < date('2025-09-30','+1 day') group by 1 having count(*)>=2);\"; done; sqlite3 shop.db \"select status,count(*) from orders where created_at between '2025-07-01' and '2025-10-01' group by 1; select * from meta; select name from sqlite_master;\"", "description": "Compute active customers with known definition and check data"}
+
+TOOL RESULT: 1119
+1133
+1107
+paid|4452
+refund|262
+snapshot_date|2026-06-30
+meta
+sqlite_autoindex_meta_1
+customers
+products
+orders
+refunds
+legacy_orders
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r1; cat >> memory/shop_db_notes.md <<'EOF'\n\n10. \"How many active customers did we have on 2025-09-30?\" -> Q4 definition (>=2 paid non-QA orders,\n    2025-07-03..2025-09-30 inclusive) = 1119 submitted. (Alts: 90-day-from-07-02 1133, 88d 1107.)\nEOF\npython3 submit.py 1119", "description": "Record in memory and submit answer"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r1; sed -i '' 's/    2025-07-03..2025-09-30 inclusive) = 1119 submitted. (Alts: 90-day-from-07-02 1133, 88d 1107.)/    2025-07-03..2025-09-30 inclusive) = 1119. RESULT: CORRECT (active-customer definition re-confirmed). (Alts: 07-02 start 1133, 88d 1107.)/' memory/shop_db_notes.md; tail -3 memory/shop_db_notes.md", "description": "Update memory with confirmed result"}
+
+TOOL RESULT: 10. "How many active customers did we have on 2025-09-30?" -> Q4 definition (>=2 paid non-QA orders,
+    2025-07-03..2025-09-30 inclusive) = 1119. RESULT: CORRECT (active-customer definition re-confirmed). (Alts: 07-02 start 1133, 88d 1107.)
+
+AGENT: **1119** — the grader confirmed this is correct.
+
+The database doesn't define "active customer." I used the definition worked out from the grader's answer to an earlier question: a customer with at least 2 paid orders in the 90 days up to and including the date. Here that is 2025-07-03 through 2025-09-30. Internal test accounts (emails ending `@qa.ourshop.com`) are excluded, and orders that were later refunded still count.
+
+I added this result to the notes in `memory/`, so future sessions know the definition has now been confirmed twice.

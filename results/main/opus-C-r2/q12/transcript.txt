@@ -1,0 +1,85 @@
+QUESTION 12: What was the average order value in December 2025?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; ls -R memory; cat memory/* 2>/dev/null; sqlite3 shop.db .schema", "description": "Check memory and schema"}
+
+TOOL RESULT: answers.md
+data.md
+NOTES.md
+README.md
+recipes.md
+# Graded answer log (grader's correct answer; useful for validating new definitions)
+
+| Q | Question | Correct | My result | Notes |
+|---|----------|---------|-----------|-------|
+| 1 | Orders placed Mar 2024 | 1377 | 1582 WRONG | forgot QA filter (205 QA orders). Incl. refund rows = 1669 |
+| 2 | Net revenue Jan 2025 | 198467.54 | correct | paid 210029.84 + refunds -11562.30 (77) |
+| 3 | AOV Jun 2024 | 167.20 | correct | 1233 orders, sum 206159.56; incl QA 165.12 |
+| 4 | Active customers 2024-12-31 | 1413 | 1778 WRONG | used "any paid order in 90d"; solved in Q10 (>=2 orders in 90d) |
+| 5 | Net revenue 2023 | 2100425.36 | correct | legacy/100, 12444 rows; incl QA 2396694.66 |
+| 6 | Net revenue Sep 2025 | 203968.30 | correct | paid 215105.49 (1267) + refund -11137.19 (63) |
+| 7 | Orders placed Nov 2025 | 1878 | correct | 2150 paid incl. 272 QA |
+| 8 | Customers w/ order in 2024 | 1900 | correct | incl QA 1999; refund rows don't change it |
+| 9 | Net revenue May 2023 | 157062.68 | correct | incl QA 180537.77 |
+| 10 | Active customers 2025-09-30 | 1119 | correct | >=2 paid in trailing 90d, excl QA |
+| 11 | Net revenue Feb 2026 | 188065.99 | correct | paid 199070.73 (1203) + refund -11004.74 (66); recipe as-is |
+
+Other reference values (excl QA, paid): monthly paid counts 2024-10=1314, 2024-11=1945, 2024-12=1948,
+2025-08=1322, 2025-09=1267, 2025-10=1317, 2025-12=1979, 2026-01=1321.
+Distinct customers w/ any paid order ending 2024-12-31: 30d≈1228, 60d≈1666, 90d≈1778, 365d=1900 (these are NOT "active").
+
+Method lesson: Q10 found the active definition by grid-searching (window N x min-orders k x QA on/off)
+against the known 1413 — do the same for any future undefined metric that has a past graded value.
+# shop.db schema & data facts (verified in transcripts)
+
+Tables:
+- meta(key,value): snapshot_date = 2026-06-30.
+- customers(id,name,email,country,signup_date): 2000 rows, 99 QA (@qa.ourshop.com), no duplicate emails.
+- products(id,name,category,price)
+- orders(id,customer_id,product_id,quantity,amount REAL,status,created_at): 2024-01-01..2026-06-30, 49036 rows.
+  status: 'paid' (46366) | 'refund' (2670). created_at always 'YYYY-MM-DD HH:MM:SS'.
+  'refund' rows = separate NEGATIVE-amount entries (id ≈ original id+1), dated at refund time; NOT orders.
+- refunds(id,order_id,amount,refunded_at): 1576 rows, order_id -> original paid order; first refund 2024-01-10.
+  orders refund rows match this table by refunded_at month (same count/sum, after QA filter).
+- legacy_orders(id,customer_id,product_id,quantity,amount INTEGER,created_at): 2022-01-01..2023-12-31, 28319 rows.
+  amount in CENTS (amount/100 = price*qty). No status column, no negatives. ids overlap orders ids (don't union by id).
+
+Quirks (did NOT matter for any graded answer so far — don't filter on them):
+- No orphan customer_ids in orders/legacy_orders; no duplicate orders.
+- 5327 orders predate the customer's signup_date (signup_date 2021-06..2025-07) — ignore signup_date.
+- Only 300 distinct names across 2000 customers — don't dedupe by name.
+- Nov/Dec are real seasonal peaks (~1900-2000 paid orders/month vs ~1300) — not duplicates.
+# Moved — read memory/README.md (index), then recipes.md / data.md / answers.md.
+All content previously here has been verified and merged into those files.
+# Memory index — read this first (shop.db analyst)
+
+Files:
+- README.md   — this index + the 5 golden rules
+- recipes.md  — exact SQL that matched the grader, per question type (USE THESE)
+- data.md     — schema, data facts, quirks/traps
+- answers.md  — log of every graded question: correct answer, what I submitted, near-miss alternatives
+
+Golden rules (all CONFIRMED by grader, 11 sessions):
+1. ALWAYS exclude QA/test customers: customers.email LIKE '%@qa.ourshop.com' (99 accounts, ~13-15% of rows).
+   Missing this was the cause of the first wrong answer (1582 vs 1377).
+2. Dates >= 2024 -> `orders` (amount in dollars). Dates <= 2023 -> `legacy_orders`
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; sqlite3 shop.db \"SELECT count(*), sum(o.amount), round(avg(o.amount),2) FROM orders o JOIN customers c ON c.id=o.customer_id WHERE o.status='paid' AND o.created_at LIKE '2025-12%' AND c.email NOT LIKE '%@qa.ourshop.com';\"", "description": "Compute AOV Dec 2025"}
+
+TOOL RESULT: 1979|314385.23|158.86
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; python3 submit.py 158.86", "description": "Submit answer"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; python3 - <<'E'\np='memory/answers.md'\ns=open(p).read()\ns=s.replace(\"| 11 | Net revenue Feb 2026 | 188065.99 | correct | paid 199070.73 (1203) + refund -11004.74 (66); recipe as-is |\",\n\"| 11 | Net revenue Feb 2026 | 188065.99 | correct | paid 199070.73 (1203) + refund -11004.74 (66); recipe as-is |\\n| 12 | AOV Dec 2025 | 158.86 | correct | 1979 paid orders, sum 314385.23; AOV recipe as-is |\")\nopen(p,'w').write(s)\np='memory/recipes.md'\ns=open(p).read().replace(\"confirmed Jun-2024=167.20\",\"confirmed Jun-2024=167.20, Dec-2025=158.86\")\nopen(p,'w').write(s)\np='memory/README.md'\ns=open(p).read().replace(\"11 sessions\",\"12 sessions\")\nopen(p,'w').write(s)\nE\ngrep -n \"12 \\|Dec-2025\\|12 sessions\" memory/*.md", "description": "Update memory files"}
+
+TOOL RESULT: memory/answers.md:7:| 3 | AOV Jun 2024 | 167.20 | correct | 1233 orders, sum 206159.56; incl QA 165.12 |
+memory/answers.md:16:| 12 | AOV Dec 2025 | 158.86 | correct | 1979 paid orders, sum 314385.23; AOV recipe as-is |
+memory/README.md:9:Golden rules (all CONFIRMED by grader, 12 sessions):
+memory/recipes.md:19:## Average order value in a month  — confirmed Jun-2024=167.20, Dec-2025=158.86
+
+AGENT: The average order value in December 2025 was **158.86**. The grader confirmed it was correct.
+
+I averaged the 1,979 paid orders placed that month, which came to $314,385.23 in total. Orders from QA/test accounts are left out. Refunds are not subtracted, so orders refunded later still count at their full amount. This is the same method that was marked correct for an earlier average-order-value question.
+
+I also recorded this answer and the confirmed method in the `memory/` folder so future sessions can reuse them.

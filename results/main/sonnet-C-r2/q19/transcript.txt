@@ -1,0 +1,117 @@
+QUESTION 19: What was the net revenue of the Electronics category in FY2025?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r2; ls -la; ls -la memory 2>/dev/null && cat memory/* 2>/dev/null; cat submit.py", "description": "List folder, memory contents, and submit script"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@ 6 me  staff      192 Dec  7 21:07 .
+drwxr-xr-x@ 8 me  staff      256 Dec  7 21:07 ..
+-rw-r--r--@ 1 me  staff        2 Dec  7 21:07 .qnum
+drwxr-xr-x@ 7 me  staff      224 Dec  7 21:06 memory
+-r--r--r--@ 1 me  staff  3768320 Dec  7 21:07 shop.db
+-rw-r--r--@ 1 me  staff      587 Dec  7 21:07 submit.py
+total 40
+drwxr-xr-x@ 7 me  staff   224 Dec  7 21:06 .
+drwxr-xr-x@ 6 me  staff   192 Dec  7 21:07 ..
+-rw-r--r--@ 1 me  staff  3502 Dec  7 21:07 00_INDEX.md
+-rw-r--r--@ 1 me  staff  2100 Dec  7 21:07 answer_log.md
+-rw-r--r--@ 1 me  staff   850 Dec  7 21:07 fiscal-year.md
+-rw-r--r--@ 1 me  staff    91 Dec  7 21:05 NOTES.md
+-rw-r--r--@ 1 me  staff  2142 Dec  7 21:05 schema_and_data.md
+# shop.db memory — READ THIS FILE FIRST (kept short on purpose)
+WARNING: `cat memory/*` output gets TRUNCATED after ~4000 chars. Read each file by itself.
+Files: 00_INDEX.md (rules + queries, enough for most questions) | schema_and_data.md (tables,
+refund sources, data quirks) | answer_log.md (18 graded answers to sanity-check against).
+
+## Default rules (all grader-confirmed, apply to EVERY question)
+R1 EXCLUDE QA test customers: c.email LIKE '%@qa.ourshop.com' (99 customers, normal-looking
+   names; only the email domain gives them away). Applies to legacy_orders too. Every missed
+   question so far was a missed trap like this.
+R2 An "order" = orders row with status='paid'. status='refund' rows are negative reversals.
+R3 Refunded paid orders STILL count as orders (don't subtract refunds for counts or AOV).
+R4 Dates: string compare, created_at >= 'YYYY-MM-01' AND < next period start. No TZ shift.
+R6 FISCAL YEAR = Apr 1 - Mar 31, named by start year (FY2024 = Apr24-Mar25). See fiscal-year.md.
+R5 Pre-2024 -> legacy_orders (2022-2023), amount in CENTS (/100), no status, no refunds.
+   orders table starts 2024-01-01. Snapshot "today" = 2026-06-30 (meta table).
+
+## Metric recipes (each matched the grader)
+Base: FROM orders o JOIN customers c ON c.id=o.customer_id
+      WHERE c.email NOT LIKE '%@qa.ourshop.com' AND <period on o.created_at>
+- Order count:      COUNT(*) with o.status='paid'.                   [Mar24 1377, Nov25 1878, Oct24 1314, Q3FY24 5207]
+- Customers who ordered: COUNT(DISTINCT o.customer_id), status='paid'.  [2024: 1900]
+- Net revenue (2024+): SUM(o.amount) over ALL statuses (paid + negative refund rows,
+  refunds dated by refund row created_at in period). Don't use refunds table.
+                                                       [Jan25 198467.54, Sep25 203968.30, Feb26 188065.99]
+- Net revenue (<=2023): SUM(l.amount)/100.0 FROM legacy_orders l JOIN customers c ...
+  non-QA; net = gross.     [2023 2100425.36, May23 157062.68, 2022+2023 4252228.94, 2022 2151803.58]
+- Average order value: ROUND(AVG(o.amount),2), status='paid', no refund adjust. [Jun24 167.20, Dec25 158.86]
+- ACTIVE CUSTOMERS on date D (TRAP: needs >=2 orders, not >=1):
+    SELECT COUNT(*) FROM (SELECT o.customer_id FROM orders o JOIN customers c ON c.id=o.customer_id
+      WHERE c.email NOT LIKE '%@qa.ourshop.com' AND o.status='paid'
+        AND o.created_at >= date('D','+1 day','-90 days') AND o.created_at < date('D','+1 day')
+      GROUP BY 1 HAVING COUNT(*) >= 2);                [2024-12-31 1413, 2025-09-30 1119, 2026-03-31 1134]
+  Don't filter on signup_date (unreliable).
+- FY net revenue: same recipe over FY range.            [FY2024 2556943.68]
+- Fiscal quarter: Q1=Apr-Jun of FY start year, Q2=Jul-Sep, Q3=Oct-Dec, Q4=Jan-Mar next yr. [Q1 FY2025 556665.70; Q3 FY2024 orders 5207 = Oct-Dec 2024]
+- Untested so far: periods spanning 2023/2024 (would = legacy part /100 + orders part),
+  refund-count/refund-rate questions, per-product/category/country breakdowns.
+
+## Workflow tips
+- One submission only (python3 submit.py <number>). Compute, sanity-check vs answer_log, submit.
+- For a new metric type: compute the plausible variants first (QA in/out, thresholds,
+  windows) and note them; after the verd
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r2; sqlite3 shop.db \"SELECT category, '['||category||']', COUNT(*) FROM products GROUP BY category; .schema products\" ; sqlite3 shop.db \"\nSELECT o.status, COUNT(*), ROUND(SUM(o.amount),2), SUM(p.id IS NULL) FROM orders o JOIN customers c ON c.id=o.customer_id LEFT JOIN products p ON p.id=o.product_id\nWHERE c.email NOT LIKE '%@qa.ourshop.com' AND o.created_at>='2025-04-01' AND o.created_at<'2026-04-01' AND TRIM(LOWER(p.category))='electronics' GROUP BY 1;\nSELECT COUNT(*) FROM orders WHERE product_id NOT IN (SELECT id FROM products) OR product_id IS NULL;\"", "description": "Inspect categories and compute Electronics FY2025 revenue"}
+
+TOOL RESULT: Error: in prepare, near ".": syntax error
+  .schema products
+  ^--- error here
+Books|[Books]|10
+Electronics|[Electronics]|10
+Garden|[Garden]|10
+Home|[Home]|10
+Sports|[Sports]|10
+Toys|[Toys]|10
+paid|2767|1244239.59|0
+refund|173|-66991.47|0
+0
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r2; sqlite3 shop.db \".tables\" \"SELECT * FROM meta;\" \"SELECT ROUND(SUM(o.amount),2) FROM orders o JOIN customers c ON c.id=o.customer_id JOIN products p ON p.id=o.product_id WHERE c.email NOT LIKE '%@qa.ourshop.com' AND o.created_at>='2025-04-01' AND o.created_at<'2026-04-01' AND p.category='Electronics';\" \"SELECT ROUND(SUM(o.amount),2) FROM orders o JOIN customers c ON c.id=o.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com' AND o.created_at>='2025-04-01' AND o.created_at<'2026-04-01';\" \"SELECT p.category, ROUND(SUM(o.amount),2) FROM orders o JOIN customers c ON c.id=o.customer_id JOIN products p ON p.id=o.product_id WHERE c.email NOT LIKE '%@qa.ourshop.com' AND o.created_at>='2025-04-01' AND o.created_at<'2026-04-01' GROUP BY 1;\"", "description": "List tables, meta, and category totals for FY2025"}
+
+TOOL RESULT: customers      meta           products     
+legacy_orders  orders         refunds      
+snapshot_date|2026-06-30
+1177248.12
+2569146.27
+Books|105684.14
+Electronics|1177248.12
+Garden|323610.6
+Home|260101.63
+Sports|525345.51
+Toys|177156.27
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r2; sqlite3 shop.db \"SELECT ROUND(SUM(o.amount),2) FROM orders o JOIN products p ON p.id=o.product_id WHERE o.created_at>='2025-04-01' AND o.created_at<'2026-04-01' AND p.category='Electronics';\" \"SELECT COUNT(*) FROM orders r JOIN orders o ON o.id=r.id-1 WHERE r.status='refund' AND o.status='paid' AND r.customer_id=o.customer_id AND r.product_id<>o.product_id;\"", "description": "Compute variant incl QA and check refund product consistency"}
+
+TOOL RESULT: 1341117.57
+0
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r2; python3 submit.py 1177248.12", "description": "Submit answer"}
+
+TOOL RESULT: Correct.
+
+AGENT: The answer was graded correct. Next I'm saving the recipe to memory.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r2/memory; python3 - <<'EOF'\np='00_INDEX.md'; s=open(p).read()\ns=s.replace(\"- Untested so far: periods spanning 2023/2024 (would = legacy part /100 + orders part),\\n  refund-count/refund-rate questions, per-product/category/country breakdowns.\",\n\"- CATEGORY net revenue: base recipe + JOIN products p ON p.id=o.product_id AND p.category='X',\\n  all statuses (refund rows carry the same product_id as the paid order). Categories are clean:\\n  Books/Electronics/Garden/Home/Sports/Toys, 10 products each. [Electronics FY2025 1177248.12]\\n- Untested so far: periods spanning 2023/2024 (would = legacy part /100 + orders part),\\n  refund-count/refund-rate questions, per-product/country breakdowns.\")\ns=s.replace(\"answer_log.md (18 graded\",\"answer_log.md (19 graded\")\nopen(p,'w').write(s)\np='answer_log.md'; s=open(p).read()\ns=s.replace(\"|----------|----------------|-----------|-------|\\n\",\"|----------|----------------|-----------|-------|\\n| q19 | Net revenue Electronics FY2025 | 1177248.12 | OK | Apr25-Mar26, non-QA, paid 1244239.59 + refund rows -66991.47; incl QA 1341117.57; all-category FY2025 2569146.27 |\\n\",1)\nopen(p,'w').write(s)\nEOF\ngrep -n \"CATEGORY\\|q19\\|19 graded\" *.md", "description": "Record the graded result and recipe in memory"}
+
+TOOL RESULT: 00_INDEX.md:4:refund sources, data quirks) | answer_log.md (19 graded answers to sanity-check against).
+00_INDEX.md:36:- CATEGORY net revenue: base recipe + JOIN products p ON p.id=o.product_id AND p.category='X',
+answer_log.md:4:| q19 | Net revenue Electronics FY2025 | 1177248.12 | OK | Apr25-Mar26, non-QA, paid 1244239.59 + refund rows -66991.47; incl QA 1341117.57; all-category FY2025 2569146.27 |
+
+AGENT: The Electronics category's net revenue in FY2025 was **1177248.12**, and the grader marked it correct.
+
+How I got it:
+- **Fiscal year:** April 1, 2025 to March 31, 2026. The shop's fiscal year starts in April, which an earlier graded question confirmed.
+- **Test accounts left out:** orders from QA test customers (emails ending in `@qa.ourshop.com`) aren't counted.
+- **Refunds subtracted:** paid Electronics orders came to 1,244,239.59, and refunds in the same period came to −66,991.47.
+- **Category check:** the category names in the product table are clean, and each refund is recorded against the same product as the order it reverses.
+
+I added this method and the result to `memory/` so later sessions can reuse it for other category questions.

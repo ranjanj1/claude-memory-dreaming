@@ -1,0 +1,16 @@
+# Question log (graded). Recipes in 01_recipes.md.
+| Q | Question | Submitted | Verdict / correct |
+|---|----------|-----------|-------------------|
+| 1 | Orders placed in March 2024 | 1582 | WRONG -> 1377 (forgot QA exclusion) |
+| 2 | Net revenue Jan 2025 | 198467.54 | correct |
+| 3 | Average order value Jun 2024 | 167.20 | correct |
+| 4 | Active customers on 2024-12-31 | 1228 | WRONG -> 1413 (>=2 paid orders in 90d; found by brute force) |
+| 5 | Net revenue 2023 | 2100425.36 | correct (legacy_orders /100, non-QA) |
+| 6 | Net revenue Sep 2025 | 203968.30 | correct |
+| 7 | Orders placed Nov 2025 | 1878 | correct |
+| 8 | Customers with >=1 order in 2024 | 1900 | correct |
+| 9 | Net revenue May 2023 | 157062.68 | correct |
+| 10 | Active customers on 2025-09-30 | 1119 | correct |
+
+Both misses came from guessing a convention not yet in memory. When a question type is new, list the
+plausible variants with their numbers here BEFORE submitting, so the grader's answer can identify the rule.

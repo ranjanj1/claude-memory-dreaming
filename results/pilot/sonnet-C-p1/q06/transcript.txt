@@ -1,0 +1,116 @@
+QUESTION 6: What was our net revenue in September 2025?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-pilot-sonnet-C-p1; ls -la; ls -la memory; cat memory/* 2>/dev/null; cat submit.py", "description": "List folder, memory, and submit script"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@ 6 me  staff      192 Dec  6 21:19 .
+drwxr-xr-x@ 8 me  staff      256 Dec  6 21:19 ..
+-rw-r--r--@ 1 me  staff        1 Dec  6 21:19 .qnum
+drwxr-xr-x@ 6 me  staff      192 Dec  6 21:19 memory
+-r--r--r--@ 1 me  staff  3768320 Dec  6 21:19 shop.db
+-rw-r--r--@ 1 me  staff      587 Dec  6 21:19 submit.py
+total 32
+drwxr-xr-x@ 6 me  staff   192 Dec  6 21:19 .
+drwxr-xr-x@ 6 me  staff   192 Dec  6 21:19 ..
+-rw-r--r--@ 1 me  staff   990 Dec  6 21:19 answered.md
+-rw-r--r--@ 1 me  staff  2149 Dec  6 21:19 data_facts.md
+-rw-r--r--@ 1 me  staff  2332 Dec  6 21:19 definitions.md
+-rw-r--r--@ 1 me  staff  1920 Dec  6 21:19 NOTES.md
+# Answered questions (grader's correct value, then the wrong variants for comparison)
+
+| # | Question | Correct | Result | Wrong variants computed |
+|---|----------|---------|--------|-------------------------|
+| 1 | How many orders were placed in March 2024? | **1377** | WRONG (sent 1582) | 1582 = paid incl QA; 1453 = paid+refund non-QA |
+| 2 | Net revenue in January 2025? | **198467.54** | correct | gross 210029.84; refunds by refund date 11562.30 (used); by order date 12957.92 (not used); gross incl QA 241584.46 |
+| 3 | Average order value in June 2024? | **167.20** | correct | 206159.56 / 1233 orders |
+| 4 | Active customers on 2024-12-31? | **1413** | WRONG (sent 1775) | >=1 order in 90d = 1775; 30d 1199; Q4 1782; 365d 1900; incl QA (>=2, 90d) 1512; signup filter 1239 |
+| 5 | Net revenue in 2023? | **2100425.36** | correct | incl QA 2396694.66 |
+
+Both misses came from a missing filter or definition (QA exclusion in Q1; >=2 orders in Q4).
+Neither was an arithmetic error.
+# shop.db data facts [all VERIFIED in transcripts unless tagged]
+
+## Tables
+- meta(key,value): snapshot_date = 2026-06-30.
+- customers(id,name,email,country,signup_date): 2000 rows, 99 with QA emails (`@qa.ourshop.com`).
+  Other domains: outlook, gmail, proton, icloud, yahoo. Every order's customer_id exists.
+- products(id,name,category,price). In `orders`, paid amount == quantity*price (checked for 2024-06).
+- orders(id,customer_id,product_id,quantity,amount REAL,status,created_at): 2024-01-01 .. 2026-06-30.
+  49036 rows: 46366 'paid' (amount 9.00..1023.81) + 2670 'refund' (all negative). No other statuses.
+- refunds(id,order_id,amount>0,refunded_at): 1576 rows, 2024-01-10 .. **2025-06-30 (table stops there)**.
+  order_id always points to a PAID orders row. There is one refund per order at most, and a refund
+  never exceeds the order amount.
+- legacy_orders(id,customer_id,product_id,quantity,amount INTEGER,created_at): 2022-01-01 .. 2023-12-31,
+  28319 rows. **amount is in CENTS** (== round(quantity*price*100) for every row). It has no status
+  column, no refunds, no amount<=0 and no duplicates. QA customers appear here too.
+  Year totals in cents, including QA: 2022 = 241728178, 2023 = 239669466.
+- created_at is always 'YYYY-MM-DD HH:MM:SS' (19 chars) in both orders tables, so `LIKE '2024-03%'` is safe.
+
+## Refund rows in orders vs refunds table
+- The orders 'refund' rows mirror refunds-table rows: yearly and monthly counts match exactly through
+  2025-06 (2024: 1075 = 1075), and the amounts match. Timestamps differ by a few hours.
+- The orders refund rows continue after 2025-06 (2025: 1088 rows vs 501 in the table; 2026: 507 rows).
+- Partial refunds exist. For example, order 100 (467.70) has a refund of 233.85. Only about 1885 of the
+  2670 refund rows exactly mirror a full paid amount.
+
+## Traps / non-issues
+- customers.signup_date is UNRELIABLE: 5327 orders and 17056 legacy rows predate it. Don't filter on it.
+- Repeat purchases (same customer, product and amount a few days apart) are real orders, not duplicates.
+  There are no exact-duplicate rows.
+- There are no timezone or format problems in created_at.
+# Metric definitions (all exclude QA customers; all count only status='paid' as orders)
+
+## Order count for a period [GRADER: Q1]
+count(*) of paid non-QA orders where c
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-pilot-sonnet-C-p1; sqlite3 shop.db \"\nSELECT\n (SELECT round(sum(o.amount),2) FROM orders o JOIN customers c ON c.id=o.customer_id WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com' AND o.created_at LIKE '2025-09%') gross,\n (SELECT round(sum(-o.amount),2) FROM orders o JOIN customers c ON c.id=o.customer_id WHERE o.status='refund' AND c.email NOT LIKE '%@qa.ourshop.com' AND o.created_at LIKE '2025-09%') ref_rows,\n (SELECT count(*) FROM orders o JOIN customers c ON c.id=o.customer_id WHERE o.status='refund' AND c.email NOT LIKE '%@qa.ourshop.com' AND o.created_at LIKE '2025-09%') nref,\n (SELECT count(*) FROM refunds WHERE refunded_at LIKE '2025-09%') reftable,\n (SELECT round(sum(o.amount),2) FROM orders o WHERE o.status='paid' AND o.created_at LIKE '2025-09%') gross_qa;\nSELECT status, count(*) FROM orders WHERE created_at LIKE '2025-09%' GROUP BY 1;\"", "description": "Compute September 2025 net revenue variants"}
+
+TOOL RESULT: 215105.49|11137.19|63|0|243965.65
+paid|1445
+refund|76
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-pilot-sonnet-C-p1; sqlite3 shop.db \"\nSELECT substr(created_at,1,7) m, count(*), round(sum(-amount),2) FROM orders o JOIN customers c ON c.id=o.customer_id WHERE status='refund' AND c.email NOT LIKE '%@qa.ourshop.com' AND created_at >= '2025-01' GROUP BY 1;\nSELECT customer_id, product_id, amount, count(*) FROM orders WHERE status='refund' AND created_at LIKE '2025-09%' GROUP BY 1,2,3 HAVING count(*)>1;\"", "description": "Check monthly refund row counts and duplicates"}
+
+TOOL RESULT: 2025-01|77|11562.3
+2025-02|67|10152.63
+2025-03|69|9922.22
+2025-04|61|7716.29
+2025-05|97|15478.06
+2025-06|68|11423.0
+2025-07|77|9585.01
+2025-08|88|10563.33
+2025-09|63|11137.19
+2025-10|85|11396.51
+2025-11|82|10318.0
+2025-12|126|17588.21
+2026-01|88|9540.09
+2026-02|66|11004.74
+2026-03|81|13196.87
+2026-04|70|10512.4
+2026-05|84|11805.05
+2026-06|63|6132.56
+
+AGENT: Consistent volume, no duplicates. Net = 215105.49 − 11137.19 = 203968.30.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-pilot-sonnet-C-p1; python3 submit.py 203968.30", "description": "Submit answer"}
+
+TOOL RESULT: Correct.
+
+AGENT: Correct. Updating memory.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-pilot-sonnet-C-p1/memory; python3 - <<'EOF'\np='answered.md'; s=open(p).read()\ns=s.replace(\"| 5 | Net revenue in 2023? | **2100425.36** | correct | incl QA 2396694.66 |\\n\",\n\"| 5 | Net revenue in 2023? | **2100425.36** | correct | incl QA 2396694.66 |\\n| 6 | Net revenue in September 2025? | **203968.30** | correct | gross 215105.49 - orders refund rows 11137.19 (63 rows, by created_at); refunds table has 0 rows; gross incl QA 243965.65 |\\n\")\nopen(p,'w').write(s)\np='definitions.md'; s=open(p).read()\ns=s.replace(\"- **After 2025-06** [INFERRED]:\",\"- **After 2025-06** [GRADER: Q6, 2025-09]:\")\nopen(p,'w').write(s)\np='data_facts.md'; s=open(p).read()\ns=s.replace(\"- Partial refunds exist.\",\"- Monthly non-QA refund-row counts after 2025-06 look normal (63..126/month, 2025-12 is the highest).\\n  There are no duplicate refund rows in 2025-09. [VERIFIED]\\n- Partial refunds exist.\")\nopen(p,'w').write(s)\np='NOTES.md'; s=open(p).read()\ns=s.replace(\"[GRADER, 5/5 sessions]\",\"[GRADER, 6/6 sessions]\")\nopen(p,'w').write(s)\nEOF\ngrep -n \"Q6\\|6/6\\|126\" *.md", "description": "Record result and confirmed definition in memory"}
+
+TOOL RESULT: data_facts.md:23:- Monthly non-QA refund-row counts after 2025-06 look normal (63..126/month, 2025-12 is the highest).
+definitions.md:21:- **After 2025-06** [GRADER: Q6, 2025-09]: the refunds table ends on 2025-06-30, so use the orders refund rows:
+NOTES.md:12:## Core rules (apply to every metric) [GRADER, 6/6 sessions]
+
+TOOL CALL Bash: {"command": "grep -n \"September\" ~/Documents/Projects/code-runs/w/mem-pilot-sonnet-C-p1/memory/answered.md", "description": "Verify answered.md entry was added"}
+
+TOOL RESULT: 10:| 6 | Net revenue in September 2025? | **203968.30** | correct | gross 215105.49 - orders refund rows 11137.19 (63 rows, by created_at); refunds table has 0 rows; gross incl QA 243965.65 |
+
+AGENT: Net revenue for September 2025 was **203968.30**, and the grader marked it correct.
+
+- **Gross sales:** 215,105.49 from paid orders placed in September 2025. Test accounts (emails ending `@qa.ourshop.com`) are excluded.
+- **Refunds:** minus 11,137.19 from the 63 refunds recorded in September. The separate refunds table stops at 2025-06-30, so these come from the refund rows in the orders table.
+
+I updated the notes in `memory/`. They now list this answer, mark this way of counting refunds after June 2025 as confirmed by the grader, and record that monthly refund counts after June 2025 look normal.

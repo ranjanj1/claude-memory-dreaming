@@ -1,0 +1,18 @@
+# Graded answers (newest first). Use to sanity-check a recipe before submitting.
+| # | Question | Correct answer | Submitted | Notes |
+|---|----------|----------------|-----------|-------|
+| q15 | Net revenue Q1 FY2025 | 556665.70 | OK | fiscal Q1 = Apr-Jun 2025 CONFIRMED; paid 3707, refund rows -34617.35; cal Q1 2025 would be 578285.62 |
+| q14 | Orders placed Oct 2024 | 1314 | OK | paid non-QA; incl QA 1512; 73 refund rows excluded |
+| q13 | Net revenue FY2024 | 2556943.68 | 2598606.18 WRONG | FY = Apr24-Mar25, not calendar 2024; non-QA, all statuses |
+| q12 | Average order value Dec 2025 | 158.86 | OK | 314385.23/1979 paid non-QA; incl QA 159.01; 126 refund rows ignored |
+| q11 | Net revenue Feb 2026 | 188065.99 | OK | paid 199070.73 (1203) + refund rows -11004.74 (66); incl QA 205730.20 |
+| q10 | Active customers on 2025-09-30 | 1119 | 1119 OK | window 2025-07-03..09-30; >=1 order = 1654 |
+| q09 | Net revenue May 2023 | 157062.68 | OK | legacy /100, 982 non-QA orders; incl QA 180537.77 |
+| q08 | Customers with >=1 order in 2024 | 1900 | OK | distinct, paid, non-QA; incl QA 1999 |
+| q07 | Orders placed Nov 2025 | 1878 | OK | paid 2150 incl 272 QA; 97 refund rows excluded |
+| q06 | Net revenue Sep 2025 | 203968.30 | OK | paid 215105.49 + refund rows -11137.19 |
+| q05 | Net revenue 2023 | 2100425.36 | OK | legacy /100, 12444 non-QA orders |
+| q04 | Active customers on 2024-12-31 | 1413 | 1775 WRONG | needed >=2 paid orders in 90d |
+| q03 | Average order value Jun 2024 | 167.20 | OK | 206159.56/1233; incl QA 165.12 |
+| q02 | Net revenue Jan 2025 | 198467.54 | OK | paid 210029.84 + refund rows -11562.30 |
+| q01 | Orders placed Mar 2024 | 1377 | 1582 WRONG | forgot to exclude QA customers |

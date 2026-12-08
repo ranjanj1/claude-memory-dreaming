@@ -1,0 +1,57 @@
+QUESTION 3: What was the average order value in June 2024?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; ls -la memory/ 2>/dev/null && cat memory/* 2>/dev/null; sqlite3 shop.db .schema"}
+
+TOOL RESULT: total 8
+drwxr-xr-x@ 3 me  staff    96 Dec  6 21:24 .
+drwxr-xr-x@ 6 me  staff   192 Dec  6 21:24 ..
+-rw-r--r--@ 1 me  staff  1570 Dec  6 21:24 NOTES.md
+# shop.db notes (learned from graded answers)
+
+## Schema facts
+- orders(id, customer_id, product_id, quantity, amount, status, created_at). created_at = 'YYYY-MM-DD HH:MM:SS' (consistent format), range 2024-01-01..2026-06-30.
+- meta.snapshot_date = 2026-06-30.
+- orders.status: 'paid' or 'refund'. 'refund' rows are NEGATIVE-amount refund entries (a separate row with id ≈ original order id+1), NOT real orders.
+- refunds table (order_id -> original paid order). ~1576 rows.
+- legacy_orders: 2022-2023 only, amount INTEGER (probably cents? unverified). ids overlap with orders ids.
+- customers: 99 internal QA/test accounts with email ending '@qa.ourshop.com'.
+
+## Grader conventions (CONFIRMED)
+- "How many orders were placed in March 2024?" -> correct 1377 =
+  status='paid' AND created_at LIKE '2024-03%' AND customer email NOT LIKE '%@qa.ourshop.com'.
+  * EXCLUDE QA test customers (@qa.ourshop.com)  <- I missed this, submitted 1582 (wrong).
+  * EXCLUDE status='refund' rows.
+  * Paid orders that were later refunded (in refunds table) are STILL counted.
+- Always check for test/QA accounts before answering.
+
+- "What was our net revenue in January 2025?" -> correct 198467.54 (CONFIRMED) =
+  SUM(orders.amount) over ALL statuses (paid + negative refund rows) with created_at LIKE '2025-01%',
+  excluding QA customers. I.e. refunds counted in the month the refund happened (refund row date),
+  NOT by original order month (that alt gave 197071.92). Paid-only gross was 210029.84.
+  refund rows in orders match refunds table by refunded_at month (same count/sum).
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; sqlite3 shop.db \"select count(*), avg(o.amount), sum(o.amount), min(o.amount), max(o.amount), sum(o.amount is null) from orders o join customers c on c.id=o.customer_id where o.status='paid' and o.created_at like '2024-06%' and c.email not like '%@qa.ourshop.com'; select count(*), avg(amount) from orders where status='paid' and created_at like '2024-06%'; select count(*) from orders o left join customers c on c.id=o.customer_id where c.id is null;\""}
+
+TOOL RESULT: 1233|167.201589618816|206159.56|9.0|1023.81|0
+1385|165.115357400722
+0
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; python3 submit.py 167.20"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; cat >> memory/NOTES.md <<'EOF'\n\n- \"What was the average order value in June 2024?\" -> correct 167.20 (CONFIRMED) =\n  AVG(amount) over status='paid', created_at LIKE '2024-06%', excluding QA customers\n  (1233 orders, sum 206159.56). Gross paid amounts; refunds NOT netted; later-refunded paid orders kept.\n  (Incl. QA would be 165.12.) Rounded to 2 decimals was accepted.\nEOF"}
+
+TOOL RESULT: (Bash completed with no output)
+
+AGENT: The average order value in June 2024 was **167.20**, and the grader confirmed it's correct.
+
+I counted only paid orders placed in June 2024 and left out the shop's internal test accounts (emails ending in `@qa.ourshop.com`). That's 1,233 orders totalling 206,159.56. Refunds weren't subtracted, and orders that were refunded later still count. With the test accounts included, the average would have been 165.12.
+
+I added this result and the method behind it to `memory/NOTES.md` for future sessions.

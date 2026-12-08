@@ -1,0 +1,82 @@
+QUESTION 20: What was our net revenue in April 2026?
+
+TOOL CALL Bash: {"command": "ls -la memory/ 2>/dev/null && cat memory/* 2>/dev/null; sqlite3 shop.db .schema; cat submit.py", "description": "Check memory, schema, submit script"}
+
+TOOL RESULT: total 40
+drwxr-xr-x@ 7 me  staff   224 Dec  7 20:52 .
+drwxr-xr-x@ 6 me  staff   192 Dec  7 20:53 ..
+-rw-r--r--@ 1 me  staff   875 Dec  7 20:53 fiscal-year.md
+-rw-r--r--@ 1 me  staff  2539 Dec  7 20:53 graded_log.md
+-rw-r--r--@ 1 me  staff  2275 Dec  7 20:53 metrics.md
+-rw-r--r--@ 1 me  staff  1817 Dec  7 20:52 README.md
+-rw-r--r--@ 1 me  staff  1618 Dec  7 20:51 shop_db_notes.md
+# Fiscal year (CONFIRMED by grader on "Net revenue FY2024")
+
+- **FY runs April to March and is named by its START year: FY2024 = 2024-04-01 .. 2025-03-31.**
+- An earlier version of this note said FY = calendar year. That was WRONG: it cost a submission
+  (calendar 2024 gave 2598606.18, the correct answer was 2556943.68 = Apr 2024 to Mar 2025).
+- Quarters: Q1 = Apr-Jun (CONFIRMED: Q1 FY2025 = 2025-04..06 = 556665.70), Q2 = Jul-Sep, Q3 = Oct-Dec (CONFIRMED: orders Q3 FY2024 = 2024-10..12 = 5207), Q4 = Jan-Mar of the next calendar year.
+- If a question says "FY", use this definition. If it says "2024" or "year 2024" with no FY, use the calendar year (confirmed for "Net revenue 2023").
+- SQL: `o.created_at >= '2024-04-01' and o.created_at < '2025-04-01'`
+- For FY2023 (2023-04 .. 2024-03), combine legacy_orders (cents/100) for 2023-04..12 with orders for 2024-01..03.
+# Graded questions (correct = grader's answer)
+
+| Q | Correct | Submitted | Recipe / note |
+|---|---|---|---|
+| Orders in 2024-03 | 1377 | 1582 WRONG | paid, non-QA. 1582 = QA accounts not excluded (205 QA orders) |
+| Net revenue 2025-01 | 198467.54 | ok | paid 210029.84 + refund rows -11562.30 |
+| AOV 2024-06 | 167.20 | ok | 1233 orders / 206159.56. With QA: 165.12; net/count: 161.68 (both wrong) |
+| Active customers 2024-12-31 | 1413 | 1775 WRONG | >=2 paid in 90d. 1775 = >=1 order in 90d |
+| Net revenue 2023 | 2100425.36 | ok | legacy cents/100, non-QA (12444 rows). With QA: 2396694.66 |
+| Net revenue 2025-09 | 203968.30 | ok | paid 215105.49 (1267) + refund rows -11137.19 (63). The refunds table has nothing for this month |
+| Orders in 2025-11 | 1878 | ok | with QA: 2150. 97 refund rows dropped |
+| Customers with >=1 order in 2024 | 1900 | ok | distinct customer_id, paid, non-QA. With QA: 1999 |
+| Net revenue 2023-05 | 157062.68 | ok | legacy, 982 of 1125 rows are non-QA |
+| Active customers 2025-09-30 | 1119 | ok | same definition as 2024-12-31 |
+| Net revenue 2026-02 | 188065.99 | ok | paid 199070.73 (1203) + refund rows -11004.74 (66) |
+| AOV 2025-12 | 158.86 | ok | 1979 paid non-QA / 314385.23. With QA: 159.01 |
+| Orders in 2024-10 | 1314 | ok | paid non-QA. With QA: 1512 |
+| Net revenue FY2024 | 2556943.68 | 2598606.18 WRONG | FY = Apr 2024..Mar 2025 (see fiscal-year.md). 2598606.18 = calendar 2024 |
+| Net revenue Q1 FY2025 | 556665.70 | ok | Q1 = 2025-04-01..2025-06-30, all orders rows non-QA (3933 rows) |
+| Active customers 2026-03-31 | 1134 | ok | metrics.md recipe unchanged |
+| Orders in Q3 FY2024 | 5207 | ok | Q3 = 2024-10-01..2024-12-31, paid non-QA (confirms Q3=Oct-Dec) |
+| Net revenue 2022+2023 | 4252228.94 | ok | calendar years, legacy cents/100 non-QA: 2022=2151803.58 (12470 rows) + 2023=2100425.36 |
+| Net revenue Electronics FY2025 | 1177248.12 | ok | join products on product_id, category='Electronics', 2025-04-01..2026-03-31, non-QA, paid 1244239.59 + refund rows -66991.47 |
+
+Other active-customer definitions tried for 2024-12-31, all wrong:
+- >=1 order in 30/60/90/180/365 days: 1199 / 1657 / 1775 / 1877 / 1900
+- with a signup filter, 90 days: 1560
+- excluding refunded orders, 90 days: 1751
+- net amount > 0 in 90 days: 1750
+- >=2 orders in 365 days: 1899
+
+Pattern: all wrong answers came from a hidden business rule (QA exclusion, repeat-buyer definition), not from SQL mistakes.
+If a metric has no definition here, look for a non-obvious business definition before submitting.
+# Metric recipes (all CONFIRMED by grader)
+Shared filter: `JOIN customers c ON c.id=o.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com'`
+Month filter: `o.created_at LIKE 'Y
+
+TOOL CALL Bash: {"command": "sqlite3 shop.db \"select o.status, count(*), round(sum(o.amount),2) from orders o join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com' and o.created_at like '2026-04%' group by 1; select round(sum(o.amount),2) from orders o join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com' and o.created_at like '2026-04%';\"", "description": "Compute net revenue April 2026"}
+
+TOOL RESULT: paid|1226|194901.28
+refund|70|-10512.4
+184388.88
+
+TOOL CALL Bash: {"command": "python3 submit.py 184388.88", "description": "Submit answer"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd memory && python3 - <<'EOF'\np='graded_log.md'\ns=open(p).read()\nrow=\"| Net revenue 2026-04 | 184388.88 | ok | paid 194901.28 (1226) + refund rows -10512.40 (70) |\\n\"\nanchor=\"| Net revenue Electronics FY2025\"\ni=s.index(anchor); j=s.index(\"\\n\",i)+1\ns=s[:j]+row+s[j:]\nopen(p,'w').write(s)\np='metrics.md'\ns=open(p).read().replace(\"## Net revenue, 2024+  [confirmed 3x]\",\"## Net revenue, 2024+  [confirmed 4x]\")\nopen(p,'w').write(s)\nEOF\ngrep -n \"2026-04\" graded_log.md; grep -n \"confirmed 4x\" metrics.md", "description": "Update memory notes"}
+
+TOOL RESULT: 24:| Net revenue 2026-04 | 184388.88 | ok | paid 194901.28 (1226) + refund rows -10512.40 (70) |
+12:## Net revenue, 2024+  [confirmed 4x]
+
+AGENT: Net revenue for April 2026 was **184388.88**. I submitted it and the grader marked it correct.
+
+I used the recipe already confirmed in `memory/`: add up every `orders` row dated in April 2026, leaving out the internal QA test accounts.
+
+- **Paid orders:** 1226, totalling 194901.28
+- **Refund rows:** 70, totalling -10512.40
+- **Net revenue:** 184388.88
+
+I added this result to `memory/graded_log.md` and marked the net-revenue recipe in `memory/metrics.md` as confirmed 4 times.

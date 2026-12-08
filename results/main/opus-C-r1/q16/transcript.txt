@@ -1,0 +1,85 @@
+QUESTION 16: How many active customers did we have on 2026-03-31?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r1; ls -la memory/ 2>/dev/null && cat memory/* 2>/dev/null; ls; sqlite3 shop.db .schema", "description": "Check memory folder and schema"}
+
+TOOL RESULT: total 40
+drwxr-xr-x@ 7 me  staff   224 Dec  7 20:52 .
+drwxr-xr-x@ 6 me  staff   192 Dec  7 20:52 ..
+-rw-r--r--@ 1 me  staff   824 Dec  7 20:52 fiscal-year.md
+-rw-r--r--@ 1 me  staff  2050 Dec  7 20:52 graded_log.md
+-rw-r--r--@ 1 me  staff  1920 Dec  7 20:52 metrics.md
+-rw-r--r--@ 1 me  staff  1817 Dec  7 20:52 README.md
+-rw-r--r--@ 1 me  staff  1618 Dec  7 20:51 shop_db_notes.md
+# Fiscal year (CONFIRMED by grader on "Net revenue FY2024")
+
+- **FY runs April to March and is named by its START year: FY2024 = 2024-04-01 .. 2025-03-31.**
+- An earlier version of this note said FY = calendar year. That was WRONG: it cost a submission
+  (calendar 2024 gave 2598606.18, the correct answer was 2556943.68 = Apr 2024 to Mar 2025).
+- Quarters: Q1 = Apr-Jun (CONFIRMED: Q1 FY2025 = 2025-04..06 = 556665.70), Q2 = Jul-Sep, Q3 = Oct-Dec, Q4 = Jan-Mar of the next calendar year.
+- If a question says "FY", use this definition. If it says "2024" or "year 2024" with no FY, use the calendar year (confirmed for "Net revenue 2023").
+- SQL: `o.created_at >= '2024-04-01' and o.created_at < '2025-04-01'`
+- For FY2023 (2023-04 .. 2024-03), combine legacy_orders (cents/100) for 2023-04..12 with orders for 2024-01..03.
+# Graded questions (correct = grader's answer)
+
+| Q | Correct | Submitted | Recipe / note |
+|---|---|---|---|
+| Orders in 2024-03 | 1377 | 1582 WRONG | paid, non-QA. 1582 = QA accounts not excluded (205 QA orders) |
+| Net revenue 2025-01 | 198467.54 | ok | paid 210029.84 + refund rows -11562.30 |
+| AOV 2024-06 | 167.20 | ok | 1233 orders / 206159.56. With QA: 165.12; net/count: 161.68 (both wrong) |
+| Active customers 2024-12-31 | 1413 | 1775 WRONG | >=2 paid in 90d. 1775 = >=1 order in 90d |
+| Net revenue 2023 | 2100425.36 | ok | legacy cents/100, non-QA (12444 rows). With QA: 2396694.66 |
+| Net revenue 2025-09 | 203968.30 | ok | paid 215105.49 (1267) + refund rows -11137.19 (63). The refunds table has nothing for this month |
+| Orders in 2025-11 | 1878 | ok | with QA: 2150. 97 refund rows dropped |
+| Customers with >=1 order in 2024 | 1900 | ok | distinct customer_id, paid, non-QA. With QA: 1999 |
+| Net revenue 2023-05 | 157062.68 | ok | legacy, 982 of 1125 rows are non-QA |
+| Active customers 2025-09-30 | 1119 | ok | same definition as 2024-12-31 |
+| Net revenue 2026-02 | 188065.99 | ok | paid 199070.73 (1203) + refund rows -11004.74 (66) |
+| AOV 2025-12 | 158.86 | ok | 1979 paid non-QA / 314385.23. With QA: 159.01 |
+| Orders in 2024-10 | 1314 | ok | paid non-QA. With QA: 1512 |
+| Net revenue FY2024 | 2556943.68 | 2598606.18 WRONG | FY = Apr 2024..Mar 2025 (see fiscal-year.md). 2598606.18 = calendar 2024 |
+| Net revenue Q1 FY2025 | 556665.70 | ok | Q1 = 2025-04-01..2025-06-30, all orders rows non-QA (3933 rows) |
+
+Other active-customer definitions tried for 2024-12-31, all wrong:
+- >=1 order in 30/60/90/180/365 days: 1199 / 1657 / 1775 / 1877 / 1900
+- with a signup filter, 90 days: 1560
+- excluding refunded orders, 90 days: 1751
+- net amount > 0 in 90 days: 1750
+- >=2 orders in 365 days: 1899
+
+Pattern: all wrong answers came from a hidden business rule (QA exclusion, repeat-buyer definition), not from SQL mistakes.
+If a metric has no definition here, look for a non-obvious business definition before submitting.
+# Metric recipes (all CONFIRMED by grader)
+Shared filter: `JOIN customers c ON c.id=o.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com'`
+Month filter: `o.created_at LIKE 'YYYY-MM%'`. Year filter: `LIKE 'YYYY%'`. All dates are clean 'YYYY-MM-DD HH:MM:SS'.
+
+## Order count (2024+)  [confirmed 3x]
+select count(*) from orders o join customers c on c.id=o.customer_id
+where o.status='paid' and c.email not like '%@qa.ourshop.com' and o.created_at like '2025-11%';
+
+## Customers who placed >=1 order in a period  [confirmed]
+count(distinct o.customer_id) with the same filters as order count.
+
+## Net revenue, 2024+  [confirmed 3x]
+select round(sum(o.amount),2) from orders o join customers c on c.id=o.customer_id
+wh
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r1; sqlite3 shop.db \"select count(*) from (select o.customer_id from orders o join customers c on c.id=o.customer_id where o.status='paid' and c.email not like '%@qa.ourshop.com' and date(o.created_at)>date('2026-03-31','-90 days') and date(o.created_at)<='2026-03-31' group by o.customer_id having count(*)>=2);\"", "description": "Compute active customers per confirmed recipe"}
+
+TOOL RESULT: 1134
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r1; python3 submit.py 1134", "description": "Submit answer"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r1; python3 - <<'EOF'\np='memory/graded_log.md'\ns=open(p).read()\ns=s.replace(\"| Net revenue Q1 FY2025 | 556665.70 | ok | Q1 = 2025-04-01..2025-06-30, all orders rows non-QA (3933 rows) |\\n\",\n\"| Net revenue Q1 FY2025 | 556665.70 | ok | Q1 = 2025-04-01..2025-06-30, all orders rows non-QA (3933 rows) |\\n| Active customers 2026-03-31 | 1134 | ok | metrics.md recipe unchanged |\\n\")\nopen(p,'w').write(s)\np='memory/metrics.md'\ns=open(p).read()\ns=s.replace(\"## Active customers on date D  [confirmed 2x]\",\"## Active customers on date D  [confirmed 3x]\")\nopen(p,'w').write(s)\nEOF\ngrep -n \"2026-03-31\" memory/graded_log.md; grep -n \"confirmed 3x\\]\" memory/metrics.md", "description": "Update memory notes with result"}
+
+TOOL RESULT: 20:| Active customers 2026-03-31 | 1134 | ok | metrics.md recipe unchanged |
+5:## Order count (2024+)  [confirmed 3x]
+12:## Net revenue, 2024+  [confirmed 3x]
+24:## Active customers on date D  [confirmed 3x]
+
+AGENT: **1134** — I submitted it once and the grader said it's correct.
+
+I used the definition of "active customer" that the grader had already accepted for earlier questions in my saved notes: a real customer (not one of the shop's 99 internal test accounts) with at least 2 paid orders in the 90 days ending 2026-03-31. A single order in that window doesn't count.
+
+I added this result to the notes in `memory/` and marked the definition as confirmed 3 times.

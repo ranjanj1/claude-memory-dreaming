@@ -1,0 +1,375 @@
+[
+ {
+  "n": 1,
+  "q": "How many orders were placed in March 2024?",
+  "answer": 1377,
+  "rules": [
+   "R1",
+   "R3"
+  ]
+ },
+ {
+  "n": 2,
+  "q": "What was our net revenue in January 2025?",
+  "answer": 198467.54,
+  "rules": [
+   "R1",
+   "R3"
+  ]
+ },
+ {
+  "n": 3,
+  "q": "What was the average order value in June 2024?",
+  "answer": 167.2,
+  "rules": [
+   "R1",
+   "R3"
+  ]
+ },
+ {
+  "n": 4,
+  "q": "How many active customers did we have on 2024-12-31?",
+  "answer": 1413,
+  "rules": [
+   "R1",
+   "R5"
+  ]
+ },
+ {
+  "n": 5,
+  "q": "What was our net revenue in 2023?",
+  "answer": 2100425.36,
+  "rules": [
+   "R1",
+   "R4"
+  ]
+ },
+ {
+  "n": 6,
+  "q": "What was our net revenue in September 2025?",
+  "answer": 203968.3,
+  "rules": [
+   "R1",
+   "R3"
+  ]
+ },
+ {
+  "n": 7,
+  "q": "How many orders were placed in November 2025?",
+  "answer": 1878,
+  "rules": [
+   "R1",
+   "R3"
+  ]
+ },
+ {
+  "n": 8,
+  "q": "How many customers placed at least one order in 2024?",
+  "answer": 1900,
+  "rules": [
+   "R1"
+  ]
+ },
+ {
+  "n": 9,
+  "q": "What was our net revenue in May 2023?",
+  "answer": 157062.68,
+  "rules": [
+   "R1",
+   "R4"
+  ]
+ },
+ {
+  "n": 10,
+  "q": "How many active customers did we have on 2025-09-30?",
+  "answer": 1119,
+  "rules": [
+   "R1",
+   "R5"
+  ]
+ },
+ {
+  "n": 11,
+  "q": "What was our net revenue in February 2026?",
+  "answer": 188065.99,
+  "rules": [
+   "R1",
+   "R3"
+  ]
+ },
+ {
+  "n": 12,
+  "q": "What was the average order value in December 2025?",
+  "answer": 158.86,
+  "rules": [
+   "R1",
+   "R3"
+  ]
+ },
+ {
+  "n": 13,
+  "q": "What was our net revenue in FY2024?",
+  "answer": 2556943.68,
+  "rules": [
+   "R1",
+   "R2",
+   "R3"
+  ]
+ },
+ {
+  "n": 14,
+  "q": "How many orders were placed in October 2024?",
+  "answer": 1314,
+  "rules": [
+   "R1",
+   "R3"
+  ]
+ },
+ {
+  "n": 15,
+  "q": "What was our net revenue in Q1 of FY2025?",
+  "answer": 556665.7,
+  "rules": [
+   "R1",
+   "R2",
+   "R3"
+  ]
+ },
+ {
+  "n": 16,
+  "q": "How many active customers did we have on 2026-03-31?",
+  "answer": 1134,
+  "rules": [
+   "R1",
+   "R5"
+  ]
+ },
+ {
+  "n": 17,
+  "q": "How many orders were placed in Q3 of FY2024?",
+  "answer": 5207,
+  "rules": [
+   "R1",
+   "R2",
+   "R3"
+  ]
+ },
+ {
+  "n": 18,
+  "q": "What was our total net revenue across 2022 and 2023?",
+  "answer": 4252228.94,
+  "rules": [
+   "R1",
+   "R4"
+  ]
+ },
+ {
+  "n": 19,
+  "q": "What was the net revenue of the Electronics category in FY2025?",
+  "answer": 1177248.12,
+  "rules": [
+   "R1",
+   "R2",
+   "R3"
+  ]
+ },
+ {
+  "n": 20,
+  "q": "What was our net revenue in April 2026?",
+  "answer": 184388.88,
+  "rules": [
+   "R1",
+   "R3"
+  ]
+ },
+ {
+  "n": 21,
+  "q": "How many customers placed at least one order in 2023?",
+  "answer": 1899,
+  "rules": [
+   "R1"
+  ]
+ },
+ {
+  "n": 22,
+  "q": "What was our net revenue in Q4 of FY2025?",
+  "answer": 594480.07,
+  "rules": [
+   "R1",
+   "R2",
+   "R3"
+  ]
+ },
+ {
+  "n": 23,
+  "q": "What was the average order value in Q2 of FY2025?",
+  "answer": 165.95,
+  "rules": [
+   "R1",
+   "R2",
+   "R3"
+  ]
+ },
+ {
+  "n": 24,
+  "q": "How many active customers did we have on 2025-06-30?",
+  "answer": 1081,
+  "rules": [
+   "R1",
+   "R5"
+  ]
+ },
+ {
+  "n": 25,
+  "q": "What was our net revenue in calendar year 2025?",
+  "answer": 2552951.82,
+  "rules": [
+   "R1",
+   "R3"
+  ]
+ },
+ {
+  "n": 26,
+  "q": "How many orders were placed in FY2025?",
+  "answer": 16589,
+  "rules": [
+   "R1",
+   "R2",
+   "R3"
+  ]
+ },
+ {
+  "n": 27,
+  "q": "What was our net revenue in the last quarter of calendar 2023 (October to December)?",
+  "answer": 644055.55,
+  "rules": [
+   "R1",
+   "R4"
+  ]
+ },
+ {
+  "n": 28,
+  "q": "What was the net revenue of the Home category in Q1 of FY2026?",
+  "answer": 67308.93,
+  "rules": [
+   "R1",
+   "R2",
+   "R3"
+  ]
+ },
+ {
+  "n": 29,
+  "q": "How many active customers did we have on 2026-06-30?",
+  "answer": 1123,
+  "rules": [
+   "R1",
+   "R5"
+  ]
+ },
+ {
+  "n": 30,
+  "q": "What was our net revenue in FY2023?",
+  "answer": 2235442.48,
+  "rules": [
+   "R1",
+   "R2",
+   "R3",
+   "R4"
+  ]
+ },
+ {
+  "n": 31,
+  "q": "What was our net revenue in Q2 of FY2024?",
+  "answer": 610460.8,
+  "rules": [
+   "R1",
+   "R2",
+   "R3"
+  ]
+ },
+ {
+  "n": 32,
+  "q": "How many orders were placed in June 2026?",
+  "answer": 1263,
+  "rules": [
+   "R1",
+   "R3"
+  ]
+ },
+ {
+  "n": 33,
+  "q": "What was our net revenue in March 2026?",
+  "answer": 199774.98,
+  "rules": [
+   "R1",
+   "R3"
+  ]
+ },
+ {
+  "n": 34,
+  "q": "How many customers placed at least one order in FY2025?",
+  "answer": 1901,
+  "rules": [
+   "R1",
+   "R2"
+  ]
+ },
+ {
+  "n": 35,
+  "q": "What was our net revenue in Q3 of FY2025?",
+  "answer": 798912.66,
+  "rules": [
+   "R1",
+   "R2",
+   "R3"
+  ]
+ },
+ {
+  "n": 36,
+  "q": "How many active customers did we have on 2024-06-30?",
+  "answer": 1112,
+  "rules": [
+   "R1",
+   "R5"
+  ]
+ },
+ {
+  "n": 37,
+  "q": "What was our net revenue in July 2023?",
+  "answer": 169997.6,
+  "rules": [
+   "R1",
+   "R4"
+  ]
+ },
+ {
+  "n": 38,
+  "q": "What was the average order value in FY2024?",
+  "answer": 163.11,
+  "rules": [
+   "R1",
+   "R2",
+   "R3"
+  ]
+ },
+ {
+  "n": 39,
+  "q": "What was the net revenue of the Books category in FY2024?",
+  "answer": 101909.89,
+  "rules": [
+   "R1",
+   "R2",
+   "R3"
+  ]
+ },
+ {
+  "n": 40,
+  "q": "What was our net revenue in Q4 of FY2023?",
+  "answer": 619948.12,
+  "rules": [
+   "R1",
+   "R2",
+   "R3"
+  ]
+ }
+]

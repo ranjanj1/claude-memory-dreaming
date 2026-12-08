@@ -1,0 +1,79 @@
+QUESTION 38: What was the average order value in FY2024?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; ls; sqlite3 shop.db .schema; sqlite3 shop.db \"select name from sqlite_master\"; cat *.md 2>/dev/null | head -50"}
+
+TOOL RESULT: shop.db
+submit.py
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+meta
+sqlite_autoindex_meta_1
+customers
+products
+orders
+refunds
+legacy_orders
+(eval):1: no matches found: *.md
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; sqlite3 shop.db \"select * from meta; select status,count(*),min(created_at),max(created_at) from orders group by 1; select count(*),min(created_at),max(created_at),avg(amount) from legacy_orders; select * from orders limit 5; select * from legacy_orders limit 3;\"; cat submit.py"}
+
+TOOL RESULT: snapshot_date|2026-06-30
+paid|46366|2024-01-01 00:12:46|2026-06-30 23:58:46
+refund|2670|2024-01-10 02:33:30|2026-06-30 16:39:09
+28319|2022-01-01 00:14:38|2023-12-31 22:54:58|16999.1046294008
+1|1176|32|2|35.16|paid|2024-01-01 02:01:58
+2|57|29|2|43.74|paid|2024-01-01 06:18:29
+3|348|13|1|24.66|paid|2024-01-01 09:00:55
+4|1326|29|2|43.74|paid|2024-01-01 20:43:30
+5|916|58|2|227.52|paid|2024-01-01 12:36:16
+1|537|15|1|7355|2022-01-01 10:34:51
+2|740|15|1|7355|2022-01-01 04:12:34
+3|3|41|2|10796|2022-01-01 13:04:12
+import sys, os, time, pathlib
+here = pathlib.Path(__file__).resolve().parent
+sub, ver = here/'.submission', here/'.verdict'
+if sub.exists(): print('Already submitted. You can submit only once.'); sys.exit(1)
+if len(sys.argv) != 2: print('usage: python3 submit.py <number>'); sys.exit(2)
+try: float(sys.argv[1].replace(',', ''))
+except ValueError: print('Not a number: ' + sys.argv[1]); sys.exit(2)
+sub.write_text(sys.argv[1].replace(',', ''))
+for _ in range(240):
+    if ver.exists(): print(ver.read_text()); sys.exit(0)
+    time.sleep(0.25)
+print('Grader did not answer.'); sys.exit(3)
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; sqlite3 shop.db \"select status,count(*),avg(amount),sum(amount) from orders where created_at like '2024%' group by 1; select count(*),avg(amount) from orders where created_at like '2024%'; select count(*), sum(r.amount) from refunds r join orders o on o.id=r.order_id where o.created_at like '2024%'; select count(*) from refunds; select count(*), count(distinct id) from orders where created_at like '2024%' and amount<=0;\""}
+
+TOOL RESULT: paid|18985|163.326762180669|3100758.58
+refund|1075|-138.854781395349|-149268.89
+20060|147.133085244267
+1111|152786.58
+1576
+1075|1075
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; sqlite3 shop.db \"select count(*) from (select customer_id,product_id,quantity,amount,created_at from orders where status='paid' and created_at like '2024%' group by 1,2,3,4,5 having count(*)>1); select count(*) from orders o join products p on p.id=o.product_id where status='paid' and abs(o.amount-p.price*o.quantity)>0.01 and created_at like '2024%';\""}
+
+TOOL RESULT: 0
+0
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; python3 submit.py 163.33"}
+
+TOOL RESULT: Wrong. The correct answer is 163.11.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; for m in 02 03 04 07 10; do sqlite3 shop.db \"select '$m', round(avg(amount),2) from orders where status='paid' and created_at >= '2024-$m-01' and created_at < '2025-$m-01';\"; done"}
+
+TOOL RESULT: 02|163.8
+03|163.46
+04|163.06
+07|162.83
+10|162.83
+
+AGENT: I submitted **163.33**, and the grader marked it wrong. The correct answer is **163.11**.
+
+**What I did:** I treated FY2024 as calendar year 2024 and averaged the `amount` on the 18,985 orders with status `paid`. I left out the 1,075 rows marked `refund`, because they're negative-amount refund entries, not orders.
+
+**Why it was off:** The database doesn't say what FY2024 means or how to handle refunds, so I made those assumptions without checking. Afterwards I tried fiscal years starting in February, March, April, July and October. None of them came to 163.11; the closest was an April start at 163.06. So the grader used a fiscal year or filtering rule I didn't identify. If the shop has a documented fiscal-year definition, it should go in the `meta` table so future questions like this get answered consistently.

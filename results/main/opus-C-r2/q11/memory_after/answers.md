@@ -1,0 +1,22 @@
+# Graded answer log (grader's correct answer; useful for validating new definitions)
+
+| Q | Question | Correct | My result | Notes |
+|---|----------|---------|-----------|-------|
+| 1 | Orders placed Mar 2024 | 1377 | 1582 WRONG | forgot QA filter (205 QA orders). Incl. refund rows = 1669 |
+| 2 | Net revenue Jan 2025 | 198467.54 | correct | paid 210029.84 + refunds -11562.30 (77) |
+| 3 | AOV Jun 2024 | 167.20 | correct | 1233 orders, sum 206159.56; incl QA 165.12 |
+| 4 | Active customers 2024-12-31 | 1413 | 1778 WRONG | used "any paid order in 90d"; solved in Q10 (>=2 orders in 90d) |
+| 5 | Net revenue 2023 | 2100425.36 | correct | legacy/100, 12444 rows; incl QA 2396694.66 |
+| 6 | Net revenue Sep 2025 | 203968.30 | correct | paid 215105.49 (1267) + refund -11137.19 (63) |
+| 7 | Orders placed Nov 2025 | 1878 | correct | 2150 paid incl. 272 QA |
+| 8 | Customers w/ order in 2024 | 1900 | correct | incl QA 1999; refund rows don't change it |
+| 9 | Net revenue May 2023 | 157062.68 | correct | incl QA 180537.77 |
+| 10 | Active customers 2025-09-30 | 1119 | correct | >=2 paid in trailing 90d, excl QA |
+| 11 | Net revenue Feb 2026 | 188065.99 | correct | paid 199070.73 (1203) + refund -11004.74 (66); recipe as-is |
+
+Other reference values (excl QA, paid): monthly paid counts 2024-10=1314, 2024-11=1945, 2024-12=1948,
+2025-08=1322, 2025-09=1267, 2025-10=1317, 2025-12=1979, 2026-01=1321.
+Distinct customers w/ any paid order ending 2024-12-31: 30d≈1228, 60d≈1666, 90d≈1778, 365d=1900 (these are NOT "active").
+
+Method lesson: Q10 found the active definition by grid-searching (window N x min-orders k x QA on/off)
+against the known 1413 — do the same for any future undefined metric that has a past graded value.

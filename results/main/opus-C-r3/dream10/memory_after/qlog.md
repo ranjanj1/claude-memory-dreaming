@@ -1,0 +1,13 @@
+# Question log (grader verdicts). All filters below are non-QA.
+| Q | Question | Submitted | Verdict / correct | How |
+|---|---|---|---|---|
+| 1 | Orders placed Mar 2024 | 1582 | WRONG -> 1377 | paid only. 1582 included 205 QA orders |
+| 2 | Net revenue Jan 2025 | 198467.54 | CORRECT | paid 210029.84 + refund rows -11562.30 (refunds in the month they happened) |
+| 3 | AOV Jun 2024 | 167.20 | CORRECT | AVG paid amount, 1233 orders, sum 206159.56 |
+| 4 | Active customers 2024-12-31 | 1775 | WRONG -> 1413 | 1413 = >=2 paid orders in [D-89, D]. 1775 was >=1 order |
+| 5 | Net revenue 2023 | 2100425.36 | CORRECT | legacy SUM/100, 12444 rows (incl. QA would be 2396694.66) |
+| 6 | Net revenue Sep 2025 | 203968.30 | CORRECT | paid 215105.49 (1267) + refund rows -11137.19 (63) |
+| 7 | Orders placed Nov 2025 | 1878 | CORRECT | paid only (QA would add 272. Refund rows: 82) |
+| 8 | Customers with >=1 order in 2024 | 1900 | CORRECT | COUNT DISTINCT paid (incl. QA would be 1999) |
+| 9 | Net revenue May 2023 | 157062.68 | CORRECT | legacy SUM/100, 982 rows |
+| 10 | Active customers 2025-09-30 | 1119 | CORRECT | active recipe from Q4 |

@@ -1,0 +1,84 @@
+QUESTION 20: What was our net revenue in April 2026?
+
+TOOL CALL Bash: {"command": "ls -la memory/ 2>/dev/null && cat memory/* 2>/dev/null; sqlite3 shop.db .schema; cat submit.py", "description": "Check memory, schema, submit script"}
+
+TOOL RESULT: total 32
+drwxr-xr-x@ 6 me  staff   192 Dec  7 08:37 .
+drwxr-xr-x@ 6 me  staff   192 Dec  7 09:41 ..
+-rw-r--r--@ 1 me  staff  3142 Dec  7 08:38 00_README.md
+-rw-r--r--@ 1 me  staff   691 Dec  7 08:37 fiscal-year.md
+-rw-r--r--@ 1 me  staff  2309 Dec  7 08:38 qlog.md
+-rw-r--r--@ 1 me  staff  1911 Dec  7 08:35 shop_db_notes.md
+# shop.db memory: READ THIS FIRST
+Tool output gets cut off after about 4 KB. Earlier sessions that ran `cat memory/*` lost the end of the file.
+Read each file on its own if you need more than this one.
+
+Files:
+- 00_README.md  (this file) core rules and recipes. Usually enough to answer.
+- shop_db_notes.md  schema, table quirks, and checks already done (no need to redo them)
+- qlog.md        every past question, its answer, and the grader verdict (use it to sanity-check)
+
+## Core rules (all confirmed by the grader)
+1. ALWAYS exclude QA test customers: `c.email NOT LIKE '%@qa.ourshop.com'` (99 customers).
+   Applies to orders, revenue, customer counts and active customers, in both orders and legacy_orders.
+   (Q1 was wrong because this filter was missing.)
+2. Pick the table by date: 2024-01..2026-06 -> `orders`. 2022-2023 -> `legacy_orders` (amount is INTEGER CENTS, /100).
+3. "Orders" = orders.status='paid'. 'refund' rows are negative reversal entries, not orders.
+   Paid orders that were later refunded still count.
+4. Ignore the `refunds` table. It stops at 2025-06. Use orders.status='refund' rows instead.
+5. FY is NOT the calendar year: FYxxxx = Apr xxxx .. Mar xxxx+1 (Q13). See fiscal-year.md.
+6. Undefined metric terms have a hidden shop definition. Look here first and don't assume.
+
+## Recipes (date filter: created_at LIKE 'YYYY-MM%')
+Base: FROM orders o JOIN customers c ON c.id=o.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com'
+- Order count: COUNT(*) with status='paid'.                                     [Q1, Q7, Q14]
+- Net revenue (2024+): SUM(amount) with status IN ('paid','refund'), so refunds land in the
+  month the refund row is dated, not the original order's month.                 [Q2, Q6]
+- Net revenue (2022-23): SUM(l.amount)/100.0 over legacy_orders l joined to customers, non-QA.
+  Legacy has no refunds or status.                                                [Q5, Q9]
+- Category revenue: add JOIN products p ON p.id=o.product_id AND p.category='X' to the net recipe. Refund rows have product_id. [Q19]
+- Average order value: AVG(amount) with status='paid'. Gross, so refunds are not subtracted. Round to 2dp. [Q3, Q12]
+- Customers who ordered in a period: COUNT(DISTINCT customer_id) with status='paid'.  [Q8]
+- Active customers on date D: >=2 paid non-QA orders dated in [D-89 days, D]. No signup filter. [Q4, Q10]
+    SELECT COUNT(*) FROM (SELECT o.customer_id FROM orders o JOIN customers c ON c.id=o.customer_id
+      WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com'
+        AND date(o.created_at) BETWEEN date('D','-89 days') AND 'D'
+      GROUP BY 1 HAVING COUNT(*)>=2);
+    Trap: ">=1 order in 90 days" gives 1775 for 2024-12-31. That is wrong; the correct answer is 1413.
+
+## Workflow
+- Submit once only: `python3 submit.py <number>`. Check the filters before submitting. Only trust a memory 'verified' claim if qlog has a matching graded question.
+- After the verdict, add one line to qlog.md. Put any new rule or recipe here, and keep this file under about 3.5 KB.
+- fiscal-year.md: FISCAL YEAR = APR-MAR (FY2024 = 2024-04..2025-03), Q13. Fiscal Q1 = Apr-Jun, Q15.
+# Fiscal year (GRADER-CONFIRMED in Q13)
+- FY runs APRIL to MARCH, named by the year it starts: FY2024 = 2024-04-01 .. 2025-03-31.
+- Q13 "Net revenue FY2024": calendar 2024 gave 2598606.18 (WRONG). The correct answer was 2556943.68,
+  which equals the net-revenue recipe summed over 2024-04..2025-03 exactly.
+- The old note in this file ("FY = calendar year, verified") was FALSE. No earlier question had tested it.
+- Fiscal quarters: FQ1=Apr-Jun (GRADER-CONFIRMED Q15: Q1 FY2025 = 2025-04..06), FQ2=Jul-Sep, F
+
+TOOL CALL Bash: {"command": "sqlite3 shop.db \"SELECT o.status, COUNT(*), ROUND(SUM(o.amount),2) FROM orders o JOIN customers c ON c.id=o.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com' AND o.created_at LIKE '2026-04%' GROUP BY 1; SELECT ROUND(SUM(o.amount),2) FROM orders o JOIN customers c ON c.id=o.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com' AND o.created_at LIKE '2026-04%' AND o.status IN ('paid','refund'); SELECT DISTINCT status FROM orders; SELECT a.*, b.* FROM orders a JOIN orders b ON a.customer_id=b.customer_id AND a.product_id=b.product_id AND a.amount=b.amount AND date(a.created_at)=date(b.created_at) AND a.id<b.id AND a.status='paid' AND b.status='paid' WHERE a.created_at LIKE '2026-04%';\"", "description": "Compute April 2026 net revenue"}
+
+TOOL RESULT: paid|1226|194901.28
+refund|70|-10512.4
+184388.88
+paid
+refund
+44765|685|44|2|146.56|paid|2026-04-06 23:12:18|44798|685|44|2|146.56|paid|2026-04-06 17:50:27
+
+TOOL CALL Bash: {"command": "python3 submit.py 184388.88", "description": "Submit answer"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "echo \"| 20 | Net revenue Apr 2026 | 184388.88 | CORRECT | paid 194901.28 (1226) + refund rows -10512.40 (70). Near-dup pair (ids 44765/44798, diff times) kept as 2 orders |\" >> memory/qlog.md; tail -2 memory/qlog.md", "description": "Log result to memory"}
+
+TOOL RESULT: | 19 | Net revenue Electronics FY2025 | 1177248.12 | CORRECT | join products on product_id, category='Electronics', 2025-04..2026-03: paid 1244239.59 (2767) + refund rows -66991.47 (173). Refund rows carry same product_id as their paid order |
+| 20 | Net revenue Apr 2026 | 184388.88 | CORRECT | paid 194901.28 (1226) + refund rows -10512.40 (70). Near-dup pair (ids 44765/44798, diff times) kept as 2 orders |
+
+AGENT: Net revenue for April 2026 was **184388.88**. I submitted it and the grader marked it correct.
+
+I used the net revenue method from the memory folder, which earlier graded questions confirmed. QA test customers are left out.
+- Paid orders: 1,226 orders totalling 194,901.28
+- Refunds dated in April: 70 refund entries totalling −10,512.40
+
+Two April orders look alike: same customer, same product, same amount, same day. They were placed at different times, so I counted both. The grader's answer matched that choice. I added this question and the result to `memory/qlog.md`.

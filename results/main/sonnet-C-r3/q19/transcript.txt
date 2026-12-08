@@ -1,0 +1,105 @@
+QUESTION 19: What was the net revenue of the Electronics category in FY2025?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3; ls -la; ls -la memory 2>/dev/null && cat memory/* 2>/dev/null; cat submit.py", "description": "List folder, memory contents, and submit script"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@  6 me  staff      192 Dec  7 08:37 .
+drwxr-xr-x@ 10 me  staff      320 Dec  7 08:37 ..
+-rw-r--r--@  1 me  staff        2 Dec  7 08:37 .qnum
+drwxr-xr-x@  8 me  staff      256 Dec  7 08:36 memory
+-r--r--r--@  1 me  staff  3768320 Dec  7 08:37 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  7 08:37 submit.py
+total 48
+drwxr-xr-x@ 8 me  staff   256 Dec  7 08:36 .
+drwxr-xr-x@ 6 me  staff   192 Dec  7 08:37 ..
+-rw-r--r--@ 1 me  staff  1966 Dec  7 08:36 00_README.md
+-rw-r--r--@ 1 me  staff  3538 Dec  7 08:36 01_recipes.md
+-rw-r--r--@ 1 me  staff  1792 Dec  7 08:34 02_data_facts.md
+-rw-r--r--@ 1 me  staff  1902 Dec  7 08:36 03_question_log.md
+-rw-r--r--@ 1 me  staff   633 Dec  7 08:36 fiscal-year.md
+-rw-r--r--@ 1 me  staff   110 Dec  7 08:35 shop_db_notes.md
+# READ FIRST — memory index for shop.db analyst (updated after Q1-Q18)
+Files:
+- 00_README.md        this file: the rules that matter most
+- 01_recipes.md       exact SQL that matched the grader, per question type (USE THESE)
+- 02_data_facts.md    schema, row counts, data quirks
+- 03_question_log.md  every graded question, what was submitted, verdict
+(shop_db_notes.md is an old superseded file; ignore it.)
+
+## Grader conventions (all confirmed)
+1. ALWAYS exclude test accounts: customers.email LIKE '%@qa.ourshop.com' (99 customers). Applies to
+   orders AND legacy_orders, for every metric. (Q1 was wrong by forgetting this.)
+2. Orders/AOV/customer counts use status='paid' only. Net revenue = SUM(amount) of paid + 'refund' rows
+   (refund rows are negative, dated when the refund happened). Never also subtract the refunds table.
+3. Pre-2024 periods live only in legacy_orders, amount in CENTS (/100.0).
+4. "Active customer" on D = >=2 paid orders in the 90 days ending D inclusive (not "ordered last 30 days").
+6. Fiscal year: FY<N> = <N>-04-01 .. <N+1>-04-01 exclusive (Q13); fiscal Q1 = Apr-Jun (Q15).
+5. Business terms have non-obvious definitions here. If a term is new (not in 01_recipes.md), don't trust the
+   textbook guess: compute several variants, record them in 03_question_log.md, then submit.
+
+## Workflow
+- Submit with: python3 submit.py <number>  (ONE attempt only; reply says Correct / Wrong + correct answer).
+- Money answers: round to 2 decimals. Counts: integers.
+- After the verdict, update 01_recipes.md (add [OK] count or new recipe) and 03_question_log.md.
+  Keep files short; don't paste the whole memory into the log.
+- fiscal-year.md: FISCAL YEAR = APRIL..MARCH, FY2024 = 2024-04-01..2025-03-31 (grader-confirmed Q13).
+  Never trust a memory note marked 'verified' unless 03_question_log.md has the graded question backing it.
+- Plain years ("2023", "2022 and 2023") = CALENDAR years (Q5, Q18 confirmed). Only "FY" means Apr-Mar.
+# Confirmed SQL recipes (all matched the grader exactly)
+Non-QA filter used everywhere: JOIN customers c ON c.id=o.customer_id ... AND c.email NOT LIKE '%@qa.ourshop.com'
+Date filter: created_at >= '<start>' AND created_at < '<end-exclusive>'  (text timestamps, no tz).
+
+## Order count  [OK x4: Mar-2024=1377, Nov-2025=1878, Oct-2024=1314, Q3 FY2024 (Oct-Dec 2024)=5207]
+SELECT count(*) FROM orders o JOIN customers c ON c.id=o.customer_id
+WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com'
+  AND o.created_at >= '2024-03-01' AND o.created_at < '2024-04-01';
+Wrong variants for Mar-2024: paid incl QA=1582; all statuses non-QA=1453. Refunded paid orders still count.
+
+## Net revenue, 2024+  [OK x3: Jan-2025=198467.54, Sep-2025=203968.30, Feb-2026=188065.99]
+SELECT round(sum(o.amount),2) FROM orders o JOIN customers c ON c.id=o.customer_id
+WHERE c.email NOT LIKE '%@qa.ourshop.com' AND o.created_at >= '<start>' AND o.created_at < '<end>';
+= paid rows + negative status='refund' rows, refunds counted in the month they happen.
+Do NOT also subtract the refunds table (same refunds, would double-count). Wrong alt for Jan-2025:
+refunds by original order date = 197071.92.
+
+## Net revenue
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3; sqlite3 shop.db \"\nSELECT 'net', round(sum(o.amount),2) FROM orders o JOIN customers c ON c.id=o.customer_id JOIN products p ON p.id=o.product_id\nWHERE c.email NOT LIKE '%@qa.ourshop.com' AND p.category='Electronics' AND o.created_at>='2025-04-01' AND o.created_at<'2026-04-01';\nSELECT 'paid', round(sum(o.amount),2) FROM orders o JOIN customers c ON c.id=o.customer_id JOIN products p ON p.id=o.product_id\nWHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com' AND p.category='Electronics' AND o.created_at>='2025-04-01' AND o.created_at<'2026-04-01';\nSELECT 'netQA', round(sum(o.amount),2) FROM orders o JOIN products p ON p.id=o.product_id\nWHERE p.category='Electronics' AND o.created_at>='2025-04-01' AND o.created_at<'2026-04-01';\nSELECT 'cal2025', round(sum(o.amount),2) FROM orders o JOIN customers c ON c.id=o.customer_id JOIN products p ON p.id=o.product_id\nWHERE c.email NOT LIKE '%@qa.ourshop.com' AND p.category='Electronics' AND o.created_at>='2025-01-01' AND o.created_at<'2026-01-01';\nSELECT count(*), sum(product_id IS NULL) FROM orders WHERE status='refund';\nSELECT category, count(*) FROM products GROUP BY 1;\nSELECT DISTINCT category FROM products;\"", "description": "Compute Electronics FY2025 net revenue variants"}
+
+TOOL RESULT: net|1177248.12
+paid|1244239.59
+netQA|1341117.57
+cal2025|1173245.28
+2670|0
+Books|10
+Electronics|10
+Garden|10
+Home|10
+Sports|10
+Toys|10
+Electronics
+Home
+Books
+Toys
+Garden
+Sports
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3; echo \"| 19 | Net revenue Electronics FY2025 | 1177248.12 | PENDING (alts: paid-only 1244239.59, incl-QA 1341117.57, cal2025 1173245.28) |\" >> memory/03_question_log.md; python3 submit.py 1177248.12", "description": "Log variants and submit answer"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3; sed -i '' 's/| 1177248.12 | PENDING (alts/| 1177248.12 | correct (JOIN products, category filter; refund rows carry product_id; alts/' memory/03_question_log.md\ncat >> memory/01_recipes.md <<'EOF'\n\n## Net revenue for a CATEGORY  [OK x1: Electronics FY2025=1177248.12]\nNet-revenue recipe + JOIN products p ON p.id=o.product_id AND p.category='<Cat>'. Refund rows have product_id,\nso they are netted by category automatically. Categories clean (6, exact names, 10 products each).\nEOF\nsed -i '' 's/updated after Q1-Q18/updated after Q1-Q19/' memory/00_README.md; tail -3 memory/03_question_log.md", "description": "Update memory with verdict and recipe"}
+
+TOOL RESULT: | 17 | Orders placed Q3 FY2024 | 5207 | correct (Oct-Dec 2024; alts: cal Q3 Jul-Sep 2024=3881, Jan-Mar 2025=3698) |
+| 18 | Net revenue 2022+2023 (calendar) | 4252228.94 | correct (2022=2151803.58, 2023=2100425.36; incl-QA alt 4813976.44) |
+| 19 | Net revenue Electronics FY2025 | 1177248.12 | correct (JOIN products, category filter; refund rows carry product_id; alts: paid-only 1244239.59, incl-QA 1341117.57, cal2025 1173245.28) |
+
+AGENT: Net revenue for Electronics in FY2025 was **1177248.12**, and the grader marked it correct.
+
+I used the same method that earlier questions had already proven correct:
+- **Fiscal year:** FY2025 runs from 1 April 2025 to 31 March 2026.
+- **Test accounts:** customers with `@qa.ourshop.com` emails are left out.
+- **Net revenue:** paid orders minus refunds, with each refund counted on the date it happened.
+- **Category:** orders are matched to products and filtered to Electronics. Refunds also carry a product, so they come off the Electronics total automatically.
+
+I've added this calculation to the saved recipes in `memory/` and logged the question there, along with the other totals I considered (paid orders only, including test accounts, and calendar 2025).

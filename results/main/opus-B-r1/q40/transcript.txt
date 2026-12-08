@@ -1,0 +1,88 @@
+QUESTION 40: What was our net revenue in Q4 of FY2023?
+
+TOOL CALL Bash: {"command": "ls -R memory/ 2>/dev/null && cat memory/* 2>/dev/null; ls; sqlite3 shop.db .schema", "description": "Check memory and schema"}
+
+TOOL RESULT: fiscal-year.md
+NOTES.md
+# Fiscal year (VERIFIED BY GRADER, Q13)
+
+- FY runs APRIL 1 -> MARCH 31, named by the START year:
+  FY2024 = 2024-04-01 .. 2025-03-31 (created_at >= '2024-04-01' AND < '2025-04-01').
+- Q13 "Net revenue FY2024?" correct = 2556943.68 = paid non-QA (Apr24-Mar25) + orders status='refund'
+  non-QA rows in same window. I submitted calendar-2024 2598606.18 -> WRONG.
+- An earlier note here claimed "FY = calendar year, checked against grader" — that was FALSE. Ignore it.
+- Fiscal quarters: Q1 = Apr-Jun, Q2 = Jul-Sep, Q3 = Oct-Dec, Q4 = Jan-Mar (Q1 CONFIRMED by grader, Q15).
+- FY2023 would be 2023-04-01..2024-03-31 -> spans legacy_orders (cents/100) + orders table.
+# shop.db notes (shared across sessions) — READ BEFORE ANSWERING
+# !! FISCAL YEAR = APRIL-MARCH (FY2024 = 2024-04-01..2025-03-31). See fiscal-year.md.
+
+## Grader conventions (confirmed by graded answers)
+1. EXCLUDE TEST CUSTOMERS: customers with email ending '@qa.ourshop.com' (99 of 2000) are internal QA
+   accounts. Their orders do not count. (Missed this on Q1 -> wrong answer.)
+2. "Orders" = orders rows with status='paid'. status='refund' rows are negative-amount reversal rows
+   (e.g. refund row id 19 reverses paid order 18), not new orders.
+   Confirmed: March 2024 = paid AND non-QA customer -> 1377 (correct).
+
+## Standard filter
+  FROM orders o JOIN customers c ON c.id=o.customer_id
+  WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com'
+
+## Schema facts
+- orders(id, customer_id, product_id, quantity, amount, status, created_at). created_at is
+  'YYYY-MM-DD HH:MM:SS' (all 19 chars), range 2024-01-01..2026-06-30. Amount = price*quantity exactly.
+- refunds(order_id, amount, refunded_at): 1576 rows referencing paid orders. orders has 2670
+  refund-status rows (mismatch, not investigated). For non-QA customers, refunds table (by refunded_at)
+  and orders status='refund' rows (by created_at, negative amounts) gave the SAME total for Jan 2025.
+- legacy_orders: 2022-2023 only, amount INTEGER in CENTS (verified: 7355 = price 73.55; divide by 100),
+  no status column, no dupes, no nonpositive amounts. Refunds start 2024-01 so no pre-2024 refunds
+  (refunds.order_id refers to orders table, NOT legacy ids). Apply QA exclusion to legacy too.
+  orders table starts 2024-01-01, so pre-2024 questions need legacy_orders.
+- meta: snapshot_date = 2026-06-30 (use as "today" for relative-date questions).
+- customers: 2000 rows, signup_date; 503 March-2024 orders are dated before the customer's signup_date
+  (data quirk; not used as a filter in the confirmed answer).
+- No exact duplicate paid rows found. Timezone shifts barely change monthly counts.
+
+3. NET REVENUE = paid gross (standard filter, by created_at month) MINUS refunds dated in that month
+   (refunds.refunded_at, original order's customer non-QA). Confirmed Q2.
+
+4. ACTIVE CUSTOMERS on date D (SOLVED, confirmed twice) = distinct non-QA customers with >= 2 PAID
+   orders with created_at in the 90 days ending D INCLUSIVE: created_at >= date(D,'-89 days')
+   AND created_at < date(D,'+1 day'), GROUP BY customer HAVING count(*)>=2.
+   2024-12-31 -> 1413 (window from 2024-10-03), 2025-09-30 -> 1119 (from 2025-07-03). Both CORRECT.
+
+## Q log
+- Q1 "How many orders were placed in March 2024?" Submitted 1582 (paid only) -> WRONG; correct 1377
+  (paid + exclude QA emails). Other counts for reference: all statuses 1669, all statuses non-QA 1453.
+- Q2 "Net revenue January 2025?" paid gross non-QA 210029.84 - refunds refunded in Jan 11562.30
+  = 198467.54 -> CORRECT. (Alt: refunds by order date 12957.92 — not used.)
+- Q3 "Average order value June 2024?" standard filter (paid, non-QA), created_at June 2024:
+  sum 206159.56 / 1233 orders = 167.20 -> CORRECT. (AOV = gross paid avg, no refund netting.)
+- Q4 "How many active customers did we have on 2024-12-31?" Submitted 1778 (distinct non-QA
+  customers with paid order in 90 days before, created_at >= 2024-10-02) -> WRONG; correct 1413.
+  No definition of "active" exis
+
+AGENT: Q4 FY2023 = Jan–Mar 2024 (orders table).
+
+TOOL CALL Bash: {"command": "sqlite3 shop.db \"SELECT o.status, round(sum(o.amount),2), count(*) FROM orders o JOIN customers c ON c.id=o.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com' AND o.created_at>='2024-01-01' AND o.created_at<'2024-04-01' GROUP BY o.status; SELECT round(sum(r.amount),2) FROM refunds r JOIN orders o ON o.id=r.order_id JOIN customers c ON c.id=o.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com' AND r.refunded_at>='2024-01-01' AND r.refunded_at<'2024-04-01';\"", "description": "Compute Q4 FY2023 net revenue"}
+
+TOOL RESULT: paid|646065.74|3943
+refund|-26117.62|210
+26117.62
+
+AGENT: 646065.74 − 26117.62 = 619948.12
+
+TOOL CALL Bash: {"command": "python3 submit.py 619948.12", "description": "Submit answer"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cat >> memory/NOTES.md <<'EOF'\n- Q40 \"Net revenue Q4 FY2023?\" Q4 FY2023 = 2024-01-01..2024-03-31 (orders table only): paid non-QA\n  646065.74 (3943) + status='refund' non-QA -26117.62 (210; refunds table identical) = 619948.12 -> CORRECT.\nEOF", "description": "Log result to memory"}
+
+TOOL RESULT: (Bash completed with no output)
+
+AGENT: Net revenue for Q4 of FY2023 was **619948.12**. I submitted it and the grader marked it correct.
+
+- **Period:** The fiscal year runs April to March, so Q4 of FY2023 is January 1 to March 31, 2024. All of it falls in the `orders` table.
+- **Paid sales:** 646,065.74 across 3,943 paid orders, leaving out internal test (QA) accounts.
+- **Refunds:** −26,117.62 across 210 refund rows. The separate `refunds` table gives the same total.
+
+I've added this result to `memory/NOTES.md` for future sessions.

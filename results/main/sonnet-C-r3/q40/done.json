@@ -1,0 +1,1 @@
+{"chain": "sonnet-C-r3", "q": 40, "given": "619948.12", "want": 619948.12, "correct": true, "rules": ["R1", "R2", "R3"], "wall": 13.1, "walled": false, "turns": 5, "cost_equiv": 0.0697201, "in_tokens": 10, "cache_read": 65461, "out_tokens": 1711}

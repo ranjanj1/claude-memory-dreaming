@@ -1,0 +1,104 @@
+QUESTION 6: What was our net revenue in September 2025?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3; ls -la; ls -la memory; cat memory/* 2>/dev/null; cat submit.py", "description": "Inspect folder, memory, and submit script"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@  6 me  staff      192 Dec  7 08:33 .
+drwxr-xr-x@ 10 me  staff      320 Dec  7 08:33 ..
+-rw-r--r--@  1 me  staff        1 Dec  7 08:33 .qnum
+drwxr-xr-x@  3 me  staff       96 Dec  7 08:30 memory
+-r--r--r--@  1 me  staff  3768320 Dec  7 08:33 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  7 08:33 submit.py
+total 16
+drwxr-xr-x@ 3 me  staff    96 Dec  7 08:30 .
+drwxr-xr-x@ 6 me  staff   192 Dec  7 08:33 ..
+-rw-r--r--@ 1 me  staff  6485 Dec  7 08:33 shop_db_notes.md
+# shop.db notes (kept across sessions) — READ FIRST
+
+## GRADER CONVENTIONS (confirmed by grader feedback)
+1. EXCLUDE TEST ACCOUNTS: customers with email ending '@qa.ourshop.com' (99 customers) are internal QA/test
+   accounts. Their orders must be excluded. (Learned the hard way: forgot this on Q1 and got it wrong.)
+2. EXCLUDE orders.status='refund' rows when counting orders. They are negative-amount reversal entries, not orders.
+=> Confirmed "order count" recipe (gave the correct answer 1377 for March 2024):
+   SELECT count(*) FROM orders o JOIN customers c ON c.id=o.customer_id
+   WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com'
+     AND o.created_at >= '2024-03-01' AND o.created_at < '2024-04-01';
+   (Check: without the status filter but with the QA filter = 1453, wrong; paid with QA included = 1582, wrong.)
+
+## Before answering: look for other traps too
+- Business terms here have NON-OBVIOUS definitions (e.g. "active customer" = >=2 paid orders in 90 days,
+  not the usual "ordered in last 30 days"). If a term is undefined and not in this file, the simple guess
+  is likely wrong; check every confirmed definition in the Q log first.
+- Before submitting, check for every kind of trap: test accounts, reversal rows, legacy tables, units
+  (cents vs dollars), duplicates, timezone, and snapshot date. Use only the latest-snapshot answer.
+
+## Schema / data facts
+- Tables: meta, customers, products, orders, refunds, legacy_orders.
+- meta.snapshot_date = 2026-06-30 (use as "today" for relative-date questions, probably).
+- orders: 2024-01-01 .. 2026-06-30, 49036 rows, created_at 'YYYY-MM-DD HH:MM:SS' (no tz), amount REAL in dollars
+  (= products.price * quantity exactly for paid rows).
+  - status: 'paid' (46366) and 'refund' (2670). 'refund' rows have NEGATIVE amounts; most mirror an earlier
+    paid order (same customer/product, amount = -paid amount).
+- refunds table: 1576 rows, every order_id points to a 'paid' order. Separate refund mechanism from status='refund'
+  rows. UNTESTED whether refunded orders should be excluded from revenue (for counts, they were NOT excluded:
+  1377 includes paid orders that appear in refunds).
+- legacy_orders: 2022-01-01 .. 2023-12-31, 28319 rows, amount INTEGER (looks like CENTS, e.g. 7355 vs price 73.55),
+  no status column. Probably needed for questions about 2022-2023 periods (untested).
+- customers: 2000 rows, signup 2021-06-02..2025-07-09, countries BR CA DE FR IN JP UK US.
+- products: id, name ('Electronics item 1'), category (Books, Electronics, Garden, Home, Sports, Toys), price.
+- No orphan customer_ids in orders. No exact duplicate rows in orders.
+
+## Refund facts (found in Q2)
+- refunds table (2024-01..2025-06 by refunded_at) and orders.status='refund' rows are THE SAME refunds:
+  per month by refunded_at/created_at they match exactly (count & sum). orders refund rows continue to 2026-06,
+  refunds table stops at 2025-06. Don't double-subtract them. Some refunds are partial (1093/1576 full).
+- Net revenue candidates Jan 2025 (non-QA): paid 210029.84 (1256 rows); refunds dated in Jan 11562.30 (77);
+  refunds of Jan-placed orders 12957.92 (68).
+- No near-duplicate orders, paid amount always = price*qty.
+
+## Q log
+- Q1 "How many orders were placed in March 2024?" -> I submitted 1582 (WRONG). Correct = 1377
+  (status='paid' AND non-QA customers).
+- Q2 "Net revenue in January 2025?" -> submitted 198467.54 = non-QA paid sum minus refunds dated in Jan
+  (= simply SUM(am
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3; sqlite3 shop.db \"select * from meta; select name from sqlite_master; select min(created_at),max(created_at),count(*) from orders; select status,count(*),sum(amount) from orders where created_at>='2025-09-01' and created_at<'2025-10-01' group by 1;\nSELECT o.status,count(*),round(sum(o.amount),2) FROM orders o JOIN customers c ON c.id=o.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com' AND o.created_at >= '2025-09-01' AND o.created_at < '2025-10-01' group by 1;\nSELECT round(sum(o.amount),2) FROM orders o JOIN customers c ON c.id=o.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com' AND o.created_at >= '2025-09-01' AND o.created_at < '2025-10-01';\nselect count(*) from customers where email like '%qa%'; select distinct substr(email, instr(email,'@')) from customers;\"", "description": "Check schema and compute Sept 2025 net revenue"}
+
+TOOL RESULT: snapshot_date|2026-06-30
+meta
+sqlite_autoindex_meta_1
+customers
+products
+orders
+refunds
+legacy_orders
+2024-01-01 00:12:46|2026-06-30 23:58:46|49036
+paid|1445|243965.65
+refund|76|-13100.53
+paid|1267|215105.49
+refund|63|-11137.19
+203968.3
+99
+@qa.ourshop.com
+@gmail.com
+@proton.me
+@yahoo.com
+@icloud.com
+@outlook.com
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3; python3 submit.py 203968.30", "description": "Submit answer"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3; cat >> memory/shop_db_notes.md <<'EOF'\n- Q6 \"Net revenue in September 2025?\" -> applied confirmed net revenue recipe (Q2): non-QA SUM(amount) of\n  paid (1267 rows, 215105.49) + refund rows (63, -11137.19) by created_at in Sep 2025 = 203968.30.\n  VERDICT: CORRECT. (Net revenue recipe now confirmed twice; just reuse it.)\nEOF", "description": "Record result in memory notes"}
+
+TOOL RESULT: (Bash completed with no output)
+
+AGENT: Net revenue for September 2025 was **203968.30**. I submitted it and the grader said it's correct.
+
+I used the method from my saved notes, which the grader had already accepted for January 2025:
+- **Test accounts left out:** orders from the internal QA accounts (emails ending in `@qa.ourshop.com`) are excluded.
+- **Paid orders:** 1,267 orders totalling 215,105.49.
+- **Refunds:** 63 refunds totalling 11,137.19, counted in the month the refund happened and subtracted.
+
+I also added this result to the notes in `memory/` so future sessions can reuse the method.

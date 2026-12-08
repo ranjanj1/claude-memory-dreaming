@@ -1,0 +1,66 @@
+QUESTION 3: What was the average order value in June 2024?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; ls; sqlite3 shop.db .schema; sqlite3 shop.db \"select * from orders limit 5\""}
+
+TOOL RESULT: shop.db
+submit.py
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+1|1176|32|2|35.16|paid|2024-01-01 02:01:58
+2|57|29|2|43.74|paid|2024-01-01 06:18:29
+3|348|13|1|24.66|paid|2024-01-01 09:00:55
+4|1326|29|2|43.74|paid|2024-01-01 20:43:30
+5|916|58|2|227.52|paid|2024-01-01 12:36:16
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; sqlite3 shop.db \"select * from meta; select status,count(*),avg(amount) from orders where created_at like '2024-06%' group by status; select min(created_at),max(created_at),count(*) from legacy_orders; select count(*) from orders where created_at not like '____-__-__ %'; select count(*), count(distinct id) from orders where created_at like '2024-06%';\"; cat submit.py | head -30"}
+
+TOOL RESULT: snapshot_date|2026-06-30
+paid|1385|165.115357400722
+refund|69|-112.734057971014
+2022-01-01 00:14:38|2023-12-31 22:54:58|28319
+0
+1454|1454
+import sys, os, time, pathlib
+here = pathlib.Path(__file__).resolve().parent
+sub, ver = here/'.submission', here/'.verdict'
+if sub.exists(): print('Already submitted. You can submit only once.'); sys.exit(1)
+if len(sys.argv) != 2: print('usage: python3 submit.py <number>'); sys.exit(2)
+try: float(sys.argv[1].replace(',', ''))
+except ValueError: print('Not a number: ' + sys.argv[1]); sys.exit(2)
+sub.write_text(sys.argv[1].replace(',', ''))
+for _ in range(240):
+    if ver.exists(): print(ver.read_text()); sys.exit(0)
+    time.sleep(0.25)
+print('Grader did not answer.'); sys.exit(3)
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; sqlite3 shop.db \"select * from orders where created_at like '2024-06%' and status='refund' limit 3; select min(amount),max(amount) from orders where status='paid' and created_at like '2024-06%'; select count(*) from refunds; select o.amount, p.price*o.quantity from orders o join products p on p.id=o.product_id where created_at like '2024-06%' and status='paid' and abs(o.amount-p.price*o.quantity)>0.01 limit 10; select amount,count(*) from orders where status='paid' and created_at like '2024-06%' group by amount order by amount desc limit 5;\""}
+
+TOOL RESULT: 7096|71|11|2|-44.1|refund|2024-06-03 06:38:41
+7141|1681|17|3|-126.61|refund|2024-06-07 14:23:57
+7191|1360|9|1|-320.82|refund|2024-06-08 20:21:16
+9.0|1023.81
+1576
+1023.81|4
+1001.82|3
+980.07|5
+962.46|3
+909.51|2
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; sqlite3 shop.db \"select count(*) from (select customer_id,product_id,created_at,count(*) c from orders where created_at like '2024-06%' group by 1,2,3 having c>1); select c.email,count(*) from orders o join customers c on c.id=o.customer_id where o.created_at like '2024-06%' and (c.email like '%test%' or c.name like '%test%') group by 1; select round(avg(amount),2) from orders where status='paid' and created_at like '2024-06%';\""}
+
+TOOL RESULT: 0
+165.12
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; python3 submit.py 165.12"}
+
+TOOL RESULT: Wrong. The correct answer is 167.2.
+
+AGENT: I submitted 165.12 and the grader marked it wrong. The correct answer is 167.2. I only had one submission, so the question is closed.
+
+**How I got 165.12:** In June 2024 the `orders` table has 1,385 orders marked "paid" and 69 rows marked "refund" with negative amounts. I left out the refund rows and averaged the paid orders. Before submitting I checked for duplicate orders and test accounts and found neither.
+
+**Why it's off:** The correct answer is about $2 higher, so the intended calculation must leave out or include something different from what I did. It might treat dates differently, for example by converting time zones. Or it might apply a status or refund rule I didn't use, such as dropping paid orders that were later refunded. I didn't work out which one before submitting. I should have looked through the `meta` table and the `refunds` table more carefully before picking a definition, since I had only one try.

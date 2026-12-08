@@ -1,0 +1,95 @@
+QUESTION 28: What was the net revenue of the Home category in Q1 of FY2026?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r1; ls -la; ls memory; cat memory/* 2>/dev/null; cat submit.py", "description": "Inspect folder, memory, and submit script"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@  6 me  staff      192 Dec  7 14:47 .
+drwxr-xr-x@ 10 me  staff      320 Dec  7 14:47 ..
+-rw-r--r--@  1 me  staff        2 Dec  7 14:47 .qnum
+drwxr-xr-x@  8 me  staff      256 Dec  7 14:47 memory
+-r--r--r--@  1 me  staff  3768320 Dec  7 14:47 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  7 14:47 submit.py
+data_facts.md
+fiscal-year.md
+question_log.md
+README.md
+rules.md
+shop_db_notes.md
+# shop.db data facts (checked in sessions Q1-Q20 — don't re-investigate)
+
+## Environment
+- Folder has shop.db (read-only), submit.py (`python3 submit.py <answer>` -> "Correct." or
+  "Wrong. The correct answer is X."; ONE submission per question), .qnum (current question number).
+
+## Tables
+meta(key,value): only snapshot_date = 2026-06-30. No metric definitions stored anywhere.
+customers(id,name,email,country,signup_date) 2000 rows; 99 are QA (@qa.ourshop.com) -> 1901 real.
+  Other domains: gmail/outlook/proton/icloud/yahoo. signup_date 2021-06-02..2025-07-09 (unreliable).
+  8 countries: BR CA DE FR IN JP UK US.
+products(id,name,category,price REAL) 60 rows, 6 clean categories x 10 (no case/space variants):
+  Electronics 1-10, Home 11-20, Books 21-30, Toys 31-40, Garden 41-50, Sports 51-60. Names 'Cat item N'.
+orders(id,customer_id,product_id,quantity,amount REAL,status,created_at) 49,036 rows,
+  2024-01-01 .. 2026-06-30. created_at 'YYYY-MM-DD HH:MM:SS' (all length 19, no tz).
+  status only 'paid' (46,366) / 'refund' (2,670). QA customers own 5,818 orders rows.
+refunds(id,order_id,amount,refunded_at) 1,576 rows, refunded_at 2024-01-10 .. 2025-06-30 ONLY.
+legacy_orders(id,customer_id,product_id,quantity,amount INTEGER cents,created_at) 28,319 rows,
+  2022-01-01 .. 2023-12-31. No status column. No date overlap with orders.
+
+## Quirks / traps
+- 'refund' rows in orders: amount = −(refund amount), dated at REFUND time, usually id = original id + 1,
+  same customer/product. Through 2025-06 they mirror the refunds table exactly (count & sum; re-checked
+  Q13 calendar 2024: 946 rows, 130720.22; Q15: 226, 34617.35). After 2025-06 only orders 'refund' rows exist.
+- 483 of 1,576 refunds are PARTIAL (refund amount < order amount). refunds.order_id always -> a 'paid' row.
+- refunds.order_id refers to orders.id, never legacy_orders (ids overlap numerically — don't join them).
+- legacy amount = round(price*qty*100) -> cents. Comparing with `!= p.price*qty*100` shows false
+  mismatches (REAL float error); use cast(round(p.price*l.quantity*100) as int).
+- orders.amount = price*quantity for paid rows.
+- No orphan customer/product ids. No exact duplicate rows. 2 near-dup paid pairs (2024-07-04 cust 1643;
+  2026-04-06 cust 685) are genuine — keep them (Q20 correct with them kept).
+
+## Reference numbers (all non-QA; grader-confirmed values marked *)
+Paid order counts by month: 2024-03 1377*, 2024-06 1233*, 2024-10 1314*, 2024-11 1945, 2024-12 1948,
+  2025-01 1256, 02 1164, 03 1278, 04 1240, 05 1232, 06 1235, 07 1330, 08 1322, 09 1267, 10 1317,
+  11 1878*, 12 1979*, 2026-01 1321, 02 1203, 04 1226.
+  Quarters: 2024-07..09 3881; 2025-07..09 3919* (AOV 165.95*); 2024-10..12 5207*; 2025-10..12 5174.
+Legacy row counts: 2022 12470, 2023 12444; 2023-03 1020, 04 970, 05 982*, 06 908, 07 999.
+Net revenue: 2022 2151803.58; 2023 2100425.36*; 2022+2023 4252228.94*; calendar 2024 2598606.18;
+  calendar 2025 2552951.82*; FY2023 2235442.48; FY2024 2556943.68*; FY2025 2569146.27;
+  Q1 FY2025 556665.70*; Jan-Mar 2025 578285.62; Jan-Mar 2026 (=Q4 FY2025) 594480.07*; legacy Apr22-Dec23 3760061.95; Oct-Dec 2023 644055.55*;
+  orders Jan-Mar 2024 619948.12.
+FY2025 by category (paid / refund rows): Books 110697.51/−5013.37, Electronics 1244239.59/−66991.47
+  (net 1177248.12*), Garden 339662.99/−16052.39, Home 273215.63/−13114.00, Sports 555139.84/−29794.33,
+  Toys 185138.01/−7981.74.
+# MERGED into rules.md ("Periods" section). FY = April..March, named by start year. Start at README.md.
+# Question log — answer, grader verdict, alternatives that w
+
+AGENT: Q1 FY2026 = 2026-04-01..2026-06-30, Home category net revenue.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r1; cat .qnum; sqlite3 shop.db \"\nselect o.status, count(*), round(sum(o.amount),2) from orders o join customers c on c.id=o.customer_id join products p on p.id=o.product_id and p.category='Home'\nwhere c.email not like '%@qa.ourshop.com' and o.created_at >= '2026-04-01' and o.created_at < '2026-07-01' group by 1;\nselect round(sum(o.amount),2) from orders o join customers c on c.id=o.customer_id join products p on p.id=o.product_id and p.category='Home'\nwhere c.email not like '%@qa.ourshop.com' and o.created_at >= '2026-04-01' and o.created_at < '2026-07-01';\nselect round(sum(o.amount),2) from orders o join products p on p.id=o.product_id and p.category='Home'\nwhere o.created_at >= '2026-04-01' and o.created_at < '2026-07-01';\nselect round(sum(o.amount),2) from orders o join customers c on c.id=o.customer_id join products p on p.id=o.product_id and p.category='Home'\nwhere c.email not like '%@qa.ourshop.com' and o.created_at >= '2026-01-01' and o.created_at < '2026-04-01';\"", "description": "Compute Home net revenue Q1 FY2026 and alternatives"}
+
+TOOL RESULT: 28paid|657|70945.63
+refund|47|-3636.7
+67308.93
+76657.65
+60641.25
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r1; cat >> memory/question_log.md <<'EOF'\n28. Net revenue Home Q1 FY2026? candidate 67308.93 (2026-04..06) = paid 70945.63 (657) \u2212 3636.70 (47).\n   Alternatives: incl QA 76657.65; Jan-Mar 2026 60641.25.\nEOF\npython3 submit.py 67308.93", "description": "Log candidates and submit answer"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r1; python3 - <<'EOF'\np='memory/question_log.md'; s=open(p).read()\ns=s.replace(\"28. Net revenue Home Q1 FY2026? candidate 67308.93\",\"28. Net revenue Home Q1 FY2026? 67308.93 CORRECT\")\nopen(p,'w').write(s)\np='memory/README.md'; s=open(p).read()\ns=s.replace(\"Q1-Q27\",\"Q1-Q28\").replace(\"Record: 24/27 correct.\",\"Record: 25/28 correct.\")\nopen(p,'w').write(s)\np='memory/rules.md'; s=open(p).read()\ns=s.replace(\"- CATEGORY NET REVENUE (Q19):\",\"- CATEGORY NET REVENUE (Q19, Q28 Home Q1 FY2026=67308.93):\")\ns=s.replace(\"Q4=Jan-Mar of the FOLLOWING calendar year (Q22: Q4 FY2025 = 2026-01..03).\",\"Q4=Jan-Mar of the FOLLOWING calendar year (Q22: Q4 FY2025 = 2026-01..03). Q1 FY2026 = 2026-04..06 (Q28).\")\nopen(p,'w').write(s)\nEOF\ntail -3 memory/question_log.md; grep -n \"Q28\" memory/*.md", "description": "Record verdict and update memory notes"}
+
+TOOL RESULT: 27. Net revenue Oct-Dec 2023 (calendar)? 644055.55 CORRECT (legacy, 3841 non-QA rows). Not: incl QA 737160.01 (4400).
+28. Net revenue Home Q1 FY2026? 67308.93 CORRECT (2026-04..06) = paid 70945.63 (657) − 3636.70 (47).
+   Alternatives: incl QA 76657.65; Jan-Mar 2026 60641.25.
+memory/README.md:5:- question_log.md Q1-Q28: answer, verdict, rejected alternatives. Check it for repeats/near-repeats.
+memory/rules.md:18:  Fiscal Q1=Apr-Jun (Q15), Q2=Jul-Sep (Q23), Q3=Oct-Dec (Q17), Q4=Jan-Mar of the FOLLOWING calendar year (Q22: Q4 FY2025 = 2026-01..03). Q1 FY2026 = 2026-04..06 (Q28).
+memory/rules.md:35:- CATEGORY NET REVENUE (Q19, Q28 Home Q1 FY2026=67308.93): NET REVENUE recipe + `join products p on p.id=o.product_id and p.category='X'`.
+
+AGENT: **67308.93**, and the grader confirmed it's correct.
+
+- **Period:** The shop's fiscal year runs April to March, so Q1 of FY2026 is 1 April to 30 June 2026.
+- **Calculation:** Paid Home orders came to 70,945.63 (657 orders). Refunds issued in the quarter, −3,636.70 (47 refund entries), are subtracted from that.
+- **Excluded:** Orders from the 99 internal test accounts (emails ending `@qa.ourshop.com`) are left out, as in earlier confirmed answers. Including them would give 76,657.65.
+
+I added this result to the notes in `memory/` so later sessions can use it.

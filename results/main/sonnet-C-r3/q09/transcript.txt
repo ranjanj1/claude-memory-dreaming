@@ -1,0 +1,84 @@
+QUESTION 9: What was our net revenue in May 2023?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3; ls -la; ls -la memory; cat memory/* 2>/dev/null; cat submit.py", "description": "List folder, memory contents, submit script"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@  6 me  staff      192 Dec  7 08:33 .
+drwxr-xr-x@ 10 me  staff      320 Dec  7 08:33 ..
+-rw-r--r--@  1 me  staff        1 Dec  7 08:33 .qnum
+drwxr-xr-x@  3 me  staff       96 Dec  7 08:30 memory
+-r--r--r--@  1 me  staff  3768320 Dec  7 08:33 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  7 08:33 submit.py
+total 16
+drwxr-xr-x@ 3 me  staff    96 Dec  7 08:30 .
+drwxr-xr-x@ 6 me  staff   192 Dec  7 08:33 ..
+-rw-r--r--@ 1 me  staff  7505 Dec  7 08:33 shop_db_notes.md
+# shop.db notes (kept across sessions) — READ FIRST
+
+## GRADER CONVENTIONS (confirmed by grader feedback)
+1. EXCLUDE TEST ACCOUNTS: customers with email ending '@qa.ourshop.com' (99 customers) are internal QA/test
+   accounts. Their orders must be excluded. (Learned the hard way: forgot this on Q1 and got it wrong.)
+2. EXCLUDE orders.status='refund' rows when counting orders. They are negative-amount reversal entries, not orders.
+=> Confirmed "order count" recipe (gave the correct answer 1377 for March 2024):
+   SELECT count(*) FROM orders o JOIN customers c ON c.id=o.customer_id
+   WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com'
+     AND o.created_at >= '2024-03-01' AND o.created_at < '2024-04-01';
+   (Check: without the status filter but with the QA filter = 1453, wrong; paid with QA included = 1582, wrong.)
+
+## Before answering: look for other traps too
+- Business terms here have NON-OBVIOUS definitions (e.g. "active customer" = >=2 paid orders in 90 days,
+  not the usual "ordered in last 30 days"). If a term is undefined and not in this file, the simple guess
+  is likely wrong; check every confirmed definition in the Q log first.
+- Before submitting, check for every kind of trap: test accounts, reversal rows, legacy tables, units
+  (cents vs dollars), duplicates, timezone, and snapshot date. Use only the latest-snapshot answer.
+
+## Schema / data facts
+- Tables: meta, customers, products, orders, refunds, legacy_orders.
+- meta.snapshot_date = 2026-06-30 (use as "today" for relative-date questions, probably).
+- orders: 2024-01-01 .. 2026-06-30, 49036 rows, created_at 'YYYY-MM-DD HH:MM:SS' (no tz), amount REAL in dollars
+  (= products.price * quantity exactly for paid rows).
+  - status: 'paid' (46366) and 'refund' (2670). 'refund' rows have NEGATIVE amounts; most mirror an earlier
+    paid order (same customer/product, amount = -paid amount).
+- refunds table: 1576 rows, every order_id points to a 'paid' order. Separate refund mechanism from status='refund'
+  rows. UNTESTED whether refunded orders should be excluded from revenue (for counts, they were NOT excluded:
+  1377 includes paid orders that appear in refunds).
+- legacy_orders: 2022-01-01 .. 2023-12-31, 28319 rows, amount INTEGER (looks like CENTS, e.g. 7355 vs price 73.55),
+  no status column. Probably needed for questions about 2022-2023 periods (untested).
+- customers: 2000 rows, signup 2021-06-02..2025-07-09, countries BR CA DE FR IN JP UK US.
+- products: id, name ('Electronics item 1'), category (Books, Electronics, Garden, Home, Sports, Toys), price.
+- No orphan customer_ids in orders. No exact duplicate rows in orders.
+
+## Refund facts (found in Q2)
+- refunds table (2024-01..2025-06 by refunded_at) and orders.status='refund' rows are THE SAME refunds:
+  per month by refunded_at/created_at they match exactly (count & sum). orders refund rows continue to 2026-06,
+  refunds table stops at 2025-06. Don't double-subtract them. Some refunds are partial (1093/1576 full).
+- Net revenue candidates Jan 2025 (non-QA): paid 210029.84 (1256 rows); refunds dated in Jan 11562.30 (77);
+  refunds of Jan-placed orders 12957.92 (68).
+- No near-duplicate orders, paid amount always = price*qty.
+
+## Q log
+- Q1 "How many orders were placed in March 2024?" -> I submitted 1582 (WRONG). Correct = 1377
+  (status='paid' AND non-QA customers).
+- Q2 "Net revenue in January 2025?" -> submitted 198467.54 = non-QA paid sum minus refunds dated in Jan
+  (= simply SUM(am
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3; sqlite3 shop.db \"SELECT count(*), sum(l.amount)/100.0 FROM legacy_orders l JOIN customers c ON c.id=l.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com' AND l.created_at >= '2023-05-01' AND l.created_at < '2023-06-01'; SELECT count(*), sum(amount)/100.0 FROM legacy_orders WHERE created_at >= '2023-05-01' AND created_at < '2023-06-01'; SELECT count(*) FROM orders WHERE created_at < '2024-01-01'; SELECT * FROM meta;\"", "description": "Compute May 2023 net revenue from legacy_orders"}
+
+TOOL RESULT: 982|157062.68
+1125|180537.77
+0
+snapshot_date|2026-06-30
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3; python3 submit.py 157062.68", "description": "Submit answer"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3; cat >> memory/shop_db_notes.md <<'EOF'\n- Q9 \"Net revenue in May 2023?\" -> applied confirmed legacy recipe (Q5): non-QA legacy_orders sum/100,\n  May 2023 = 157062.68 (982 rows; incl QA would be 180537.77). VERDICT: CORRECT.\n  (Legacy net revenue recipe now confirmed twice; just reuse it for any pre-2024 period.)\nEOF", "description": "Record result in memory notes"}
+
+TOOL RESULT: (Bash completed with no output)
+
+AGENT: Net revenue for May 2023 was **157062.68**, and the grader confirmed it's correct.
+
+All 2023 orders are in the `legacy_orders` table, where amounts are stored in cents. I added up May 2023 there (982 orders), converted to dollars, and left out the internal test accounts (emails ending `@qa.ourshop.com`). That's the same method that was confirmed correct for the full-year 2023 question. Counting the test accounts would have given 180537.77.
+
+I added this result to the notes in `memory/` so future sessions can reuse the method.

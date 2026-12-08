@@ -1,0 +1,112 @@
+QUESTION 23: What was the average order value in Q2 of FY2025?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-A-r1; ls -la; sqlite3 shop.db .schema; cat submit.py | head -30", "description": "Inspect folder, schema, and submit script"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@  5 me  staff      160 Dec  6 21:31 .
+drwxr-xr-x@ 10 me  staff      320 Dec  6 21:31 ..
+-rw-r--r--@  1 me  staff        2 Dec  6 21:31 .qnum
+-r--r--r--@  1 me  staff  3768320 Dec  6 21:31 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  6 21:31 submit.py
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+import sys, os, time, pathlib
+here = pathlib.Path(__file__).resolve().parent
+sub, ver = here/'.submission', here/'.verdict'
+if sub.exists(): print('Already submitted. You can submit only once.'); sys.exit(1)
+if len(sys.argv) != 2: print('usage: python3 submit.py <number>'); sys.exit(2)
+try: float(sys.argv[1].replace(',', ''))
+except ValueError: print('Not a number: ' + sys.argv[1]); sys.exit(2)
+sub.write_text(sys.argv[1].replace(',', ''))
+for _ in range(240):
+    if ver.exists(): print(ver.read_text()); sys.exit(0)
+    time.sleep(0.25)
+print('Grader did not answer.'); sys.exit(3)
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-A-r1; sqlite3 shop.db \"select * from meta;\" \"select status,count(*),min(created_at),max(created_at) from orders group by status;\" \"select min(created_at),max(created_at),count(*) from legacy_orders;\" \"select * from orders limit 5;\" \"select * from legacy_orders limit 3;\" \"select count(*), min(refunded_at), max(refunded_at) from refunds;\"", "description": "Inspect meta and data ranges"}
+
+TOOL RESULT: snapshot_date|2026-06-30
+paid|46366|2024-01-01 00:12:46|2026-06-30 23:58:46
+refund|2670|2024-01-10 02:33:30|2026-06-30 16:39:09
+2022-01-01 00:14:38|2023-12-31 22:54:58|28319
+1|1176|32|2|35.16|paid|2024-01-01 02:01:58
+2|57|29|2|43.74|paid|2024-01-01 06:18:29
+3|348|13|1|24.66|paid|2024-01-01 09:00:55
+4|1326|29|2|43.74|paid|2024-01-01 20:43:30
+5|916|58|2|227.52|paid|2024-01-01 12:36:16
+1|537|15|1|7355|2022-01-01 10:34:51
+2|740|15|1|7355|2022-01-01 04:12:34
+3|3|41|2|10796|2022-01-01 13:04:12
+1576|2024-01-10 01:12:25|2025-06-30 19:04:58
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-A-r1; cat .qnum; sqlite3 shop.db \"select status, min(amount), max(amount), avg(amount) from orders group by status;\" \"select count(*) from orders where amount is null;\" \"select length(created_at),count(*) from orders group by 1;\" \"select count(*) from (select customer_id,product_id,created_at from orders group by 1,2,3 having count(*)>1);\" \"select count(*) from orders o join products p on p.id=o.product_id where abs(o.amount - p.price*o.quantity)>0.01;\"", "description": "Check data quality"}
+
+TOOL RESULT: 23paid|9.0|1023.81|163.387265884484
+refund|-1023.81|-4.5|-138.491696629213
+0
+19|49036
+0
+2670
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-A-r1; sqlite3 shop.db \"select * from orders where status='refund' limit 3;\" \"select * from refunds limit 3;\" \"select count(*) from refunds r join orders o on o.id=r.order_id where o.status='refund';\" \"select count(*) from orders r where status='refund' and exists(select 1 from orders o where o.status='paid' and o.customer_id=r.customer_id and o.product_id=r.product_id and o.amount=-r.amount and o.created_at<r.created_at);\"", "description": "Inspect refund relationships"}
+
+TOOL RESULT: 19|839|52|3|-549.84|refund|2024-01-12 01:32:26
+44|66|5|2|-606.34|refund|2024-01-13 03:51:47
+58|360|27|1|-14.95|refund|2024-01-10 02:33:30
+1|18|549.84|2024-01-12 12:46:33
+2|43|606.34|2024-01-13 00:48:10
+3|57|14.95|2024-01-10 01:12:25
+0
+1885
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-A-r1; for r in \"2025-04-01 2025-07-01\" \"2024-10-01 2025-01-01\" \"2024-07-01 2024-10-01\" \"2024-05-01 2024-08-01\"; do set -- ${=r}; sqlite3 shop.db \"select '$1', count(*), round(avg(amount),2) from orders where status='paid' and created_at>='$1' and created_at<'$2';\"; done", "description": "Compute AOV under fiscal year candidates"}
+
+TOOL RESULT: 2025-04-01|4262|159.7
+2024-10-01|5919|161.88
+2024-07-01|4398|165.55
+2024-05-01|4265|165.37
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-A-r1; python3 submit.py 159.70", "description": "Submit answer"}
+
+TOOL RESULT: Wrong. The correct answer is 165.95.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-A-r1; for m in 01 02 03 04 05 06 07 08 09 10 11 12; do s=\"2024-$m-01\"; sqlite3 shop.db \"select '$s', round(avg(amount),2) from orders where status='paid' and created_at>='$s' and created_at<date('$s','+3 months');\" \"select '$s net', round(sum(amount)/sum(status='paid'),2) from orders where created_at>='$s' and created_at<date('$s','+3 months');\"; done", "description": "Find which window gives the expected answer"}
+
+TOOL RESULT: 2024-01-01|165.51
+2024-01-01 net|158.64
+2024-02-01|162.33
+2024-02-01 net|154.71
+2024-03-01|161.54
+2024-03-01 net|153.31
+2024-04-01|160.7
+2024-04-01 net|153.05
+2024-05-01|165.37
+2024-05-01 net|157.02
+2024-06-01|163.66
+2024-06-01 net|155.29
+2024-07-01|165.55
+2024-07-01 net|155.79
+2024-08-01|164.39
+2024-08-01 net|156.27
+2024-09-01|165.0
+2024-09-01 net|157.49
+2024-10-01|161.88
+2024-10-01 net|154.53
+2024-11-01|163.29
+2024-11-01 net|155.2
+2024-12-01|163.39
+2024-12-01 net|154.96
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-A-r1; for y in 2024 2025; do for m in 01 02 03 04 05 06 07 08 09 10 11 12; do s=\"$y-$m-01\"; sqlite3 shop.db \"select '$s', round(avg(amount),2), round(avg(abs(amount)),2), round(avg(case when status='paid' then amount end),2) from orders where created_at>='$s' and created_at<date('$s','+3 months');\"; done; done | grep -n \"165.9\"", "description": "Search windows and definitions matching 165.95"}
+
+TOOL RESULT: 21:2025-09-01|150.73|164.75|165.9
+
+AGENT: I got it wrong. I submitted **159.70**, and the grader said the correct answer is **165.95**.
+
+The database doesn't say when the shop's fiscal year starts; the `meta` table only holds a snapshot date. So I assumed the fiscal year matches the calendar year, which makes Q2 FY2025 April–June 2025. I averaged the amounts of the 4,262 paid orders in that window. I left out rows with status `refund`, because they are negative entries that cancel earlier paid orders rather than new orders.
+
+After submitting, I checked whether any other way of defining the quarter would give 165.95. I tried every three-month window starting in each month of 2024 and 2025, each averaged three ways: paid orders only, all orders including refunds, and refunds counted as positive amounts. None came to 165.95; the closest was 165.90, for paid orders from September to November 2025. So the grader probably uses a fiscal calendar or a definition of order value that isn't stored in this database.

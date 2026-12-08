@@ -1,0 +1,102 @@
+QUESTION 7: How many orders were placed in November 2025?
+
+TOOL CALL Bash: {"command": "ls -la memory/ 2>/dev/null && cat memory/* 2>/dev/null; sqlite3 shop.db .schema", "description": "Check memory and DB schema"}
+
+TOOL RESULT: total 8
+drwxr-xr-x@ 3 me  staff    96 Dec  6 21:24 .
+drwxr-xr-x@ 6 me  staff   192 Dec  6 21:27 ..
+-rw-r--r--@ 1 me  staff  3614 Dec  6 21:27 NOTES.md
+# shop.db notes (learned from graded answers)
+
+## Schema facts
+- orders(id, customer_id, product_id, quantity, amount, status, created_at). created_at = 'YYYY-MM-DD HH:MM:SS' (consistent format), range 2024-01-01..2026-06-30.
+- meta.snapshot_date = 2026-06-30.
+- orders.status: 'paid' or 'refund'. 'refund' rows are NEGATIVE-amount refund entries (a separate row with id ≈ original order id+1), NOT real orders.
+- refunds table (order_id -> original paid order). ~1576 rows.
+- legacy_orders: 2022-2023 only, amount INTEGER in CENTS (CONFIRMED: /100 = price*qty). ids overlap with orders ids. No refunds/negative rows for 2022-23 (refunds start 2024-01). Pre-2024 questions -> use legacy_orders.
+- customers: 99 internal QA/test accounts with email ending '@qa.ourshop.com'.
+
+## Grader conventions (CONFIRMED)
+- "How many orders were placed in March 2024?" -> correct 1377 =
+  status='paid' AND created_at LIKE '2024-03%' AND customer email NOT LIKE '%@qa.ourshop.com'.
+  * EXCLUDE QA test customers (@qa.ourshop.com)  <- I missed this, submitted 1582 (wrong).
+  * EXCLUDE status='refund' rows.
+  * Paid orders that were later refunded (in refunds table) are STILL counted.
+- Always check for test/QA accounts before answering.
+
+- "What was our net revenue in January 2025?" -> correct 198467.54 (CONFIRMED) =
+  SUM(orders.amount) over ALL statuses (paid + negative refund rows) with created_at LIKE '2025-01%',
+  excluding QA customers. I.e. refunds counted in the month the refund happened (refund row date),
+  NOT by original order month (that alt gave 197071.92). Paid-only gross was 210029.84.
+  refund rows in orders match refunds table by refunded_at month (same count/sum).
+
+- "What was the average order value in June 2024?" -> correct 167.20 (CONFIRMED) =
+  AVG(amount) over status='paid', created_at LIKE '2024-06%', excluding QA customers
+  (1233 orders, sum 206159.56). Gross paid amounts; refunds NOT netted; later-refunded paid orders kept.
+  (Incl. QA would be 165.12.) Rounded to 2 decimals was accepted.
+
+- "How many active customers did we have on 2024-12-31?" -> correct 1413 (I submitted 1778 = WRONG).
+  Definition NOT yet identified. Ruled out (all excl. QA unless noted, status='paid'):
+  * distinct customers w/ paid order in last N days: 30d=1228, 60d=1666, 90d=1778, 180d=1877, 365d=1900 (incl QA: 1322/1765/1877/1976/1999).
+  * adding signup_date<=date: 90d=1563; orders only after signup_date: 90d=1535, 60d=1439.
+  * excluding refunded orders, all statuses, >=2 orders (90d=1417), email/name dedupe (only 300 distinct names!) - none give 1413.
+  * Brute-force of windows ending 2024-12-31 found no natural N (~40-44 days gives 1411-1414).
+  Data quirks: customers.signup_date 2021-06..2025-07; 5327 orders predate customer signup_date; only 300 distinct names across 2000 customers.
+  Next time "active customers" asked: try other ideas (e.g. 1413 combos with signup/refund logic, month-based "ordered in Dec and Nov", etc.)
+  and compare to 1413 for 2024-12-31 before submitting.
+  * Also ruled out: ordered in both Nov&Dec 2024 (769); ordered in >=2 of Oct-Dec months (1228); calendar Q4 (1782).
+
+- "What was our net revenue in 2023?" -> correct 2100425.36 (CONFIRMED) =
+  SUM(legacy_orders.amount)/100.0 for created_at LIKE '2023%', excluding QA customers (12444 rows).
+  (Incl. QA would be 2396694.66.)
+
+- "What was our net revenue in September 2025?" -> correct 203968.30 (CONFIRMED) using the same
+  Jan-2025 recipe (all statuses incl. negative refund rows, by created_at month, excl. QA).
+  paid 215105.49 (1267) + refund -11137.19 (63). Recipe is stable for any month 2024+.
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEX
+
+TOOL CALL Bash: {"command": "sqlite3 shop.db \"select status,count(*), sum(c.email like '%@qa.ourshop.com') from orders o join customers c on c.id=o.customer_id where created_at like '2025-11%' group by status; select count(*) from orders o left join customers c on c.id=o.customer_id where c.id is null; select min(created_at),max(created_at) from orders; select * from meta;\"", "description": "Count Nov 2025 orders by status"}
+
+TOOL RESULT: paid|2150|272
+refund|97|15
+0
+2024-01-01 00:12:46|2026-06-30 23:58:46
+snapshot_date|2026-06-30
+
+TOOL CALL Bash: {"command": "sqlite3 shop.db \"select substr(created_at,1,7) m,count(*) from orders o join customers c on c.id=o.customer_id where status='paid' and c.email not like '%@qa.ourshop.com' and created_at>='2025-08' and created_at<'2026-02' group by m; select count(*) from (select customer_id,product_id,quantity,amount,created_at,count(*) n from orders where created_at like '2025-11%' and status='paid' group by 1,2,3,4,5 having n>1);\"", "description": "Compare monthly counts and check duplicates"}
+
+TOOL RESULT: 2025-08|1322
+2025-09|1267
+2025-10|1317
+2025-11|1878
+2025-12|1979
+2026-01|1321
+0
+
+TOOL CALL Bash: {"command": "sqlite3 shop.db \"select substr(created_at,1,7) m,count(*) from orders o join customers c on c.id=o.customer_id where status='paid' and c.email not like '%@qa.ourshop.com' and created_at like '2024-1%' group by m; select count(*) from (select customer_id,product_id,substr(created_at,1,13),count(*) n from orders where created_at like '2025-11%' and status='paid' group by 1,2,3 having n>1);\"", "description": "Check 2024 seasonality and near-duplicates"}
+
+TOOL RESULT: 2024-10|1314
+2024-11|1945
+2024-12|1948
+0
+
+AGENT: Seasonal peak, no duplicates. Recipe matches confirmed convention.
+
+TOOL CALL Bash: {"command": "python3 submit.py 1878", "description": "Submit answer"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cat >> memory/NOTES.md <<'EOF'\n\n- \"How many orders were placed in November 2025?\" -> correct 1878 (CONFIRMED) using March-2024 recipe\n  (status='paid', excl. QA). Nov/Dec are seasonal peaks (~1900-2000 vs ~1300 other months) - real, not duplicates.\nEOF", "description": "Record result in memory notes"}
+
+TOOL RESULT: (Bash completed with no output)
+
+AGENT: **1878** orders were placed in November 2025. The grader confirmed this is correct.
+
+I counted the same way as an earlier answer the grader accepted:
+- **Included:** paid orders created in November 2025 (2,150 in total).
+- **Excluded:** 272 orders from internal QA/test accounts (emails ending in `@qa.ourshop.com`).
+- **Excluded:** the 97 refund rows, since they're refund entries rather than new orders.
+
+The number is higher than most months, which run about 1,300. That looks like a real holiday-season rise, not bad data: December 2025 and November–December 2024 are just as high, and I found no duplicate orders. I added this result to `memory/NOTES.md` for future sessions.

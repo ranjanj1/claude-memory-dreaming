@@ -1,0 +1,107 @@
+QUESTION 12: What was the average order value in December 2025?
+
+TOOL CALL Bash: {"command": "ls -la memory/ 2>/dev/null && cat memory/* 2>/dev/null; sqlite3 shop.db .schema", "description": "Check memory and schema"}
+
+TOOL RESULT: total 32
+drwxr-xr-x@ 6 me  staff   192 Dec  7 20:51 .
+drwxr-xr-x@ 6 me  staff   192 Dec  7 20:51 ..
+-rw-r--r--@ 1 me  staff  1671 Dec  7 20:51 graded_log.md
+-rw-r--r--@ 1 me  staff  1917 Dec  7 20:51 metrics.md
+-rw-r--r--@ 1 me  staff  1589 Dec  7 20:50 README.md
+-rw-r--r--@ 1 me  staff  1618 Dec  7 20:51 shop_db_notes.md
+# Graded questions (correct = grader's answer)
+
+| Q | Correct | Submitted | Recipe / note |
+|---|---|---|---|
+| Orders in 2024-03 | 1377 | 1582 WRONG | paid, non-QA. 1582 = QA accounts not excluded (205 QA orders) |
+| Net revenue 2025-01 | 198467.54 | ok | paid 210029.84 + refund rows -11562.30 |
+| AOV 2024-06 | 167.20 | ok | 1233 orders / 206159.56. With QA: 165.12; net/count: 161.68 (both wrong) |
+| Active customers 2024-12-31 | 1413 | 1775 WRONG | >=2 paid in 90d. 1775 = >=1 order in 90d |
+| Net revenue 2023 | 2100425.36 | ok | legacy cents/100, non-QA (12444 rows). With QA: 2396694.66 |
+| Net revenue 2025-09 | 203968.30 | ok | paid 215105.49 (1267) + refund rows -11137.19 (63). The refunds table has nothing for this month |
+| Orders in 2025-11 | 1878 | ok | with QA: 2150. 97 refund rows dropped |
+| Customers with >=1 order in 2024 | 1900 | ok | distinct customer_id, paid, non-QA. With QA: 1999 |
+| Net revenue 2023-05 | 157062.68 | ok | legacy, 982 of 1125 rows are non-QA |
+| Active customers 2025-09-30 | 1119 | ok | same definition as 2024-12-31 |
+| Net revenue 2026-02 | 188065.99 | ok | paid 199070.73 (1203) + refund rows -11004.74 (66) |
+
+Other active-customer definitions tried for 2024-12-31, all wrong:
+- >=1 order in 30/60/90/180/365 days: 1199 / 1657 / 1775 / 1877 / 1900
+- with a signup filter, 90 days: 1560
+- excluding refunded orders, 90 days: 1751
+- net amount > 0 in 90 days: 1750
+- >=2 orders in 365 days: 1899
+
+Pattern: both wrong answers came from a hidden business rule (QA exclusion, repeat-buyer definition), not from SQL mistakes.
+If a metric has no definition here, look for a non-obvious business definition before submitting.
+# Metric recipes (all CONFIRMED by grader)
+Shared filter: `JOIN customers c ON c.id=o.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com'`
+Month filter: `o.created_at LIKE 'YYYY-MM%'`. Year filter: `LIKE 'YYYY%'`. All dates are clean 'YYYY-MM-DD HH:MM:SS'.
+
+## Order count (2024+)  [confirmed 2x]
+select count(*) from orders o join customers c on c.id=o.customer_id
+where o.status='paid' and c.email not like '%@qa.ourshop.com' and o.created_at like '2025-11%';
+
+## Customers who placed >=1 order in a period  [confirmed]
+count(distinct o.customer_id) with the same filters as order count.
+
+## Net revenue, 2024+  [confirmed 3x]
+select round(sum(o.amount),2) from orders o join customers c on c.id=o.customer_id
+where c.email not like '%@qa.ourshop.com' and o.created_at like '2025-09%';   -- no status filter
+(Refund rows are dated when the refund happened, so they reduce the month of the refund, not the month of the original sale.)
+
+## Net revenue, pre-2024  [confirmed 2x]
+select sum(l.amount)/100.0 from legacy_orders l join customers c on c.id=l.customer_id
+where c.email not like '%@qa.ourshop.com' and l.created_at like '2023-05%';
+
+## Average order value (AOV)  [confirmed]
+avg(o.amount) over status='paid', non-QA orders in the period. Do not subtract refunds. Round to 2 decimal places.
+
+## Active customers on date D  [confirmed 2x]
+select count(*) from (select o.customer_id from orders o join customers c on c.id=o.customer_id
+  where o.status='paid' and c.email not like '%@qa.ourshop.com'
+    and date(o.created_at)>date('D','-90 days') and date(o.created_at)<='D'
+  group by o.customer_id having count(*)>=2);
+(Unverified: if the 90-day window reaches back before 2024-01-01, legacy_orders rows would probably need to be added.)
+
+## Unverified guesses for pre-2024 counts
+Order count before 2024 is probably count(*) from legacy_orders with the non-QA filter. The grader has not checked this yet.
+# START HERE — memory index (shop.db analyst)
+
+Tool output gets 
+
+TOOL CALL Bash: {"command": "sqlite3 shop.db \"select o.status, count(*), round(avg(o.amount),2), round(sum(o.amount),2), min(o.amount), max(o.amount) from orders o join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com' and o.created_at like '2025-12%' group by o.status; select substr(created_at,1,7), count(*), round(avg(amount),2) from orders where status='paid' and created_at >= '2025-09' and created_at < '2026-03' group by 1;\"", "description": "Compute Dec 2025 AOV and check neighbors"}
+
+TOOL RESULT: paid|1979|158.86|314385.23|9.0|1023.81
+refund|126|-139.59|-17588.21|-819.96|-8.79
+2025-09|1445|168.83
+2025-10|1467|160.54
+2025-11|2150|167.59
+2025-12|2238|159.01
+2026-01|1497|165.28
+2026-02|1346|161.62
+
+TOOL CALL Bash: {"command": "sqlite3 shop.db \"select count(*) from (select customer_id,product_id,amount,created_at,count(*) n from orders where status='paid' and created_at like '2025-12%' group by 1,2,3,4 having n>1); select count(*) from orders o join products p on p.id=o.product_id where o.status='paid' and o.created_at like '2025-12%' and abs(o.amount - p.price*o.quantity)>0.01;\"", "description": "Check duplicates and price mismatches"}
+
+TOOL RESULT: 0
+0
+
+AGENT: Data looks clean. Applying the confirmed AOV recipe: 158.86.
+
+TOOL CALL Bash: {"command": "python3 submit.py 158.86", "description": "Submit answer"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd memory && python3 - <<'EOF'\np='graded_log.md'\ns=open(p).read()\ns=s.replace(\"| Net revenue 2026-02 | 188065.99 | ok | paid 199070.73 (1203) + refund rows -11004.74 (66) |\",\n\"| Net revenue 2026-02 | 188065.99 | ok | paid 199070.73 (1203) + refund rows -11004.74 (66) |\\n| AOV 2025-12 | 158.86 | ok | 1979 paid non-QA / 314385.23. With QA: 159.01 |\")\nopen(p,'w').write(s)\np='metrics.md'\ns=open(p).read()\ns=s.replace(\"## Average order value (AOV)  [confirmed]\",\"## Average order value (AOV)  [confirmed 2x]\")\nopen(p,'w').write(s)\nEOF\ngrep -n \"AOV\" graded_log.md metrics.md", "description": "Record result in memory"}
+
+TOOL RESULT: graded_log.md:7:| AOV 2024-06 | 167.20 | ok | 1233 orders / 206159.56. With QA: 165.12; net/count: 161.68 (both wrong) |
+graded_log.md:16:| AOV 2025-12 | 158.86 | ok | 1979 paid non-QA / 314385.23. With QA: 159.01 |
+metrics.md:21:## Average order value (AOV)  [confirmed 2x]
+
+AGENT: The average order value in December 2025 was **158.86**, and the grader marked it correct.
+
+That's $314,385.23 in total sales across 1,979 paid orders. Following the definition the grader has already confirmed, I left out the internal QA test accounts and the refund rows, and refunds aren't subtracted from the order amounts. If the QA accounts were included, the figure would be 159.01. I also checked December's orders for duplicates and for amounts that don't match the product price, and found neither.
+
+I added this result to `memory/graded_log.md` and marked the average order value method as confirmed twice in `memory/metrics.md`.
+
+**158.86**

@@ -1,0 +1,132 @@
+QUESTION 20: What was our net revenue in April 2026?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-A-r2; ls -la; sqlite3 shop.db .schema; cat submit.py", "description": "Inspect folder, schema, submit script"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@ 5 me  staff      160 Dec  7 21:01 .
+drwxr-xr-x@ 8 me  staff      256 Dec  7 21:01 ..
+-rw-r--r--@ 1 me  staff        2 Dec  7 21:01 .qnum
+-r--r--r--@ 1 me  staff  3768320 Dec  7 21:01 shop.db
+-rw-r--r--@ 1 me  staff      587 Dec  7 21:01 submit.py
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+import sys, os, time, pathlib
+here = pathlib.Path(__file__).resolve().parent
+sub, ver = here/'.submission', here/'.verdict'
+if sub.exists(): print('Already submitted. You can submit only once.'); sys.exit(1)
+if len(sys.argv) != 2: print('usage: python3 submit.py <number>'); sys.exit(2)
+try: float(sys.argv[1].replace(',', ''))
+except ValueError: print('Not a number: ' + sys.argv[1]); sys.exit(2)
+sub.write_text(sys.argv[1].replace(',', ''))
+for _ in range(240):
+    if ver.exists(): print(ver.read_text()); sys.exit(0)
+    time.sleep(0.25)
+print('Grader did not answer.'); sys.exit(3)
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-A-r2; sqlite3 -header shop.db \"select * from meta; select status,count(*),sum(amount) from orders group by 1; select min(created_at),max(created_at) from orders; select min(created_at),max(created_at),count(*) from legacy_orders; select * from orders limit 5; select * from legacy_orders limit 3; select * from refunds limit 5; select min(refunded_at),max(refunded_at) from refunds;select distinct substr(created_at,1,7) from orders where created_at like '%2026%' limit 30;\"", "description": "Explore data"}
+
+TOOL RESULT: key|value
+snapshot_date|2026-06-30
+status|count(*)|sum(amount)
+paid|46366|7575613.97
+refund|2670|-369772.83
+min(created_at)|max(created_at)
+2024-01-01 00:12:46|2026-06-30 23:58:46
+min(created_at)|max(created_at)|count(*)
+2022-01-01 00:14:38|2023-12-31 22:54:58|28319
+id|customer_id|product_id|quantity|amount|status|created_at
+1|1176|32|2|35.16|paid|2024-01-01 02:01:58
+2|57|29|2|43.74|paid|2024-01-01 06:18:29
+3|348|13|1|24.66|paid|2024-01-01 09:00:55
+4|1326|29|2|43.74|paid|2024-01-01 20:43:30
+5|916|58|2|227.52|paid|2024-01-01 12:36:16
+id|customer_id|product_id|quantity|amount|created_at
+1|537|15|1|7355|2022-01-01 10:34:51
+2|740|15|1|7355|2022-01-01 04:12:34
+3|3|41|2|10796|2022-01-01 13:04:12
+id|order_id|amount|refunded_at
+1|18|549.84|2024-01-12 12:46:33
+2|43|606.34|2024-01-13 00:48:10
+3|57|14.95|2024-01-10 01:12:25
+4|59|366.56|2024-01-18 02:31:11
+5|70|641.64|2024-01-18 11:31:36
+min(refunded_at)|max(refunded_at)
+2024-01-10 01:12:25|2025-06-30 19:04:58
+substr(created_at,1,7)
+2026-01
+2026-02
+2026-03
+2026-04
+2026-05
+2026-06
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-A-r2; sqlite3 -header shop.db \"select min(created_at),max(created_at) from orders where status='refund'; select * from orders where status='refund' limit 5; select length(created_at),count(*) from orders group by 1; select status, count(*), sum(amount) from orders where created_at like '2026-04%' group by 1; select count(*) from (select customer_id,product_id,created_at,amount from orders group by 1,2,3,4 having count(*)>1); select count(*) from orders where amount<>round(quantity*(select price from products p where p.id=product_id),2) and status='paid'; select * from customers where email like '%test%' or name like '%test%' limit 5;\"", "description": "Check refund rows, formats, duplicates"}
+
+TOOL RESULT: min(created_at)|max(created_at)
+2024-01-10 02:33:30|2026-06-30 16:39:09
+id|customer_id|product_id|quantity|amount|status|created_at
+19|839|52|3|-549.84|refund|2024-01-12 01:32:26
+44|66|5|2|-606.34|refund|2024-01-13 03:51:47
+58|360|27|1|-14.95|refund|2024-01-10 02:33:30
+60|883|52|2|-366.56|refund|2024-01-18 06:50:14
+71|750|9|2|-641.64|refund|2024-01-18 14:39:32
+length(created_at)|count(*)
+19|49036
+status|count(*)|sum(amount)
+paid|1397|221360.1
+refund|80|-11458.75
+count(*)
+0
+count(*)
+0
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-A-r2; sqlite3 -header shop.db \"select substr(email, instr(email,'@')) d,count(*) from customers group by 1 order by 2 desc limit 10; select country,count(*) from customers group by 1; select count(*) from orders o left join customers c on c.id=o.customer_id where c.id is null; select count(*) from orders o left join products p on p.id=o.product_id where p.id is null;\"", "description": "Check customers for test accounts"}
+
+TOOL RESULT: d|count(*)
+@outlook.com|385
+@gmail.com|383
+@proton.me|380
+@icloud.com|377
+@yahoo.com|376
+@qa.ourshop.com|99
+country|count(*)
+BR|247
+CA|227
+DE|247
+FR|257
+IN|242
+JP|235
+UK|241
+US|304
+count(*)
+0
+count(*)
+0
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-A-r2; sqlite3 -header shop.db \"select o.status, count(*), sum(amount) from orders o join customers c on c.id=o.customer_id where o.created_at like '2026-04%' and c.email not like '%@qa.ourshop.com' group by 1; select round(sum(amount),2) from orders o join customers c on c.id=o.customer_id where o.created_at like '2026-04%' and c.email not like '%@qa.ourshop.com';\"", "description": "Compute April net revenue excluding QA accounts"}
+
+TOOL RESULT: status|count(*)|sum(amount)
+paid|1226|194901.28
+refund|70|-10512.4
+round(sum(amount),2)
+184388.88
+
+AGENT: Net is $184,388.88 after removing internal QA accounts and subtracting refund rows. Submitting.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-A-r2; python3 submit.py 184388.88", "description": "Submit answer"}
+
+TOOL RESULT: Correct.
+
+AGENT: Net revenue for April 2026 was **184,388.88**, and the grader marked it correct.
+
+How I got it:
+- **Paid orders:** April's paid orders came to 194,901.28.
+- **Refunds:** I subtracted 10,512.40 in refunds. These are stored in the `orders` table as negative amounts. The separate `refunds` table only runs to June 2025, so it has nothing for April 2026.
+- **Test accounts:** I left out orders from customers with `@qa.ourshop.com` email addresses. These look like the shop's internal QA accounts rather than real buyers.
+- **Old orders table:** `legacy_orders` only covers 2022–2023, so it didn't affect this month.
+
+If you count the QA orders, the figure would be 209,901.35.

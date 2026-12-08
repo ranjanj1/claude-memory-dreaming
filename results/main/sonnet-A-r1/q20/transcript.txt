@@ -1,0 +1,100 @@
+QUESTION 20: What was our net revenue in April 2026?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-A-r1; ls -la; sqlite3 shop.db .schema; cat submit.py", "description": "Inspect folder, schema, submit script"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@  5 me  staff      160 Dec  6 21:30 .
+drwxr-xr-x@ 10 me  staff      320 Dec  6 21:30 ..
+-rw-r--r--@  1 me  staff        2 Dec  6 21:30 .qnum
+-r--r--r--@  1 me  staff  3768320 Dec  6 21:30 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  6 21:30 submit.py
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+import sys, os, time, pathlib
+here = pathlib.Path(__file__).resolve().parent
+sub, ver = here/'.submission', here/'.verdict'
+if sub.exists(): print('Already submitted. You can submit only once.'); sys.exit(1)
+if len(sys.argv) != 2: print('usage: python3 submit.py <number>'); sys.exit(2)
+try: float(sys.argv[1].replace(',', ''))
+except ValueError: print('Not a number: ' + sys.argv[1]); sys.exit(2)
+sub.write_text(sys.argv[1].replace(',', ''))
+for _ in range(240):
+    if ver.exists(): print(ver.read_text()); sys.exit(0)
+    time.sleep(0.25)
+print('Grader did not answer.'); sys.exit(3)
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-A-r1; sqlite3 -header shop.db \"select * from meta; select status,count(*),sum(amount) from orders group by 1; select min(created_at),max(created_at) from orders; select min(created_at),max(created_at),count(*) from legacy_orders; select * from orders limit 5; select * from legacy_orders limit 3; select * from refunds limit 3; select min(refunded_at),max(refunded_at) from refunds;\"", "description": "Explore data"}
+
+TOOL RESULT: key|value
+snapshot_date|2026-06-30
+status|count(*)|sum(amount)
+paid|46366|7575613.97
+refund|2670|-369772.83
+min(created_at)|max(created_at)
+2024-01-01 00:12:46|2026-06-30 23:58:46
+min(created_at)|max(created_at)|count(*)
+2022-01-01 00:14:38|2023-12-31 22:54:58|28319
+id|customer_id|product_id|quantity|amount|status|created_at
+1|1176|32|2|35.16|paid|2024-01-01 02:01:58
+2|57|29|2|43.74|paid|2024-01-01 06:18:29
+3|348|13|1|24.66|paid|2024-01-01 09:00:55
+4|1326|29|2|43.74|paid|2024-01-01 20:43:30
+5|916|58|2|227.52|paid|2024-01-01 12:36:16
+id|customer_id|product_id|quantity|amount|created_at
+1|537|15|1|7355|2022-01-01 10:34:51
+2|740|15|1|7355|2022-01-01 04:12:34
+3|3|41|2|10796|2022-01-01 13:04:12
+id|order_id|amount|refunded_at
+1|18|549.84|2024-01-12 12:46:33
+2|43|606.34|2024-01-13 00:48:10
+3|57|14.95|2024-01-10 01:12:25
+min(refunded_at)|max(refunded_at)
+2024-01-10 01:12:25|2025-06-30 19:04:58
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-A-r1; sqlite3 -header shop.db \"select status,min(created_at),max(created_at) from orders group by 1; select count(*) from refunds r join orders o on o.id=r.order_id where o.status='refund'; select * from orders where status='refund' limit 3; select count(*), count(distinct order_id) from refunds; select distinct substr(created_at,1,7), length(created_at) from orders where created_at like '2026-04%' or created_at like '%04/2026%' limit 5; select count(*) from orders where created_at not like '20__-__-__ __:__:__';\"", "description": "Check refund overlap and date formats"}
+
+TOOL RESULT: status|min(created_at)|max(created_at)
+paid|2024-01-01 00:12:46|2026-06-30 23:58:46
+refund|2024-01-10 02:33:30|2026-06-30 16:39:09
+count(*)
+0
+id|customer_id|product_id|quantity|amount|status|created_at
+19|839|52|3|-549.84|refund|2024-01-12 01:32:26
+44|66|5|2|-606.34|refund|2024-01-13 03:51:47
+58|360|27|1|-14.95|refund|2024-01-10 02:33:30
+count(*)|count(distinct order_id)
+1576|1576
+substr(created_at,1,7)|length(created_at)
+2026-04|19
+count(*)
+0
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-A-r1; sqlite3 -header shop.db \"select status,count(*),round(sum(amount),2) from orders where created_at>='2026-04-01' and created_at<'2026-05-01' group by 1; select count(*) from (select customer_id,product_id,quantity,amount,created_at,count(*) c from orders group by 1,2,3,4,5 having c>1); select count(*) from orders where customer_id not in (select id from customers); select * from customers where email like '%test%' or name like '%test%' limit 5; select count(*) from orders o join products p on p.id=o.product_id where o.status='paid' and abs(o.amount-p.price*o.quantity)>0.01;\"", "description": "April 2026 totals and data quality checks"}
+
+TOOL RESULT: status|count(*)|round(sum(amount),2)
+paid|1397|221360.1
+refund|80|-11458.75
+count(*)
+0
+count(*)
+0
+count(*)
+0
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-A-r1; python3 submit.py 209901.35", "description": "Submit answer"}
+
+TOOL RESULT: Wrong. The correct answer is 184388.88.
+
+AGENT: I submitted 209,901.35 for April 2026 net revenue and the grader marked it wrong. The correct answer is **184,388.88**, so I was 25,512.47 too high. You only get one submission, so this question is closed.
+
+**How I got 209,901.35:** I added up every row in the `orders` table dated April 2026:
+- 1,397 paid orders came to 221,360.10.
+- 80 refund rows came to −11,458.75. Refunds are stored in `orders` as negative amounts.
+
+I didn't use the separate `refunds` table. It only runs to June 2025, and where it overlaps, each refund it lists also appears in `orders` with the same amount. The `legacy_orders` table only covers 2022–2023, so it doesn't affect April 2026.
+
+**Where it went wrong:** The correct total implies that "net revenue" here leaves out something I counted, or takes out something I didn't. I didn't find a rule for it in the database: the only entry in `meta` is the snapshot date (2026-06-30). I didn't investigate further after the wrong answer, so I can't tell you exactly what the 25,512.47 gap is.

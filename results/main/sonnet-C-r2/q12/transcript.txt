@@ -1,0 +1,89 @@
+QUESTION 12: What was the average order value in December 2025?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r2; ls -la; ls -la memory 2>/dev/null && cat memory/* 2>/dev/null; cat submit.py", "description": "List folder, memory contents, and submit script"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@ 6 me  staff      192 Dec  7 21:05 .
+drwxr-xr-x@ 8 me  staff      256 Dec  7 21:05 ..
+-rw-r--r--@ 1 me  staff        2 Dec  7 21:05 .qnum
+drwxr-xr-x@ 6 me  staff      192 Dec  7 21:05 memory
+-r--r--r--@ 1 me  staff  3768320 Dec  7 21:05 shop.db
+-rw-r--r--@ 1 me  staff      587 Dec  7 21:05 submit.py
+total 32
+drwxr-xr-x@ 6 me  staff   192 Dec  7 21:05 .
+drwxr-xr-x@ 6 me  staff   192 Dec  7 21:05 ..
+-rw-r--r--@ 1 me  staff  2888 Dec  7 21:05 00_INDEX.md
+-rw-r--r--@ 1 me  staff  1223 Dec  7 21:05 answer_log.md
+-rw-r--r--@ 1 me  staff    91 Dec  7 21:05 NOTES.md
+-rw-r--r--@ 1 me  staff  2142 Dec  7 21:05 schema_and_data.md
+# shop.db memory — READ THIS FILE FIRST (kept short on purpose)
+WARNING: `cat memory/*` output gets TRUNCATED after ~4000 chars. Read each file by itself.
+Files: 00_INDEX.md (rules + queries, enough for most questions) | schema_and_data.md (tables,
+refund sources, data quirks) | answer_log.md (11 graded answers to sanity-check against).
+
+## Default rules (all grader-confirmed, apply to EVERY question)
+R1 EXCLUDE QA test customers: c.email LIKE '%@qa.ourshop.com' (99 customers, normal-looking
+   names; only the email domain gives them away). Applies to legacy_orders too. Every missed
+   question so far was a missed trap like this.
+R2 An "order" = orders row with status='paid'. status='refund' rows are negative reversals.
+R3 Refunded paid orders STILL count as orders (don't subtract refunds for counts or AOV).
+R4 Dates: string compare, created_at >= 'YYYY-MM-01' AND < next period start. No TZ shift.
+R5 Pre-2024 -> legacy_orders (2022-2023), amount in CENTS (/100), no status, no refunds.
+   orders table starts 2024-01-01. Snapshot "today" = 2026-06-30 (meta table).
+
+## Metric recipes (each matched the grader)
+Base: FROM orders o JOIN customers c ON c.id=o.customer_id
+      WHERE c.email NOT LIKE '%@qa.ourshop.com' AND <period on o.created_at>
+- Order count:      COUNT(*) with o.status='paid'.                   [Mar24 1377, Nov25 1878]
+- Customers who ordered: COUNT(DISTINCT o.customer_id), status='paid'.  [2024: 1900]
+- Net revenue (2024+): SUM(o.amount) over ALL statuses (paid + negative refund rows,
+  refunds dated by refund row created_at in period). Don't use refunds table.
+                                                       [Jan25 198467.54, Sep25 203968.30, Feb26 188065.99]
+- Net revenue (<=2023): SUM(l.amount)/100.0 FROM legacy_orders l JOIN customers c ...
+  non-QA; net = gross.                                 [2023 2100425.36, May23 157062.68]
+- Average order value: ROUND(AVG(o.amount),2), status='paid', no refund adjust. [Jun24 167.20]
+- ACTIVE CUSTOMERS on date D (TRAP: needs >=2 orders, not >=1):
+    SELECT COUNT(*) FROM (SELECT o.customer_id FROM orders o JOIN customers c ON c.id=o.customer_id
+      WHERE c.email NOT LIKE '%@qa.ourshop.com' AND o.status='paid'
+        AND o.created_at >= date('D','+1 day','-90 days') AND o.created_at < date('D','+1 day')
+      GROUP BY 1 HAVING COUNT(*) >= 2);                [2024-12-31 1413, 2025-09-30 1119]
+  Don't filter on signup_date (unreliable).
+- Untested so far: periods spanning 2023/2024 (would = legacy part /100 + orders part),
+  refund-count/refund-rate questions, per-product/category/country breakdowns.
+
+## Workflow tips
+- One submission only (python3 submit.py <number>). Compute, sanity-check vs answer_log, submit.
+- For a new metric type: compute the plausible variants first (QA in/out, thresholds,
+  windows) and note them; after the verdict, record the winning query here.
+# Graded answers (newest first). Use to sanity-check a recipe before submitting.
+| # | Question | Correct answer | Submitted | Notes |
+|---|----------|----------------|-----------|-------|
+| q11 | Net revenue Feb 2026 | 188065.99 | OK | paid 199070.73 (1203) + refund rows -11004.74 (66); incl QA 205730.20 |
+| q10 | Active customers on 2025-09-30 | 1119 | 1119 OK | window 2025-07-03..09-30; >=1 order = 1654 |
+| q09
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r2; cat .qnum; sqlite3 shop.db \"\nSELECT 'nonQA', COUNT(*), SUM(o.amount), ROUND(AVG(o.amount),2) FROM orders o JOIN customers c ON c.id=o.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com' AND o.status='paid' AND o.created_at>='2025-12-01' AND o.created_at<'2026-01-01';\nSELECT 'all', COUNT(*), ROUND(AVG(o.amount),2) FROM orders o WHERE o.status='paid' AND o.created_at>='2025-12-01' AND o.created_at<'2026-01-01';\nSELECT status, COUNT(*), SUM(amount) FROM orders o JOIN customers c ON c.id=o.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com' AND o.created_at>='2025-12-01' AND o.created_at<'2026-01-01' GROUP BY status;\nSELECT MIN(amount), MAX(amount) FROM orders o JOIN customers c ON c.id=o.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com' AND o.status='paid' AND o.created_at>='2025-12-01' AND o.created_at<'2026-01-01';\"", "description": "Compute Dec 2025 AOV variants"}
+
+TOOL RESULT: 12nonQA|1979|314385.23|158.86
+all|2238|159.01
+paid|1979|314385.23
+refund|126|-17588.21
+9.0|1023.81
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r2; python3 submit.py 158.86", "description": "Submit answer 158.86"}
+
+TOOL RESULT: Correct.
+
+AGENT: Correct. Updating memory.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r2/memory; python3 - <<'EOF'\np='answer_log.md'; s=open(p).read()\ns=s.replace(\"|----------|----------------|-----------|-------|\\n\",\"|----------|----------------|-----------|-------|\\n| q12 | Average order value Dec 2025 | 158.86 | OK | 314385.23/1979 paid non-QA; incl QA 159.01; 126 refund rows ignored |\\n\",1)\ns=s.replace(\"(11 graded\",\"(12 graded\")\nopen(p,'w').write(s)\np='00_INDEX.md'; s=open(p).read()\ns=s.replace(\"[Jun24 167.20]\",\"[Jun24 167.20, Dec25 158.86]\").replace(\"answer_log.md (11 graded\",\"answer_log.md (12 graded\")\nopen(p,'w').write(s)\nEOF\ngrep -n \"Dec25\\|q12\\|12 graded\" *.md", "description": "Record graded answer in memory files"}
+
+TOOL RESULT: 00_INDEX.md:4:refund sources, data quirks) | answer_log.md (12 graded answers to sanity-check against).
+00_INDEX.md:26:- Average order value: ROUND(AVG(o.amount),2), status='paid', no refund adjust. [Jun24 167.20, Dec25 158.86]
+answer_log.md:4:| q12 | Average order value Dec 2025 | 158.86 | OK | 314385.23/1979 paid non-QA; incl QA 159.01; 126 refund rows ignored |
+
+AGENT: The average order value in December 2025 was **158.86**, and the grader marked it correct.
+
+That's $314,385.23 in paid orders divided by 1,979 orders. As in earlier sessions, I left out the shop's QA test accounts (emails ending `@qa.ourshop.com`). Refunds aren't subtracted, so refunded orders still count as orders. With the test accounts included, the figure would have been 159.01.
+
+I added this result to the answer log in `memory/` and to the average order value method in the index file.

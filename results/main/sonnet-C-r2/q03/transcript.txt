@@ -1,0 +1,110 @@
+QUESTION 3: What was the average order value in June 2024?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r2; ls -la; ls -la memory 2>/dev/null && cat memory/* 2>/dev/null; cat submit.py", "description": "List folder, memory contents, and submit script"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@ 6 me  staff      192 Dec  7 21:01 .
+drwxr-xr-x@ 8 me  staff      256 Dec  7 21:01 ..
+-rw-r--r--@ 1 me  staff        1 Dec  7 21:01 .qnum
+drwxr-xr-x@ 3 me  staff       96 Dec  7 21:01 memory
+-r--r--r--@ 1 me  staff  3768320 Dec  7 21:01 shop.db
+-rw-r--r--@ 1 me  staff      587 Dec  7 21:01 submit.py
+total 8
+drwxr-xr-x@ 3 me  staff    96 Dec  7 21:01 .
+drwxr-xr-x@ 6 me  staff   192 Dec  7 21:01 ..
+-rw-r--r--@ 1 me  staff  2866 Dec  7 21:01 NOTES.md
+# shop.db notes (shared across sessions) — READ FIRST
+
+## GRADER-CONFIRMED RULES (apply by default to every question)
+1. EXCLUDE internal QA/test customers: customers.email LIKE '%@qa.ourshop.com'
+   (99 such customers; they place many orders). Not obvious from names — only the email domain shows it.
+2. "Orders" = orders rows with status='paid'. status='refund' rows are negative-amount reversal
+   entries, not orders.
+3. Refunded paid orders STILL count as orders placed (do not subtract refunds table).
+   Confirmed: March 2024 answer 1377 = paid AND non-QA, with no refund exclusion.
+   (paid incl QA = 1582 WRONG; paid non-QA minus refunded = 1303 not the answer.)
+4. Month filter: created_at >= 'YYYY-MM-01' AND < next month (strings, no timezone shift needed).
+
+Canonical base query:
+  SELECT ... FROM orders o JOIN customers c ON c.id=o.customer_id
+  WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com'
+
+## Schema / data facts (verified)
+- meta: snapshot_date = 2026-06-30 (treat as "today" for relative questions)
+- orders(id, customer_id, product_id, quantity, amount, status, created_at): 49036 rows, 2024-01-01 .. 2026-06-30
+  - created_at all 'YYYY-MM-DD HH:MM:SS', clean. No exact duplicate rows.
+  - status: 'paid' (46366), 'refund' (2670, negative amounts, often id-1 is the paid original).
+- refunds(id, order_id, amount, refunded_at): 1576 rows, positive amounts, order_id -> paid order.
+  Only 1576 vs 2670 refund rows in orders: the two refund sources disagree. Untested which is
+  authoritative for revenue/refund questions — be careful, note results here.
+- legacy_orders: 28319 rows, 2022-01-01 .. 2023-12-31, amount INTEGER (likely cents: 7355 = $73.55?),
+  no status column. Orders table starts 2024, so pre-2024 questions need legacy_orders (untested).
+- customers 2000 (incl 99 QA), products 60. Watch for other traps: legacy amounts in cents,
+  QA customers also likely in legacy_orders.
+
+5. NET REVENUE (grader-confirmed): non-QA SUM(orders.amount) over ALL statuses (paid + negative
+   'refund' rows) by created_at in the month. = paid gross minus refunds DATED in that month.
+   Jan 2025: paid 210029.84 + refund -11562.30 = 198467.54 CORRECT.
+   (Alt: subtract refunds of orders placed in month = 197071.92 — not used.)
+
+## Refund sources resolved
+- refunds table only covers 2024-01 .. 2025-06-30 (1576 rows); within that range it matches the
+  orders 'refund' rows exactly (same count/sum per year/month, refunded_at ≈ refund-row time).
+  After 2025-06 ONLY orders status='refund' rows exist -> use orders refund rows as authoritative.
+- refund rows by year (all customers): 2024 1075, 2025 1088, 2026 507. QA share: 312 of 2670.
+
+## Q&A log
+- Q: Net revenue January 2025? Submitted 198467.54 — CORRECT (rule 5).
+- Q: How many orders placed in March 2024? Submitted 1582 (WRONG). Correct = 1377 (rules 1-3).
+import sys, os, time, pathlib
+here = pathlib.Path(__file__).resolve().parent
+sub, ver = here/'.submission', here/'.verdict'
+if sub.exists(): print('Already submitted. You can submit only once.'); sys.exit(1)
+if len(sys.argv) != 2: print('usage: python3 submit.py <number>'); sys.exit(2)
+try: float(sys.argv[1].replace(',', ''))
+except ValueError: print('Not a number: ' + sys.argv[1]); sys.exit(2)
+sub.write_text(sys.argv[1].replace(',', ''))
+for _ in range(240):
+    if ver.exists(): print(ver.read_text()); sys.exit(0)
+    time.sleep(0.25)
+print('Grader did not answer.'); sys.exit(3)
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r2; sqlite3 shop.db \"\nSELECT 'paid nonQA', COUNT(*), SUM(o.amount), ROUND(AVG(o.amount),2) FROM orders o JOIN customers c ON c.id=o.customer_id WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com' AND o.created_at>='2024-06-01' AND o.created_at<'2024-07-01';\nSELECT 'paid all', COUNT(*), ROUND(AVG(o.amount),2) FROM orders o WHERE o.status='paid' AND o.created_at>='2024-06-01' AND o.created_at<'2024-07-01';\nSELECT 'null/neg amounts', COUNT(*) FROM orders WHERE status='paid' AND (amount IS NULL OR amount<=0);\nSELECT typeof(amount), COUNT(*) FROM orders GROUP BY 1;\nSELECT MIN(amount), MAX(amount) FROM orders WHERE status='paid' AND created_at LIKE '2024-06%';\"", "description": "Compute June 2024 average order value variants"}
+
+TOOL RESULT: paid nonQA|1233|206159.56|167.2
+paid all|1385|165.12
+null/neg amounts|0
+real|49036
+9.0|1023.81
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r2; sqlite3 shop.db \"\nSELECT COUNT(*) FROM (SELECT customer_id, product_id, created_at, COUNT(*) n FROM orders WHERE status='paid' GROUP BY 1,2,3 HAVING n>1);\nSELECT COUNT(*) FROM (SELECT customer_id, created_at, COUNT(*) n FROM orders WHERE status='paid' GROUP BY 1,2 HAVING n>1);\nSELECT 206159.56/1233.0;\"", "description": "Check for near-duplicate orders"}
+
+TOOL RESULT: 0
+0
+167.201589618816
+
+AGENT: Applying the confirmed rules (paid, non-QA, no refund subtraction): 206159.56 / 1233 = 167.20.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r2; python3 submit.py 167.20", "description": "Submit answer"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r2; python3 - <<'EOF'\np='memory/NOTES.md'\ns=open(p).read()\ns=s.replace(\"## Q&A log\\n\",\"\"\"6. AVERAGE ORDER VALUE (grader-confirmed): AVG(amount) over paid, non-QA orders in month,\n   no refund adjustment, rounded to 2 dp. June 2024: 206159.56/1233 = 167.20 CORRECT.\n   (incl QA would be 165.12.) No same-customer+timestamp duplicates exist (checked).\n\n## Q&A log\n- Q: Average order value June 2024? Submitted 167.20 \u2014 CORRECT (rule 6).\n\"\"\")\nopen(p,'w').write(s)\nEOF\ntail -8 memory/NOTES.md", "description": "Record result in memory notes"}
+
+TOOL RESULT: 6. AVERAGE ORDER VALUE (grader-confirmed): AVG(amount) over paid, non-QA orders in month,
+   no refund adjustment, rounded to 2 dp. June 2024: 206159.56/1233 = 167.20 CORRECT.
+   (incl QA would be 165.12.) No same-customer+timestamp duplicates exist (checked).
+
+## Q&A log
+- Q: Average order value June 2024? Submitted 167.20 — CORRECT (rule 6).
+- Q: Net revenue January 2025? Submitted 198467.54 — CORRECT (rule 5).
+- Q: How many orders placed in March 2024? Submitted 1582 (WRONG). Correct = 1377 (rules 1-3).
+
+AGENT: The average order value in June 2024 was **167.20**, and the grader confirmed it as correct.
+
+That's $206,159.56 in revenue across 1,233 orders. I followed the rules saved in my notes from earlier sessions:
+- **Orders counted:** only paid orders. Rows marked as refunds are reversal entries, not orders.
+- **Test customers left out:** internal test accounts (emails ending in `@qa.ourshop.com`) are excluded. With them included, the average would be 165.12.
+- **No refund deduction:** orders that were later refunded still count at their full amount.
+
+I added this to `memory/NOTES.md` as a confirmed rule for average order value questions, so future sessions can reuse it.

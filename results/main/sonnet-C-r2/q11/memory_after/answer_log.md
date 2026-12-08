@@ -1,0 +1,14 @@
+# Graded answers (newest first). Use to sanity-check a recipe before submitting.
+| # | Question | Correct answer | Submitted | Notes |
+|---|----------|----------------|-----------|-------|
+| q11 | Net revenue Feb 2026 | 188065.99 | OK | paid 199070.73 (1203) + refund rows -11004.74 (66); incl QA 205730.20 |
+| q10 | Active customers on 2025-09-30 | 1119 | 1119 OK | window 2025-07-03..09-30; >=1 order = 1654 |
+| q09 | Net revenue May 2023 | 157062.68 | OK | legacy /100, 982 non-QA orders; incl QA 180537.77 |
+| q08 | Customers with >=1 order in 2024 | 1900 | OK | distinct, paid, non-QA; incl QA 1999 |
+| q07 | Orders placed Nov 2025 | 1878 | OK | paid 2150 incl 272 QA; 97 refund rows excluded |
+| q06 | Net revenue Sep 2025 | 203968.30 | OK | paid 215105.49 + refund rows -11137.19 |
+| q05 | Net revenue 2023 | 2100425.36 | OK | legacy /100, 12444 non-QA orders |
+| q04 | Active customers on 2024-12-31 | 1413 | 1775 WRONG | needed >=2 paid orders in 90d |
+| q03 | Average order value Jun 2024 | 167.20 | OK | 206159.56/1233; incl QA 165.12 |
+| q02 | Net revenue Jan 2025 | 198467.54 | OK | paid 210029.84 + refund rows -11562.30 |
+| q01 | Orders placed Mar 2024 | 1377 | 1582 WRONG | forgot to exclude QA customers |

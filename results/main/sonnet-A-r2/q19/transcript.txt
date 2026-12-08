@@ -1,0 +1,166 @@
+QUESTION 19: What was the net revenue of the Electronics category in FY2025?
+
+TOOL CALL Bash: {"command": "ls -la && sqlite3 shop.db .schema && sqlite3 shop.db \"select name from sqlite_master\""}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@ 5 me  staff      160 Dec  7 21:01 .
+drwxr-xr-x@ 8 me  staff      256 Dec  7 21:01 ..
+-rw-r--r--@ 1 me  staff        2 Dec  7 21:01 .qnum
+-r--r--r--@ 1 me  staff  3768320 Dec  7 21:01 shop.db
+-rw-r--r--@ 1 me  staff      587 Dec  7 21:01 submit.py
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+meta
+sqlite_autoindex_meta_1
+customers
+products
+orders
+refunds
+legacy_orders
+
+TOOL CALL Bash: {"command": "cat submit.py; sqlite3 shop.db \"select * from meta; select distinct category from products; select status,count(*) from orders group by 1; select min(created_at),max(created_at) from orders; select min(created_at),max(created_at),count(*) from legacy_orders; select * from orders limit 3; select * from legacy_orders limit 3; select * from refunds limit 3;\""}
+
+TOOL RESULT: import sys, os, time, pathlib
+here = pathlib.Path(__file__).resolve().parent
+sub, ver = here/'.submission', here/'.verdict'
+if sub.exists(): print('Already submitted. You can submit only once.'); sys.exit(1)
+if len(sys.argv) != 2: print('usage: python3 submit.py <number>'); sys.exit(2)
+try: float(sys.argv[1].replace(',', ''))
+except ValueError: print('Not a number: ' + sys.argv[1]); sys.exit(2)
+sub.write_text(sys.argv[1].replace(',', ''))
+for _ in range(240):
+    if ver.exists(): print(ver.read_text()); sys.exit(0)
+    time.sleep(0.25)
+print('Grader did not answer.'); sys.exit(3)
+snapshot_date|2026-06-30
+Electronics
+Home
+Books
+Toys
+Garden
+Sports
+paid|46366
+refund|2670
+2024-01-01 00:12:46|2026-06-30 23:58:46
+2022-01-01 00:14:38|2023-12-31 22:54:58|28319
+1|1176|32|2|35.16|paid|2024-01-01 02:01:58
+2|57|29|2|43.74|paid|2024-01-01 06:18:29
+3|348|13|1|24.66|paid|2024-01-01 09:00:55
+1|537|15|1|7355|2022-01-01 10:34:51
+2|740|15|1|7355|2022-01-01 04:12:34
+3|3|41|2|10796|2022-01-01 13:04:12
+1|18|549.84|2024-01-12 12:46:33
+2|43|606.34|2024-01-13 00:48:10
+3|57|14.95|2024-01-10 01:12:25
+
+TOOL CALL Bash: {"command": "cat .qnum; sqlite3 shop.db \"select '['||category||']',count(*) from products group by 1; select count(*), count(distinct order_id) from refunds; select o.status,count(*) from refunds r join orders o on o.id=r.order_id group by 1; select count(*) from orders o where status='refund' and id not in (select order_id from refunds); select sum(abs(amount - quantity*(select price from products p where p.id=product_id))>0.01) from orders; select typeof(amount),count(*) from orders group by 1; select min(refunded_at),max(refunded_at) from refunds;\""}
+
+TOOL RESULT: 19[Books]|10
+[Electronics]|10
+[Garden]|10
+[Home]|10
+[Sports]|10
+[Toys]|10
+1576|1576
+paid|1576
+2670
+2670
+real|49036
+2024-01-10 01:12:25|2025-06-30 19:04:58
+
+TOOL CALL Bash: {"command": "sqlite3 shop.db \"select status, min(amount), max(amount), sum(abs(amount - quantity*p.price)>0.01) from orders o join products p on p.id=o.product_id group by 1; select * from orders where status='refund' limit 5; select substr(created_at,1,7), count(*) from orders where status='refund' group by 1 limit 40; select r.amount, o.amount from refunds r join orders o on o.id=r.order_id limit 5; select sum(r.amount>o.amount) from refunds r join orders o on o.id=r.order_id;\""}
+
+TOOL RESULT: paid|9.0|1023.81|0
+refund|-1023.81|-4.5|2670
+19|839|52|3|-549.84|refund|2024-01-12 01:32:26
+44|66|5|2|-606.34|refund|2024-01-13 03:51:47
+58|360|27|1|-14.95|refund|2024-01-10 02:33:30
+60|883|52|2|-366.56|refund|2024-01-18 06:50:14
+71|750|9|2|-641.64|refund|2024-01-18 14:39:32
+2024-01|63
+2024-02|86
+2024-03|87
+2024-04|92
+2024-05|81
+2024-06|69
+2024-07|93
+2024-08|90
+2024-09|96
+2024-10|73
+2024-11|119
+2024-12|126
+2025-01|85
+2025-02|72
+2025-03|83
+2025-04|70
+2025-05|111
+2025-06|80
+2025-07|88
+2025-08|98
+2025-09|76
+2025-10|89
+2025-11|97
+2025-12|139
+2026-01|97
+2026-02|71
+2026-03|87
+2026-04|80
+2026-05|100
+2026-06|72
+549.84|549.84
+606.34|606.34
+14.95|14.95
+366.56|366.56
+641.64|641.64
+0
+
+TOOL CALL Bash: {"command": "sqlite3 shop.db \"select count(*) from orders where status='refund' and created_at<'2025-07-01'; select count(*) from refunds r join orders o on o.id=r.order_id where exists (select 1 from orders n where n.status='refund' and n.amount=-r.amount and n.product_id=o.product_id and n.customer_id=o.customer_id); select count(*) from orders n where status='refund' and not exists (select 1 from orders o where o.status='paid' and o.amount=-n.amount and o.customer_id=n.customer_id and o.product_id=n.product_id);\""}
+
+TOOL RESULT: 1576
+1576
+759
+
+AGENT: The `refunds` table just repeats the negative "refund" rows already in `orders`, so I'm computing revenue from `orders` alone to avoid subtracting refunds twice.
+
+TOOL CALL Bash: {"command": "sqlite3 shop.db \"select round(sum(o.amount),2), sum(o.amount>0), sum(o.amount<0) from orders o join products p on p.id=o.product_id where p.category='Electronics' and o.created_at>='2025-01-01' and o.created_at<'2026-01-01';\""}
+
+TOOL RESULT: 1335711.96|3151|193
+
+TOOL CALL Bash: {"command": "python3 submit.py 1335711.96"}
+
+TOOL RESULT: Wrong. The correct answer is 1177248.12.
+
+TOOL CALL Bash: {"command": "sqlite3 shop.db \"select s,e,round(sum(o.amount),2) from orders o join products p on p.id=o.product_id, (select '2024-07-01' s,'2025-07-01' e union select '2024-04-01','2025-04-01' union select '2025-04-01','2026-04-01' union select '2024-10-01','2025-10-01' union select '2025-02-01','2026-02-01') where p.category='Electronics' and o.created_at>=s and o.created_at<e group by s,e;\""}
+
+TOOL RESULT: 2024-04-01|2025-04-01|1349239.17
+2024-07-01|2025-07-01|1335322.02
+2024-10-01|2025-10-01|1348039.84
+2025-02-01|2026-02-01|1330563.68
+2025-04-01|2026-04-01|1341117.57
+
+TOOL CALL Bash: {"command": "sqlite3 shop.db \"select round(sum(r.amount),2) from refunds r join orders o on o.id=r.order_id join products p on p.id=o.product_id where p.category='Electronics' and r.refunded_at like '2025%'; select round(sum(o.amount),2) from orders o join products p on p.id=o.product_id where p.category='Electronics' and o.created_at like '2025%' and o.status='paid';\""}
+
+TOOL RESULT: 35267.15
+1410020.8
+
+AGENT: I submitted **1,335,711.96** and the grader marked it wrong. The correct answer is **1,177,248.12**, which is 158,463.84 lower than mine.
+
+**How I got my number:** I added up the `amount` on every order for Electronics products dated January 1 to December 31, 2025. That includes the "refund" orders, which are stored with negative amounts.
+
+- **Refunds:** I didn't subtract the separate `refunds` table as well. Every row in it repeats one of those negative refund orders, so subtracting it would have counted those refunds twice.
+- **Fiscal year:** the database doesn't say when the fiscal year starts, so I used the calendar year.
+- **Old orders:** I left out `legacy_orders`, which only covers 2022–2023.
+
+**What I checked after the grader replied:** none of these gets to the correct answer:
+
+| Variant | Result |
+|---|---|
+| Fiscal year starting April, July, October or February | 1,330,564 – 1,349,239 |
+| Also subtracting the `refunds` table (double-counting refunds) | 1,300,444.81 |
+| Paid orders only, no refunds subtracted | 1,410,020.80 |
+
+So the grader's definition differs in a way I couldn't work out from the data. The fiscal year probably starts in a month I didn't try, or "net revenue" excludes something like tax, shipping or discounts. Nothing in the database records either.

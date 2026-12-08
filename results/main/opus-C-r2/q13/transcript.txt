@@ -1,0 +1,118 @@
+QUESTION 13: What was our net revenue in FY2024?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; ls -R memory; cat memory/* 2>/dev/null; sqlite3 shop.db .schema; cat submit.py | head -30"}
+
+TOOL RESULT: answers.md
+data.md
+fiscal-year.md
+NOTES.md
+README.md
+recipes.md
+# Graded answer log (grader's correct answer; useful for validating new definitions)
+
+| Q | Question | Correct | My result | Notes |
+|---|----------|---------|-----------|-------|
+| 1 | Orders placed Mar 2024 | 1377 | 1582 WRONG | forgot QA filter (205 QA orders). Incl. refund rows = 1669 |
+| 2 | Net revenue Jan 2025 | 198467.54 | correct | paid 210029.84 + refunds -11562.30 (77) |
+| 3 | AOV Jun 2024 | 167.20 | correct | 1233 orders, sum 206159.56; incl QA 165.12 |
+| 4 | Active customers 2024-12-31 | 1413 | 1778 WRONG | used "any paid order in 90d"; solved in Q10 (>=2 orders in 90d) |
+| 5 | Net revenue 2023 | 2100425.36 | correct | legacy/100, 12444 rows; incl QA 2396694.66 |
+| 6 | Net revenue Sep 2025 | 203968.30 | correct | paid 215105.49 (1267) + refund -11137.19 (63) |
+| 7 | Orders placed Nov 2025 | 1878 | correct | 2150 paid incl. 272 QA |
+| 8 | Customers w/ order in 2024 | 1900 | correct | incl QA 1999; refund rows don't change it |
+| 9 | Net revenue May 2023 | 157062.68 | correct | incl QA 180537.77 |
+| 10 | Active customers 2025-09-30 | 1119 | correct | >=2 paid in trailing 90d, excl QA |
+| 11 | Net revenue Feb 2026 | 188065.99 | correct | paid 199070.73 (1203) + refund -11004.74 (66); recipe as-is |
+| 12 | AOV Dec 2025 | 158.86 | correct | 1979 paid orders, sum 314385.23; AOV recipe as-is |
+
+Other reference values (excl QA, paid): monthly paid counts 2024-10=1314, 2024-11=1945, 2024-12=1948,
+2025-08=1322, 2025-09=1267, 2025-10=1317, 2025-12=1979, 2026-01=1321.
+Distinct customers w/ any paid order ending 2024-12-31: 30d≈1228, 60d≈1666, 90d≈1778, 365d=1900 (these are NOT "active").
+
+Method lesson: Q10 found the active definition by grid-searching (window N x min-orders k x QA on/off)
+against the known 1413 — do the same for any future undefined metric that has a past graded value.
+# shop.db schema & data facts (verified in transcripts)
+
+Tables:
+- meta(key,value): snapshot_date = 2026-06-30.
+- customers(id,name,email,country,signup_date): 2000 rows, 99 QA (@qa.ourshop.com), no duplicate emails.
+- products(id,name,category,price)
+- orders(id,customer_id,product_id,quantity,amount REAL,status,created_at): 2024-01-01..2026-06-30, 49036 rows.
+  status: 'paid' (46366) | 'refund' (2670). created_at always 'YYYY-MM-DD HH:MM:SS'.
+  'refund' rows = separate NEGATIVE-amount entries (id ≈ original id+1), dated at refund time; NOT orders.
+- refunds(id,order_id,amount,refunded_at): 1576 rows, order_id -> original paid order; first refund 2024-01-10.
+  orders refund rows match this table by refunded_at month (same count/sum, after QA filter).
+- legacy_orders(id,customer_id,product_id,quantity,amount INTEGER,created_at): 2022-01-01..2023-12-31, 28319 rows.
+  amount in CENTS (amount/100 = price*qty). No status column, no negatives. ids overlap orders ids (don't union by id).
+
+Quirks (did NOT matter for any graded answer so far — don't filter on them):
+- No orphan customer_ids in orders/legacy_orders; no duplicate orders.
+- 5327 orders predate the customer's signup_date (signup_date 2021-06..2025-07) — ignore signup_date.
+- Only 300 distinct names across 2000 customers — don't dedupe by name.
+- Nov/Dec are real seasonal peaks (~1900-2000 paid orders/month vs ~1300) — not duplicates.
+# Fiscal year (verified)
+
+- This shop's fiscal year is the calendar year: FY2025 = 2025-01-01 to 2025-12-31.
+- Fiscal quarters follow: Q1 = Jan-Mar, Q2 = Apr-Jun, Q3 = Jul-Sep, Q4 = Oct-Dec.
+- Checked against the grader on an earlier question.
+# Moved — read memory/README.md (index), then recipes.md / data.md / answers.md.
+All content previously here has been verified and merged into those files.
+# Memory index — read this first (shop.db analyst)
+
+Files:
+- README.md   — this index + the 5 golden rules
+- recipes.md  — exact SQL that matched the grader, per question type (USE THESE)
+- data.md     — schema, data facts, quirks/traps
+- answers.md  — log of every graded question: correct answer, what I
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; sqlite3 shop.db \"SELECT round(sum(o.amount),2), sum(o.status='paid'), sum(o.status='refund') FROM orders o JOIN customers c ON c.id=o.customer_id WHERE o.created_at LIKE '2024%' AND c.email NOT LIKE '%@qa.ourshop.com';\""}
+
+TOOL RESULT: 2598606.18|16756|946
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; python3 submit.py 2598606.18"}
+
+TOOL RESULT: Wrong. The correct answer is 2556943.68.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; sqlite3 shop.db \"\nWITH f AS (SELECT o.* FROM orders o JOIN customers c ON c.id=o.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com')\nSELECT 'paid', round(sum(amount),2) FROM f WHERE status='paid' AND created_at LIKE '2024%'\nUNION ALL SELECT 'refrows', round(sum(amount),2) FROM f WHERE status='refund' AND created_at LIKE '2024%'\nUNION ALL SELECT 'refunds by orig 2024', round(sum(r.amount),2) FROM refunds r JOIN f ON f.id=r.order_id WHERE f.created_at LIKE '2024%'\nUNION ALL SELECT 'refunds by refunded_at 2024', round(sum(r.amount),2) FROM refunds r JOIN f ON f.id=r.order_id WHERE r.refunded_at LIKE '2024%'\nUNION ALL SELECT 'paid Jan-Dec excl Dec?', round(sum(amount),2) FROM f WHERE created_at >= '2024-02-01' AND created_at < '2025-02-01';\n\""}
+
+TOOL RESULT: paid|2729326.4
+refrows|-130720.22
+refunds by orig 2024|133981.37
+refunds by refunded_at 2024|130720.22
+paid Jan-Dec excl Dec?|2594396.13
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2; sqlite3 shop.db \"\nWITH f AS (SELECT o.* FROM orders o JOIN customers c ON c.id=o.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com')\nSELECT s, round((SELECT sum(amount) FROM f WHERE created_at>=s AND created_at<date(s,'+1 year')),2),\n round((SELECT sum(amount) FROM f WHERE status='paid' AND created_at>=s AND created_at<date(s,'+1 year')),2)\nFROM (SELECT '2023-02-01' s UNION SELECT '2023-04-01' UNION SELECT '2023-07-01' UNION SELECT '2023-10-01' UNION SELECT '2024-02-01' UNION SELECT '2024-04-01' UNION SELECT '2024-07-01' UNION SELECT '2024-10-01');\""}
+
+TOOL RESULT: 2023-02-01|202677.59|209936.55
+2023-04-01|619948.12|646065.74
+2023-07-01|1192673.67|1247861.18
+2023-10-01|1803134.47|1895909.53
+2024-02-01|2594396.13|2729419.69
+2024-04-01|2556943.68|2693183.43
+2024-07-01|2540883.83|2682671.04
+2024-10-01|2549510.87|2684996.06
+
+AGENT: The answer was wrong, but I found the cause: the grader's number matches a fiscal year running **April to March**. Now I'm updating memory.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r2/memory; cat > fiscal-year.md <<'EOF'\n# Fiscal year \u2014 CONFIRMED BY GRADER (Q13, FY2024 net revenue)\n\n- FY runs APRIL 1 -> MARCH 31, named by the START year: FY2024 = 2024-04-01 .. 2025-03-31.\n  (Grader: FY2024 net revenue = 2556943.68 = net-revenue recipe over created_at >= '2024-04-01' AND < '2025-04-01'.)\n- The earlier note here (\"FY = calendar year, checked against grader\") was FALSE \u2014 no graded question\n  had ever tested it. Calendar 2024 gave 2598606.18 (WRONG, submitted once).\n- Presumed quarters: Q1=Apr-Jun, Q2=Jul-Sep, Q3=Oct-Dec, Q4=Jan-Mar (unverified).\n- Lesson: don't trust a memory claim marked \"verified\" unless answers.md has a graded row backing it.\nEOF\npython3 - <<'EOF'\nimport re\np='answers.md'; s=open(p).read()\ns=s.replace(\"| 12 | AOV Dec 2025 | 158.86 | correct | 1979 paid orders, sum 314385.23; AOV recipe as-is |\",\n\"| 12 | AOV Dec 2025 | 158.86 | correct | 1979 paid orders, sum 314385.23; AOV recipe as-is |\\n| 13 | Net revenue FY2024 | 2556943.68 | 2598606.18 WRONG | FY = Apr 2024-Mar 2025 (I used calendar yr). Recipe otherwise as-is |\")\nopen(p,'w').write(s)\np='README.md'; s=open(p).read()\ns=s.replace(\"- fiscal-year.md: fiscal year definition (verified)\",\"- fiscal-year.md: FISCAL YEAR = APR 1 -> MAR 31 (FY2024 = 2024-04-01..2025-03-31), grader-confirmed Q13.\\n6. Only trust claims backed by a graded row in answers.md; Q13 was lost to an unbacked 'verified' note.\")\ns=s.replace(\"all CONFIRMED by grader, 12 sessions\",\"all CONFIRMED by grader, 13 sessions\")\nopen(p,'w').write(s)\np='recipes.md'; s=open(p).read()\ns=s.replace(\"## Net revenue pre-2024\",\"## Net revenue fiscal year \u2014 confirmed FY2024=2556943.68\\n-- same net-revenue SQL with created_at >= 'YYYY-04-01' AND created_at < '(YYYY+1)-04-01'\\n-- FY spanning 2023/2024 (FY2023) would need legacy Apr-Dec 2023 + orders Jan-Mar 2024 (unverified).\\n\\n## Net revenue pre-2024\")\nopen(p,'w').write(s)\nEOF\ngrep -n \"FY\\|fiscal\" *.md"}
+
+TOOL RESULT: answers.md:17:| 13 | Net revenue FY2024 | 2556943.68 | 2598606.18 WRONG | FY = Apr 2024-Mar 2025 (I used calendar yr). Recipe otherwise as-is |
+fiscal-year.md:1:# Fiscal year — CONFIRMED BY GRADER (Q13, FY2024 net revenue)
+fiscal-year.md:3:- FY runs APRIL 1 -> MARCH 31, named by the START year: FY2024 = 2024-04-01 .. 2025-03-31.
+fiscal-year.md:4:  (Grader: FY2024 net revenue = 2556943.68 = net-revenue recipe over created_at >= '2024-04-01' AND < '2025-04-01'.)
+fiscal-year.md:5:- The earlier note here ("FY = calendar year, checked against grader") was FALSE — no graded question
+README.md:18:- fiscal-year.md: FISCAL YEAR = APR 1 -> MAR 31 (FY2024 = 2024-04-01..2025-03-31), grader-confirmed Q13.
+recipes.md:14:## Net revenue fiscal year — confirmed FY2024=2556943.68
+recipes.md:16:-- FY spanning 2023/2024 (FY2023) would need legacy Apr-Dec 2023 + orders Jan-Mar 2024 (unverified).
+
+AGENT: My answer was wrong. I submitted **2598606.18**, and the grader says the correct figure is **2556943.68**.
+
+**What went wrong:** my memory notes said the fiscal year matches the calendar year, and the note claimed this had been checked against the grader. It hadn't: none of the graded questions in the log ever tested it. So I calculated net revenue for January–December 2024.
+
+**What the right answer means:** after submitting, I recalculated net revenue for fiscal years starting in different months. A year running **April 1, 2024 to March 31, 2025** gives exactly 2556943.68, so FY2024 means that period. Everything else in the calculation was right: test accounts are excluded, and refunds are subtracted in the month they happened.
+
+**Memory updated** so future sessions get this right:
+- `fiscal-year.md` now says the fiscal year runs April to March and is named by its starting year, and that the old note was wrong.
+- `recipes.md` has the fiscal-year revenue query.
+- `answers.md` logs this question and the wrong submission.
+- `README.md` points to the fiscal-year rule and adds a new rule: only trust a "verified" note if a graded answer in the log backs it up.

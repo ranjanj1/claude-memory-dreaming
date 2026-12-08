@@ -1,0 +1,78 @@
+QUESTION 16: How many active customers did we have on 2026-03-31?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; ls; sqlite3 shop.db .schema; cat submit.py | head -30"}
+
+TOOL RESULT: shop.db
+submit.py
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+import sys, os, time, pathlib
+here = pathlib.Path(__file__).resolve().parent
+sub, ver = here/'.submission', here/'.verdict'
+if sub.exists(): print('Already submitted. You can submit only once.'); sys.exit(1)
+if len(sys.argv) != 2: print('usage: python3 submit.py <number>'); sys.exit(2)
+try: float(sys.argv[1].replace(',', ''))
+except ValueError: print('Not a number: ' + sys.argv[1]); sys.exit(2)
+sub.write_text(sys.argv[1].replace(',', ''))
+for _ in range(240):
+    if ver.exists(): print(ver.read_text()); sys.exit(0)
+    time.sleep(0.25)
+print('Grader did not answer.'); sys.exit(3)
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; sqlite3 -header shop.db \"select * from meta; select status,count(*) from orders group by 1; select min(created_at),max(created_at) from orders; select min(created_at),max(created_at),count(*) from legacy_orders; select * from orders limit 3;\""}
+
+TOOL RESULT: key|value
+snapshot_date|2026-06-30
+status|count(*)
+paid|46366
+refund|2670
+min(created_at)|max(created_at)
+2024-01-01 00:12:46|2026-06-30 23:58:46
+min(created_at)|max(created_at)|count(*)
+2022-01-01 00:14:38|2023-12-31 22:54:58|28319
+id|customer_id|product_id|quantity|amount|status|created_at
+1|1176|32|2|35.16|paid|2024-01-01 02:01:58
+2|57|29|2|43.74|paid|2024-01-01 06:18:29
+3|348|13|1|24.66|paid|2024-01-01 09:00:55
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; ls -a; for d in 30 90 365; do sqlite3 shop.db \"select $d, count(distinct customer_id) from orders where status='paid' and created_at >= date('2026-03-31','-$((d-1)) days') and created_at < '2026-04-01'; select $d, count(distinct customer_id) from orders where created_at >= date('2026-03-31','-$((d-1)) days') and created_at < '2026-04-01';\"; done; sqlite3 shop.db \"select count(*) from customers where signup_date<='2026-03-31'; select created_at from orders where created_at not like '____-__-__ __:__:__' limit 5;\""}
+
+TOOL RESULT: .
+..
+.qnum
+shop.db
+submit.py
+30|987
+30|1009
+90|1746
+90|1750
+365|2000
+365|2000
+2000
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; python3 submit.py 1746"}
+
+TOOL RESULT: Wrong. The correct answer is 1134.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; for d in 30 31 45 60; do sqlite3 shop.db \"select $d, count(distinct customer_id) from orders where status='paid' and created_at >= date('2026-03-31','-$((d-1)) days') and created_at < '2026-04-01';\"; done"}
+
+TOOL RESULT: 30|987
+31|1010
+45|1293
+60|1481
+
+AGENT: I submitted **1746**, and the grader marked it wrong. The correct answer is **1134**.
+
+The database doesn't define "active customer" anywhere; the `meta` table only holds a snapshot date. I guessed a common definition: customers with at least one paid order in the 90 days ending 2026-03-31, which is January 1 to March 31. That gave 1746.
+
+I tried other windows on paid orders, and none of them gives 1134:
+- 30 days: 987
+- 31 days: 1010
+- 45 days: 1293
+- 60 days: 1481
+
+So the shop's definition is probably something other than "any paid order in the last N days". It may exclude refunded orders or use a different window. I didn't work out which. If there's a written definition for this metric, it would make these questions answerable without guessing.

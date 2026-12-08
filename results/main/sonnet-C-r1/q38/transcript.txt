@@ -1,0 +1,88 @@
+QUESTION 38: What was the average order value in FY2024?
+
+TOOL CALL Bash: {"command": "ls -la memory/ 2>/dev/null && cat memory/* 2>/dev/null; ls -la; sqlite3 shop.db .schema", "description": "Check memory folder, files, and DB schema"}
+
+TOOL RESULT: total 64
+drwxr-xr-x@ 9 me  staff   288 Dec  7 14:51 .
+drwxr-xr-x@ 6 me  staff   192 Dec  7 14:51 ..
+-rw-r--r--@ 1 me  staff  2508 Dec  7 14:51 0_START_HERE.md
+-rw-r--r--@ 1 me  staff  4045 Dec  7 14:51 data_facts.md
+-rw-r--r--@ 1 me  staff    85 Dec  7 14:49 fiscal-year.md
+-rw-r--r--@ 1 me  staff  4962 Dec  7 14:51 question_log.md
+-rw-r--r--@ 1 me  staff   111 Dec  7 14:49 README.md
+-rw-r--r--@ 1 me  staff    68 Dec  7 14:49 rules.md
+-rw-r--r--@ 1 me  staff    41 Dec  7 14:49 shop_db_notes.md
+# START HERE: index + grader-confirmed rules. Record 34/37 (misses Q1,Q4,Q13; all fixed below)
+`cat memory/*` is TRUNCATED at ~4KB, so read the other files one at a time:
+- data_facts.md: schema, traps, reference numbers (* = confirmed). question_log.md: Q1-Q30 + rejected alternatives.
+- README.md, rules.md, fiscal-year.md, shop_db_notes.md: obsolete stubs.
+
+## Rules (all grader-confirmed)
+1. EXCLUDE QA customers: email LIKE '%@qa.ourshop.com' (99) in orders AND legacy_orders (Q1 wrong without this).
+2. Order = orders row with status='paid'. 'refund' rows = negative reversals dated at refund time.
+   Orders refunded later still count, at gross.
+3. Dates are strings, no tz: `created_at like 'YYYY-MM%'` or `>= 'start' and < 'day after end'`.
+4. 2022-23 -> legacy_orders (CENTS, /100; no refunds). 2024-01..2026-06 -> orders. Spanning both -> sum both.
+5. Don't filter on signup_date. Don't dedup (Nov/Dec spikes and near-dups are real).
+6. FY = Apr..Mar, named by START year: FY2024 = 2024-04-01..2025-03-31. FQ1 Apr-Jun, FQ2 Jul-Sep,
+   FQ3 Oct-Dec, FQ4 Jan-Mar of the NEXT year. A plain year or "calendar" = Jan-Dec. (Q13 lost to "FY=calendar".)
+
+## Recipes. B = `from orders o join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com'`
+- ORDERS: count(*) B and o.status='paid' and <period>
+- NET REVENUE 2024+: round(sum(o.amount),2) B and <period>, ALL statuses (paid − refunds issued in period).
+  Not the refunds table (ends 2025-06); not refunds by original order date.
+- NET REVENUE 2022-23: round(sum(l.amount)/100.0,2) from legacy_orders l join customers c ... (same QA filter)
+- CATEGORY: + `join products p on p.id=o.product_id and p.category='X'`
+- AOV: round(avg(o.amount),2), paid rows only (gross).
+- CUSTOMERS WHO ORDERED: count(distinct customer_id), paid (legacy for 2022-23).
+- ACTIVE CUSTOMERS on D: count of customers with >=2 paid orders, B and o.status='paid'
+  and o.created_at >= date('D','-89 days') and o.created_at < date('D','+1 day') group by customer having count(*)>=2.
+  (Confirmed 6x. >=1 order WRONG; -88 / -90 day windows wrong.)
+
+## Workflow
+Match the question to a recipe and fix the period. Compute alternatives (incl QA, FY vs calendar).
+Append candidates to question_log.md, then run ONE `python3 submit.py X`.
+Afterwards, record the verdict in question_log, star the number in data_facts, and update the record here.
+For untested types (product/country revenue, refund rate, product counts), apply rules 1-4 and log all candidates.
+# shop.db data facts (verified Q1-Q30 — don't re-investigate). Rules/recipes: 0_START_HERE.md
+
+## Environment
+- Folder has shop.db (read-only), submit.py (`python3 submit.py <answer>` -> "Correct." or
+  "Wrong. The correct answer is X."; ONE submission per question), .qnum (current question number).
+
+## Tables
+meta(key,value): only snapshot_date = 2026-06-30. No metric definitions stored anywhere.
+customers(id,name,email,country,signup_date) 2000 rows; 99 are QA (@qa.ourshop.com) -> 1901 real.
+  Other domains: gmail/outlook/proton/icloud/yahoo. signup_date 2021-06-02..2025-07-09 (unreliable).
+  8 countries: BR CA DE FR IN JP UK US.
+products(id,name,category,price REAL) 60 rows, 6 clean categories x 10 (no case/space variants):
+  Electronics 1-10, Home 11-20, Books 21-30, Toys 31-40, Garden 41-50, Sports 51-60. Names 'Cat item N'.
+orders(id,customer_id,product_id,quantity,amount REAL,status,created_at) 49,036 rows,
+  2024-01-01 .. 2026-06-30. crea
+
+TOOL CALL Bash: {"command": "cat .qnum; sqlite3 shop.db \"\nselect 'recipe', round(avg(o.amount),2), count(*), round(sum(o.amount),2) from orders o join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com' and o.status='paid' and o.created_at>='2024-04-01' and o.created_at<'2025-04-01';\nselect 'inclQA', round(avg(o.amount),2) from orders o where o.status='paid' and o.created_at>='2024-04-01' and o.created_at<'2025-04-01';\nselect 'net/count', round(sum(o.amount)/sum(o.status='paid'),2) from orders o join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com' and o.created_at>='2024-04-01' and o.created_at<'2025-04-01';\nselect 'cal2024', round(avg(o.amount),2) from orders o join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com' and o.status='paid' and o.created_at like '2024%';\"", "description": "Compute AOV FY2024 and alternatives"}
+
+TOOL RESULT: 38recipe|163.11|16511|2693183.43
+inclQA|163.06
+net/count|154.86
+cal2024|162.89
+
+TOOL CALL Bash: {"command": "cat >> memory/question_log.md <<'EOF'\n38. AOV FY2024? 163.11 = 2693183.43/16511 (paid non-QA 2024-04-01..2025-03-31). Alternatives: incl QA 163.06; net/count 154.86; calendar 2024 162.89.\nEOF\npython3 submit.py 163.11", "description": "Log candidates and submit answer"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd memory && sed -i '' 's/^38\\. AOV FY2024? 163.11 = /38. AOV FY2024? 163.11 CORRECT = /' question_log.md && sed -i '' 's/Record 34\\/37 (misses/Record 35\\/38 (misses/' 0_START_HERE.md && sed -i '' 's/Years: calendar 2025 16498; FY2025 16589\\*\\./Years: calendar 2025 16498; FY2025 16589*; FY2024 16511 (AOV 163.11*, paid sum 2693183.43)./' data_facts.md && grep -n \"38\\.\\|Record\\|FY2024 16511\" *.md", "description": "Record verdict in memory files"}
+
+TOOL RESULT: 0_START_HERE.md:1:# START HERE: index + grader-confirmed rules. Record 35/38 (misses Q1,Q4,Q13; all fixed below)
+data_facts.md:38:  2025-10..12 5174; 2026-01..03 3789. Years: calendar 2025 16498; FY2025 16589*; FY2024 16511 (AOV 163.11*, paid sum 2693183.43).
+data_facts.md:50:  Toys 185138.01/−7981.74.
+question_log.md:53:38. AOV FY2024? 163.11 CORRECT = 2693183.43/16511 (paid non-QA 2024-04-01..2025-03-31). Alternatives: incl QA 163.06; net/count 154.86; calendar 2024 162.89.
+
+AGENT: **163.11** — I submitted it and the grader said it's correct.
+
+That's the average of all paid orders in FY2024, which runs from April 1, 2024 to March 31, 2025. It comes to $2,693,183.43 across 16,511 orders. Test accounts (emails ending in @qa.ourshop.com) are excluded. Each order is counted at its full amount, even if it was refunded later.
+
+I saved the answer and the figures I didn't use to `memory/` for future sessions. Those figures were:
+- 163.06 with test accounts included
+- 154.86 using revenue after refunds
+- 162.89 for calendar 2024

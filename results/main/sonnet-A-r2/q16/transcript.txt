@@ -1,0 +1,118 @@
+QUESTION 16: How many active customers did we have on 2026-03-31?
+
+TOOL CALL Bash: {"command": "ls -la && sqlite3 shop.db .schema && cat submit.py | head -30", "description": "Inspect folder and DB schema"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@ 5 me  staff      160 Dec  7 21:00 .
+drwxr-xr-x@ 8 me  staff      256 Dec  7 21:00 ..
+-rw-r--r--@ 1 me  staff        2 Dec  7 21:00 .qnum
+-r--r--r--@ 1 me  staff  3768320 Dec  7 21:00 shop.db
+-rw-r--r--@ 1 me  staff      587 Dec  7 21:00 submit.py
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+import sys, os, time, pathlib
+here = pathlib.Path(__file__).resolve().parent
+sub, ver = here/'.submission', here/'.verdict'
+if sub.exists(): print('Already submitted. You can submit only once.'); sys.exit(1)
+if len(sys.argv) != 2: print('usage: python3 submit.py <number>'); sys.exit(2)
+try: float(sys.argv[1].replace(',', ''))
+except ValueError: print('Not a number: ' + sys.argv[1]); sys.exit(2)
+sub.write_text(sys.argv[1].replace(',', ''))
+for _ in range(240):
+    if ver.exists(): print(ver.read_text()); sys.exit(0)
+    time.sleep(0.25)
+print('Grader did not answer.'); sys.exit(3)
+
+TOOL CALL Bash: {"command": "sqlite3 -header shop.db \"select * from meta; select status,count(*) from orders group by 1; select min(created_at),max(created_at),count(*) from orders; select min(created_at),max(created_at),count(*) from legacy_orders; select * from orders limit 3; select * from legacy_orders limit 3; select min(signup_date),max(signup_date),count(*) from customers;\"", "description": "Look at meta and data ranges"}
+
+TOOL RESULT: key|value
+snapshot_date|2026-06-30
+status|count(*)
+paid|46366
+refund|2670
+min(created_at)|max(created_at)|count(*)
+2024-01-01 00:12:46|2026-06-30 23:58:46|49036
+min(created_at)|max(created_at)|count(*)
+2022-01-01 00:14:38|2023-12-31 22:54:58|28319
+id|customer_id|product_id|quantity|amount|status|created_at
+1|1176|32|2|35.16|paid|2024-01-01 02:01:58
+2|57|29|2|43.74|paid|2024-01-01 06:18:29
+3|348|13|1|24.66|paid|2024-01-01 09:00:55
+id|customer_id|product_id|quantity|amount|created_at
+1|537|15|1|7355|2022-01-01 10:34:51
+2|740|15|1|7355|2022-01-01 04:12:34
+3|3|41|2|10796|2022-01-01 13:04:12
+min(signup_date)|max(signup_date)|count(*)
+2021-06-02|2025-07-09|2000
+
+TOOL CALL Bash: {"command": "cat .qnum; sqlite3 -header shop.db \"\nselect length(created_at),count(*) from orders group by 1;\nselect count(*) from orders where customer_id not in (select id from customers);\nselect * from refunds limit 3; select count(*) from refunds;\nselect 'w30_all',count(distinct customer_id) from orders where created_at>='2026-03-02' and created_at<'2026-04-01';\nselect 'w30_paid',count(distinct customer_id) from orders where status='paid' and created_at>='2026-03-02' and created_at<'2026-04-01';\nselect 'w90_all',count(distinct customer_id) from orders where created_at>='2026-01-01' and created_at<'2026-04-01';\nselect 'w90_paid',count(distinct customer_id) from orders where status='paid' and created_at>='2026-01-01' and created_at<'2026-04-01';\nselect 'march_paid',count(distinct customer_id) from orders where status='paid' and created_at>='2026-03-01' and created_at<'2026-04-01';\nselect 'march_all',count(distinct customer_id) from orders where created_at>='2026-03-01' and created_at<'2026-04-01';\n\"", "description": "Check data quality and candidate counts"}
+
+TOOL RESULT: 16length(created_at)|count(*)
+19|49036
+count(*)
+0
+id|order_id|amount|refunded_at
+1|18|549.84|2024-01-12 12:46:33
+2|43|606.34|2024-01-13 00:48:10
+3|57|14.95|2024-01-10 01:12:25
+count(*)
+1576
+'w30_all'|count(distinct customer_id)
+w30_all|1009
+'w30_paid'|count(distinct customer_id)
+w30_paid|987
+'w90_all'|count(distinct customer_id)
+w90_all|1750
+'w90_paid'|count(distinct customer_id)
+w90_paid|1746
+'march_paid'|count(distinct customer_id)
+march_paid|1010
+'march_all'|count(distinct customer_id)
+march_all|1033
+
+TOOL CALL Bash: {"command": "sqlite3 -header shop.db \"\nselect count(*) from orders o join customers c on c.id=o.customer_id where o.created_at < c.signup_date;\nselect count(*) from customers where signup_date<='2026-03-31';\nselect count(distinct o.customer_id) from orders o join customers c on c.id=o.customer_id where o.created_at>='2026-01-01' and o.created_at<'2026-04-01' and c.signup_date<='2026-03-31';\nselect count(distinct customer_id) from orders where created_at>='2025-12-31' and created_at<'2026-04-01';\n\"", "description": "Check signup consistency and edge windows"}
+
+TOOL RESULT: count(*)
+5327
+count(*)
+2000
+count(distinct o.customer_id)
+1750
+count(distinct customer_id)
+1756
+
+TOOL CALL Bash: {"command": "sqlite3 -header shop.db \"select status, min(amount),max(amount),avg(amount) from orders group by 1; select count(*) from refunds r join orders o on o.id=r.order_id where o.status='refund';\"", "description": "Inspect refund-status orders"}
+
+TOOL RESULT: status|min(amount)|max(amount)|avg(amount)
+paid|9.0|1023.81|163.387265884484
+refund|-1023.81|-4.5|-138.491696629213
+count(*)
+0
+
+AGENT: I'm submitting a count of customers with at least one paid order in the 90 days ending 2026-03-31. Rows marked `refund` are negative reversals, not purchases, so I left them out.
+
+TOOL CALL Bash: {"command": "python3 submit.py 1746", "description": "Submit answer"}
+
+TOOL RESULT: Wrong. The correct answer is 1134.
+
+AGENT: I submitted **1746**, and it was wrong. The grader says the correct answer is **1134**.
+
+**How I got 1746:** The database doesn't define "active customer," so I picked a common definition: a customer with at least one paid order in the 90 days ending on 2026-03-31 (2026-01-01 through 2026-03-31). I didn't count orders with status `refund`, because they have negative amounts and are reversals, not purchases.
+
+**Other definitions I tried, none of which gives 1134:**
+
+| Definition | Count |
+|---|---|
+| Any order in the same 90 days | 1750 |
+| Any order in March 2026 | 1033 |
+| Paid order in March 2026 | 1010 |
+| Any order in the 30 days to 2026-03-31 | 1009 |
+| Paid order in the 30 days to 2026-03-31 | 987 |
+
+The intended definition must be something I didn't try. It could use a different time window, or a rule based on signup dates or refunds. I couldn't check which before submitting, since there was only one attempt.
+
+There's also a data problem: 5,327 orders are dated before the customer's signup date. I didn't adjust for that, and it may matter for whatever definition was intended.

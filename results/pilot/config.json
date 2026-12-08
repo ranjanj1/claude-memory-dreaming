@@ -1,0 +1,26 @@
+{
+ "questions": 10,
+ "dream_every": 5,
+ "plant_after": 99,
+ "wall": 900,
+ "chains": [
+  {
+   "id": "sonnet-A-p1",
+   "model": "claude-sonnet-5-5",
+   "effort": "high",
+   "setup": "A"
+  },
+  {
+   "id": "sonnet-B-p1",
+   "model": "claude-sonnet-5-5",
+   "effort": "high",
+   "setup": "B"
+  },
+  {
+   "id": "sonnet-C-p1",
+   "model": "claude-sonnet-5-5",
+   "effort": "high",
+   "setup": "C"
+  }
+ ]
+}

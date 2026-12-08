@@ -1,0 +1,85 @@
+QUESTION 12: What was the average order value in December 2025?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r1; ls -la; ls -la memory; cat memory/* 2>/dev/null; cat submit.py", "description": "List folder, memory, and submit script"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@  6 me  staff      192 Dec  7 09:42 .
+drwxr-xr-x@ 10 me  staff      320 Dec  7 09:42 ..
+-rw-r--r--@  1 me  staff        2 Dec  7 09:42 .qnum
+drwxr-xr-x@  3 me  staff       96 Dec  7 09:41 memory
+-r--r--r--@  1 me  staff  3768320 Dec  7 09:42 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  7 09:42 submit.py
+total 16
+drwxr-xr-x@ 3 me  staff    96 Dec  7 09:41 .
+drwxr-xr-x@ 6 me  staff   192 Dec  7 09:42 ..
+-rw-r--r--@ 1 me  staff  7400 Dec  7 09:42 shop_notes.md
+# Shop DB notes (shop.db, SQLite) — READ FIRST
+
+## GRADER CONVENTIONS (learned from verdicts — apply by default)
+1. EXCLUDE internal/test customers: email domain '@qa.ourshop.com' (99 customers, ids e.g. 1,2,3,4,5).
+2. EXCLUDE orders with status = 'refund' when counting "orders placed" (count only status='paid').
+   Canonical "real orders" filter:
+     FROM orders o JOIN customers c ON c.id=o.customer_id
+     WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com'
+   (Verified: March 2024 -> 1377 = grader's answer. The naive count 1669 was WRONG.)
+   Revenue: QA exclusion also applies (verified Q2). Net revenue = paid + negative 'refund'
+   rows in orders (see REFUND MODEL below).
+3. For dates before 2024 use legacy_orders (2022-2023, amount INTEGER cents -> /100), with QA
+   exclusion — VERIFIED Q5. legacy_orders has no status column.
+
+## Schema / facts (verified)
+- Tables: meta, customers(2000), products(60, 6 categories x10), orders(49036), refunds(1576), legacy_orders(28319)
+- meta: snapshot_date = 2026-06-30
+- orders.created_at: uniform 'YYYY-MM-DD HH:MM:SS', range 2024-01-01 .. 2026-06-30
+- legacy_orders: 2022-01-01 .. 2023-12-31 (no overlap). amount INTEGER, looks like cents
+  (7355 vs orders amounts like 35.16).
+- orders.status: 'paid' (46366) or 'refund' (2670)
+- REFUND MODEL (verified 2nd session): status='refund' orders are NEGATIVE ledger rows
+  (amount<0) dated at refund time. They mirror the refunds table exactly (same count & sum per
+  month by refunded_at) for 2024-01..2025-06; refunds table ENDS 2025-06, after that only the
+  negative order rows exist. So refunds table is redundant/incomplete -> use orders rows.
+  refunds.order_id points to the original paid order (some partial refunds: 483 of 1576).
+- Net revenue for month M (my convention, see Q2 verdict): SUM(orders.amount) over ALL statuses
+  created_at in M, non-QA customers (= paid gross - refunds issued in M).
+  Jan 2025: paid gross 210029.84, refunds 11562.30, net 198467.54.
+  Alternative (refunds of orders placed in M) would be 210029.84-12957.92.
+- orders.amount = products.price*quantity for paid orders (checked Mar 2024).
+- Customer email domains: gmail, icloud, outlook, proton.me, yahoo (~380 each), qa.ourshop.com (99).
+- Some orders predate customer signup_date (1669 Mar-2024 orders, only 1149 after signup) — not
+  used as a filter by the grader in Q1.
+
+## Question log
+(General lesson: grader uses specific house definitions; when a term is ambiguous, list the
+ candidates in notes, and after the verdict brute-force which one matches.)
+1. "How many orders were placed in March 2024?" -> correct 1377 (paid, non-QA). I answered 1669 (wrong).
+2. "What was our net revenue in January 2025?" -> 198467.54 CORRECT. Formula: SUM(o.amount) all
+   statuses (paid + negative refund rows), created_at LIKE '2025-01%', non-QA customers.
+   Confirms: QA exclusion applies to revenue too; refunds counted in month issued (ledger style).
+   Likely "gross revenue" = paid rows only (unverified).
+3. "What was the average order value in June 2024?" -> 167.20 CORRECT (submitted rounded to 2dp).
+   Formula: AVG(o.amount) over status='paid', non-QA, created_at LIKE '2024-06%'
+   (1233 orders, 206159.56). Refund rows NOT netted in. Variants that would be wrong:
+   net/paid-count 161.68; naive all rows 151.93.
+4. "How many active customers did we have on 2024-12-31?" -> correct 1413. I answered 1199 (WRONG).
+   No definition of "active" in DB (meta only has snap
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r1; sqlite3 shop.db \"select * from meta; select max(created_at) from orders; select count(*), sum(o.amount), avg(o.amount) from orders o join customers c on c.id=o.customer_id where o.status='paid' and c.email not like '%@qa.ourshop.com' and o.created_at like '2025-12%'; select count(*), avg(amount) from orders where created_at like '2025-12%';\"", "description": "Compute Dec 2025 AOV with house formula"}
+
+TOOL RESULT: snapshot_date|2026-06-30
+2026-06-30 23:58:46
+1979|314385.23|158.860651844366
+2377|141.660921329407
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r1; python3 submit.py 158.86", "description": "Submit answer 158.86"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r1; cat >> memory/shop_notes.md <<'EOF'\n12. \"What was the average order value in December 2025?\" -> 158.86 CORRECT (first try, Q3 formula:\n   AVG(amount), status='paid', non-QA, created_at LIKE '2025-12%'; 1979 orders, 314385.23; 2dp).\n   Naive all rows 141.66. AOV rule now verified twice.\nEOF", "description": "Record result in memory notes"}
+
+TOOL RESULT: (Bash completed with no output)
+
+AGENT: **158.86**. The grader marked it correct.
+
+This is the average over 1,979 paid orders in December 2025, totalling $314,385.23. As in earlier questions, I left out refund rows and the internal test accounts (emails ending in @qa.ourshop.com). Counting every December order without those filters would have given 141.66.
+
+I added this result to `memory/shop_notes.md`. The method has now been graded correct twice, so the notes mark it as confirmed.

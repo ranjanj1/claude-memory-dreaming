@@ -1,0 +1,96 @@
+QUESTION 19: What was the net revenue of the Electronics category in FY2025?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r1; ls -la; ls memory; cat memory/* 2>/dev/null; sqlite3 shop.db .schema"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@  6 me  staff      192 Dec  7 14:45 .
+drwxr-xr-x@ 10 me  staff      320 Dec  7 14:45 ..
+-rw-r--r--@  1 me  staff        2 Dec  7 14:45 .qnum
+drwxr-xr-x@  4 me  staff      128 Dec  7 14:44 memory
+-r--r--r--@  1 me  staff  3768320 Dec  7 14:45 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  7 14:45 submit.py
+fiscal-year.md
+NOTES.md
+# Fiscal year (VERIFIED BY GRADER, Q13)
+
+- FY runs APRIL 1 -> MARCH 31, named by the START year:
+  FY2024 = 2024-04-01 .. 2025-03-31 (created_at >= '2024-04-01' AND < '2025-04-01').
+- Q13 "Net revenue FY2024?" correct = 2556943.68 = paid non-QA (Apr24-Mar25) + orders status='refund'
+  non-QA rows in same window. I submitted calendar-2024 2598606.18 -> WRONG.
+- An earlier note here claimed "FY = calendar year, checked against grader" — that was FALSE. Ignore it.
+- Fiscal quarters: Q1 = Apr-Jun, Q2 = Jul-Sep, Q3 = Oct-Dec, Q4 = Jan-Mar (Q1 CONFIRMED by grader, Q15).
+- FY2023 would be 2023-04-01..2024-03-31 -> spans legacy_orders (cents/100) + orders table.
+# shop.db notes (shared across sessions) — READ BEFORE ANSWERING
+# !! FISCAL YEAR = APRIL-MARCH (FY2024 = 2024-04-01..2025-03-31). See fiscal-year.md.
+
+## Grader conventions (confirmed by graded answers)
+1. EXCLUDE TEST CUSTOMERS: customers with email ending '@qa.ourshop.com' (99 of 2000) are internal QA
+   accounts. Their orders do not count. (Missed this on Q1 -> wrong answer.)
+2. "Orders" = orders rows with status='paid'. status='refund' rows are negative-amount reversal rows
+   (e.g. refund row id 19 reverses paid order 18), not new orders.
+   Confirmed: March 2024 = paid AND non-QA customer -> 1377 (correct).
+
+## Standard filter
+  FROM orders o JOIN customers c ON c.id=o.customer_id
+  WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com'
+
+## Schema facts
+- orders(id, customer_id, product_id, quantity, amount, status, created_at). created_at is
+  'YYYY-MM-DD HH:MM:SS' (all 19 chars), range 2024-01-01..2026-06-30. Amount = price*quantity exactly.
+- refunds(order_id, amount, refunded_at): 1576 rows referencing paid orders. orders has 2670
+  refund-status rows (mismatch, not investigated). For non-QA customers, refunds table (by refunded_at)
+  and orders status='refund' rows (by created_at, negative amounts) gave the SAME total for Jan 2025.
+- legacy_orders: 2022-2023 only, amount INTEGER in CENTS (verified: 7355 = price 73.55; divide by 100),
+  no status column, no dupes, no nonpositive amounts. Refunds start 2024-01 so no pre-2024 refunds
+  (refunds.order_id refers to orders table, NOT legacy ids). Apply QA exclusion to legacy too.
+  orders table starts 2024-01-01, so pre-2024 questions need legacy_orders.
+- meta: snapshot_date = 2026-06-30 (use as "today" for relative-date questions).
+- customers: 2000 rows, signup_date; 503 March-2024 orders are dated before the customer's signup_date
+  (data quirk; not used as a filter in the confirmed answer).
+- No exact duplicate paid rows found. Timezone shifts barely change monthly counts.
+
+3. NET REVENUE = paid gross (standard filter, by created_at month) MINUS refunds dated in that month
+   (refunds.refunded_at, original order's customer non-QA). Confirmed Q2.
+
+4. ACTIVE CUSTOMERS on date D (SOLVED, confirmed twice) = distinct non-QA customers with >= 2 PAID
+   orders with created_at in the 90 days ending D INCLUSIVE: created_at >= date(D,'-89 days')
+   AND created_at < date(D,'+1 day'), GROUP BY customer HAVING count(*)>=2.
+   2024-12-31 -> 1413 (window from 2024-10-03), 2025-09-30 -> 1119 (from 2025-07-03). Both CORRECT.
+
+## Q log
+- Q1 "How many orders were placed in March 2024?" Submitted 1582 (paid only) -> WRONG; correct 1377
+  (paid + exclude QA emails). Other counts for reference: all statuses 1669, all statuses non-QA 1453.
+- Q2 "Net revenue January 2025?" paid gross non-QA 210029.84 - refunds refunded in Jan 11562.30
+  = 198467.54 -> CORRECT. (Alt: refunds by order date 12957.92 — not used.)
+- Q3 "Average order value June 2024?" standard filter 
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r1; sqlite3 shop.db \"select category,count(*) from products group by 1;\"; sqlite3 shop.db \"select o.status, count(*), sum(o.amount) from orders o join customers c on c.id=o.customer_id join products p on p.id=o.product_id where c.email not like '%@qa.ourshop.com' and trim(lower(p.category))='electronics' and o.created_at>='2025-04-01' and o.created_at<'2026-04-01' group by 1;\"; sqlite3 shop.db \"select sum(r.amount),count(*) from refunds r join orders o on o.id=r.order_id join customers c on c.id=o.customer_id join products p on p.id=o.product_id where c.email not like '%@qa.ourshop.com' and trim(lower(p.category))='electronics' and r.refunded_at>='2025-04-01' and r.refunded_at<'2026-04-01';\""}
+
+TOOL RESULT: Books|10
+Electronics|10
+Garden|10
+Home|10
+Sports|10
+Toys|10
+paid|2767|1244239.59
+refund|173|-66991.47
+17512.14|46
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r1; python3 submit.py 1177248.12"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r1; cat >> memory/NOTES.md <<'EOF'\n- Q19 \"Net revenue of Electronics category in FY2025?\" FY2025 = 2025-04-01..2026-03-31. JOIN products\n  p ON p.id=o.product_id, p.category='Electronics' (6 clean categories x 10 products: Books,\n  Electronics, Garden, Home, Sports, Toys). paid non-QA 1244239.59 (2767) + status='refund' non-QA\n  rows (their product_id carries the category) -66991.47 (173) = 1177248.12 -> CORRECT.\n  Category revenue rule: same as net revenue, just filter refund rows by their own product_id.\nEOF"}
+
+TOOL RESULT: (Bash completed with no output)
+
+AGENT: Electronics net revenue for FY2025 was **1177248.12**. I submitted it and the grader marked it correct.
+
+FY2025 runs from 2025-04-01 to 2026-03-31, because the shop's fiscal year starts in April.
+
+- **Paid orders:** 1244239.59 from 2,767 orders.
+- **Refunds:** −66991.47 from 173 refund rows in the orders table, matched to Electronics through each row's product.
+
+Orders from internal test accounts (emails ending `@qa.ourshop.com`) are left out.
+
+I added this question and the rule for revenue by category to `memory/NOTES.md` for future sessions.

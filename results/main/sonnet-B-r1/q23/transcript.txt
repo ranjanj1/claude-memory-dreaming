@@ -1,0 +1,88 @@
+QUESTION 23: What was the average order value in Q2 of FY2025?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r1; ls -la; ls -la memory; cat memory/* 2>/dev/null; cat submit.py", "description": "List folder, memory contents, submit script"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@  6 me  staff      192 Dec  7 09:44 .
+drwxr-xr-x@ 10 me  staff      320 Dec  7 09:44 ..
+-rw-r--r--@  1 me  staff        2 Dec  7 09:44 .qnum
+drwxr-xr-x@  4 me  staff      128 Dec  7 09:44 memory
+-r--r--r--@  1 me  staff  3768320 Dec  7 09:44 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  7 09:44 submit.py
+total 32
+drwxr-xr-x@ 4 me  staff    128 Dec  7 09:44 .
+drwxr-xr-x@ 6 me  staff    192 Dec  7 09:44 ..
+-rw-r--r--@ 1 me  staff    770 Dec  7 09:44 fiscal-year.md
+-rw-r--r--@ 1 me  staff  11508 Dec  7 09:44 shop_notes.md
+# Fiscal year (VERIFIED BY GRADER VERDICT, Q13)
+
+- FY runs APRIL 1 -> MARCH 31, named by the year it STARTS:
+  FY2024 = 2024-04-01 .. 2025-03-31.  (FY2025 = 2025-04-01 .. 2026-03-31, by the same rule.)
+- Proof: "net revenue in FY2024" correct answer = 2556943.68 = Q2 net-revenue formula over
+  2024-04..2025-03. The calendar-year 2024 value 2598606.18 was WRONG. Brute-forced all 12-month
+  windows; Apr-start was the only exact match.
+- Fiscal quarters (Q1 VERIFIED Q15, Q3 VERIFIED Q17, Q4 VERIFIED Q22 in shop_notes): Q1 = Apr-Jun, Q2 = Jul-Sep, Q3 = Oct-Dec, Q4 = Jan-Mar.
+- WARNING: an earlier version of this file said "FY = calendar year, checked against the grader".
+  That claim was false (no question in the log ever checked it). Don't trust unlogged claims.
+# Shop DB notes (shop.db, SQLite) — READ FIRST
+## !! FISCAL YEAR = APR..MAR (FY2024 = 2024-04-01..2025-03-31), verified Q13. NOT calendar year.!!
+
+## GRADER CONVENTIONS (learned from verdicts — apply by default)
+1. EXCLUDE internal/test customers: email domain '@qa.ourshop.com' (99 customers, ids e.g. 1,2,3,4,5).
+2. EXCLUDE orders with status = 'refund' when counting "orders placed" (count only status='paid').
+   Canonical "real orders" filter:
+     FROM orders o JOIN customers c ON c.id=o.customer_id
+     WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com'
+   (Verified: March 2024 -> 1377 = grader's answer. The naive count 1669 was WRONG.)
+   Revenue: QA exclusion also applies (verified Q2). Net revenue = paid + negative 'refund'
+   rows in orders (see REFUND MODEL below).
+3. For dates before 2024 use legacy_orders (2022-2023, amount INTEGER cents -> /100), with QA
+   exclusion — VERIFIED Q5. legacy_orders has no status column.
+
+## Schema / facts (verified)
+- Tables: meta, customers(2000), products(60, 6 categories x10), orders(49036), refunds(1576), legacy_orders(28319)
+- meta: snapshot_date = 2026-06-30
+- orders.created_at: uniform 'YYYY-MM-DD HH:MM:SS', range 2024-01-01 .. 2026-06-30
+- legacy_orders: 2022-01-01 .. 2023-12-31 (no overlap). amount INTEGER, looks like cents
+  (7355 vs orders amounts like 35.16).
+- orders.status: 'paid' (46366) or 'refund' (2670)
+- REFUND MODEL (verified 2nd session): status='refund' orders are NEGATIVE ledger rows
+  (amount<0) dated at refund time. They mirror the refunds table exactly (same count & sum per
+  month by refunded_at) for 2024-01..2025-06; refunds table ENDS 2025-06, after that only the
+  negative order rows exist. So refunds table is redundant/incomplete -> use orders rows.
+  refunds.order_id points to the original paid order (some partial refunds: 483 of 1576).
+- Net revenue for month M (my convention, see Q2 verdict): SUM(orders.amount) over ALL statuses
+  created_at in M, non-QA customers (= paid gross - refunds issued in M).
+  Jan 2025: paid gross 210029.84, refunds 11562.30, net 198467.54.
+  Alternative (refunds of orders placed in M) would be 210029.84-12957.92.
+- orders.amount = products.price*quantity for paid orders (checked Mar 2024).
+- Customer email domains: gmail, icloud, outlook, proton.me, yahoo (~380 each), qa.ourshop.com (99).
+- Some orders predate customer signup_date (1669 Mar-2024 orders, only 1149 after signup) — not
+  used as a filter by the grader in Q1.
+
+## Question log
+(General lesson: grader uses specific house definitions; when a term is ambiguous, list the
+ candidates in notes, and after the verdict brute-forc
+
+AGENT: Q2 FY2025 = 2025-07-01..2025-09-30; AOV = avg paid non-QA.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r1; sqlite3 shop.db \"select count(*), sum(o.amount), round(avg(o.amount),2) from orders o join customers c on c.id=o.customer_id where o.status='paid' and c.email not like '%@qa.ourshop.com' and o.created_at>='2025-07-01' and o.created_at<'2025-10-01'; select count(*), round(avg(o.amount),2) from orders o where o.created_at>='2025-07-01' and o.created_at<'2025-10-01';\"", "description": "Compute AOV for Q2 FY2025"}
+
+TOOL RESULT: 3919|650373.37|165.95
+4714|148.68
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r1; python3 submit.py 165.95", "description": "Submit answer"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r1; cat >> memory/shop_notes.md <<'EOF'\n23. \"What was the average order value in Q2 of FY2025?\" -> 165.95 CORRECT (first try). Q2 FY2025 = 2025-07-01..2025-09-30\n   (Jul-Sep), Q3 AOV formula (AVG(amount), status='paid', non-QA; 3919 orders, 650373.37; 2dp). Naive all rows 148.68.\n   VERIFIES Q2 = Jul-Sep; all four fiscal quarters now verified directly. AOV over multi-month = avg over all orders (not avg of monthly AOVs).\nEOF\nsed -i '' 's/Fiscal quarters (Q1 VERIFIED Q15, Q3 VERIFIED Q17, Q4 VERIFIED Q22 in shop_notes)/Fiscal quarters (Q1 VERIFIED Q15, Q2 VERIFIED Q23, Q3 VERIFIED Q17, Q4 VERIFIED Q22 in shop_notes)/' memory/fiscal-year.md; grep quarters memory/fiscal-year.md", "description": "Log verdict in memory notes"}
+
+TOOL RESULT: - Fiscal quarters (Q1 VERIFIED Q15, Q2 VERIFIED Q23, Q3 VERIFIED Q17, Q4 VERIFIED Q22 in shop_notes): Q1 = Apr-Jun, Q2 = Jul-Sep, Q3 = Oct-Dec, Q4 = Jan-Mar.
+
+AGENT: The average order value in Q2 of FY2025 was **165.95**, and the grader marked it correct.
+
+- **Period:** The shop's fiscal year runs April to March, so Q2 of FY2025 is 1 July to 30 September 2025.
+- **Orders counted:** Only paid orders, excluding internal test customers (`@qa.ourshop.com` emails). That's 3,919 orders totalling 650,373.37.
+- **Calculation:** The total divided by the order count, rounded to 2 decimal places. If refund rows and test customers were left in, the figure would have been 148.68.
+
+I added this result to the notes in `memory/`. It confirms that fiscal Q2 means July to September, so all four fiscal quarters have now been checked against the grader.

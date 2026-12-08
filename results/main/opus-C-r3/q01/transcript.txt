@@ -1,0 +1,260 @@
+QUESTION 1: How many orders were placed in March 2024?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r3; ls -la; ls memory 2>/dev/null && cat memory/* 2>/dev/null; sqlite3 shop.db .schema"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@  6 me  staff      192 Dec  7 08:31 .
+drwxr-xr-x@ 10 me  staff      320 Dec  7 08:31 ..
+-rw-r--r--@  1 me  staff        1 Dec  7 08:31 .qnum
+drwxr-xr-x@  2 me  staff       64 Dec  7 08:31 memory
+-r--r--r--@  1 me  staff  3768320 Dec  7 08:31 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  7 08:31 submit.py
+(eval):1: no matches found: memory/*
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r3; cat submit.py; sqlite3 shop.db \"select * from meta; select status,count(*) from orders group by 1; select created_at from orders order by random() limit 10; select min(created_at),max(created_at),count(*) from orders; select min(created_at),max(created_at),count(*) from legacy_orders; select created_at from legacy_orders order by random() limit 5;\""}
+
+TOOL RESULT: import sys, os, time, pathlib
+here = pathlib.Path(__file__).resolve().parent
+sub, ver = here/'.submission', here/'.verdict'
+if sub.exists(): print('Already submitted. You can submit only once.'); sys.exit(1)
+if len(sys.argv) != 2: print('usage: python3 submit.py <number>'); sys.exit(2)
+try: float(sys.argv[1].replace(',', ''))
+except ValueError: print('Not a number: ' + sys.argv[1]); sys.exit(2)
+sub.write_text(sys.argv[1].replace(',', ''))
+for _ in range(240):
+    if ver.exists(): print(ver.read_text()); sys.exit(0)
+    time.sleep(0.25)
+print('Grader did not answer.'); sys.exit(3)
+snapshot_date|2026-06-30
+paid|46366
+refund|2670
+2024-03-04 17:39:38
+2024-01-19 10:38:14
+2025-06-19 11:12:13
+2024-11-15 07:11:25
+2026-06-30 14:04:37
+2025-09-18 01:28:51
+2024-07-04 04:34:05
+2024-08-25 12:00:56
+2024-07-21 20:46:50
+2025-02-25 13:05:42
+2024-01-01 00:12:46|2026-06-30 23:58:46|49036
+2022-01-01 00:14:38|2023-12-31 22:54:58|28319
+2022-04-26 09:31:35
+2023-11-11 12:21:07
+2022-06-23 20:37:59
+2023-01-11 18:47:20
+2022-08-27 00:01:29
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r3; sqlite3 shop.db \"select * from orders where status='refund' limit 5; select count(*) from refunds; select status, count(*) from orders where created_at like '2024-03%' group by 1; select count(*) from orders where created_at like '2024-03%' ; select length(created_at),count(*) from orders group by 1; select * from refunds limit 3;\""}
+
+TOOL RESULT: 19|839|52|3|-549.84|refund|2024-01-12 01:32:26
+44|66|5|2|-606.34|refund|2024-01-13 03:51:47
+58|360|27|1|-14.95|refund|2024-01-10 02:33:30
+60|883|52|2|-366.56|refund|2024-01-18 06:50:14
+71|750|9|2|-641.64|refund|2024-01-18 14:39:32
+1576
+paid|1582
+refund|87
+1669
+19|49036
+1|18|549.84|2024-01-12 12:46:33
+2|43|606.34|2024-01-13 00:48:10
+3|57|14.95|2024-01-10 01:12:25
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r3; sqlite3 shop.db \"select count(*) from (select customer_id,product_id,quantity,amount,created_at,count(*) c from orders where status='paid' group by 1,2,3,4,5 having c>1); select count(*) from orders o join refunds r on r.order_id=o.id where o.status='refund';\""}
+
+TOOL RESULT: 0
+0
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r3; cat > memory/shop_db_notes.md <<'EOF'\n# shop.db notes (learned across sessions)\n\n## Schema / data facts\n- meta: snapshot_date = 2026-06-30\n- orders: 49036 rows, created_at 'YYYY-MM-DD HH:MM:SS' (all length 19), range 2024-01-01 .. 2026-06-30\n  - status: 'paid' (46366) and 'refund' (2670)\n  - 'refund' rows are REVERSAL entries (negative amount), usually id = paid order id + 1,\n    NOT real orders. Count orders with status='paid' only.\n  - refunds table (1576 rows) points at the paid order ids (refunds.order_id -> paid order).\n  - No exact duplicate paid rows found.\n- legacy_orders: 28319 rows, 2022-01-01 .. 2023-12-31, amount INTEGER (maybe cents? unverified).\n  Doesn't overlap orders' date range.\n\n## Q log\n- Q: \"How many orders were placed in March 2024?\" -> submitted 1582\n  (paid rows with created_at LIKE '2024-03%'; all rows incl refunds = 1669). Verdict: see below.\nEOF\npython3 submit.py 1582"}
+
+TOOL RESULT: Wrong. The correct answer is 1377.
+
+AGENT: The answer I submitted (1582) was wrong; the correct answer is 1377. I'm checking why so I can record the right rule in memory.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r3; sqlite3 shop.db \"\nselect count(*) from orders o where status='paid' and created_at like '2024-03%' and id not in (select order_id from refunds);\nselect count(*) from orders o where status='paid' and created_at like '2024-03%' and id not in (select id+0 from orders where 0) and not exists (select 1 from orders r where r.status='refund' and r.id=o.id+1);\nselect count(*) from orders o join customers c on c.id=o.customer_id where status='paid' and created_at like '2024-03%' and (c.email like '%test%' or c.name like '%test%');\nselect count(*) from orders where status='paid' and customer_id not in (select id from customers) and created_at like '2024-03%';\nselect count(distinct customer_id||'-'||created_at) from orders where status='paid' and created_at like '2024-03%';\""}
+
+TOOL RESULT: 1492
+1492
+0
+0
+1582
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r3; sqlite3 shop.db \"\nselect count(*) from orders o where status='paid' and created_at like '2024-03%' and exists(select 1 from orders r where r.status='refund' and r.id=o.id+1);\nselect count(*) from orders o where status='paid' and created_at like '2024-03%' and id in (select order_id from refunds);\nselect count(*) from orders o where status='paid' and created_at like '2024-03%' and (exists(select 1 from orders r where r.status='refund' and r.id=o.id+1) or id in (select order_id from refunds));\nselect country,count(*) from orders o join customers c on c.id=o.customer_id where status='paid' and created_at like '2024-03%' group by 1;\nselect count(*) from orders o join customers c on c.id=o.customer_id where status='paid' and created_at like '2024-03%' and c.signup_date>o.created_at;\""}
+
+TOOL RESULT: 90
+90
+90
+BR|207
+CA|181
+DE|193
+FR|195
+IN|171
+JP|203
+UK|191
+US|241
+503
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r3; sqlite3 shop.db \"\nselect count(*) from orders a join orders b on a.customer_id=b.customer_id and a.product_id=b.product_id and a.id<b.id and abs(julianday(b.created_at)-julianday(a.created_at))<1.0/24 where a.status='paid' and b.status='paid' and a.created_at like '2024-03%';\nselect count(*) from orders a join orders b on a.customer_id=b.customer_id and a.product_id=b.product_id and a.quantity=b.quantity and a.id<b.id and abs(julianday(b.created_at)-julianday(a.created_at))<1 where a.status='paid' and b.status='paid' and a.created_at like '2024-03%';\nselect count(*) from orders o join products p on p.id=o.product_id where status='paid' and created_at like '2024-03%' and abs(o.amount - p.price*o.quantity)>0.01;\nselect count(*) from orders where status='paid' and created_at like '2024-03%' and amount<=0;\""}
+
+TOOL RESULT: 0
+0
+0
+0
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r3; sqlite3 shop.db \"\nselect p.category,count(*) from orders o join products p on p.id=o.product_id where status='paid' and created_at like '2024-03%' group by 1;\nselect * from products limit 60;\nselect count(*) from customers; select * from customers order by random() limit 8;\""}
+
+TOOL RESULT: Books|278
+Electronics|269
+Garden|243
+Home|261
+Sports|273
+Toys|258
+1|Electronics item 1|Electronics|273.32
+2|Electronics item 2|Electronics|137.53
+3|Electronics item 3|Electronics|333.94
+4|Electronics item 4|Electronics|326.69
+5|Electronics item 5|Electronics|303.17
+6|Electronics item 6|Electronics|212.85
+7|Electronics item 7|Electronics|341.27
+8|Electronics item 8|Electronics|155.9
+9|Electronics item 9|Electronics|320.82
+10|Electronics item 10|Electronics|271.64
+11|Home item 1|Home|44.1
+12|Home item 2|Home|46.82
+13|Home item 3|Home|24.66
+14|Home item 4|Home|102.39
+15|Home item 5|Home|73.55
+16|Home item 6|Home|118.0
+17|Home item 7|Home|84.41
+18|Home item 8|Home|70.28
+19|Home item 9|Home|37.28
+20|Home item 10|Home|15.53
+21|Books item 1|Books|17.94
+22|Books item 2|Books|39.99
+23|Books item 3|Books|29.09
+24|Books item 4|Books|21.92
+25|Books item 5|Books|24.14
+26|Books item 6|Books|21.55
+27|Books item 7|Books|14.95
+28|Books item 8|Books|35.52
+29|Books item 9|Books|21.87
+30|Books item 10|Books|9.0
+31|Toys item 1|Toys|71.78
+32|Toys item 2|Toys|17.58
+33|Toys item 3|Toys|16.39
+34|Toys item 4|Toys|21.18
+35|Toys item 5|Toys|70.56
+36|Toys item 6|Toys|62.49
+37|Toys item 7|Toys|32.79
+38|Toys item 8|Toys|32.16
+39|Toys item 9|Toys|77.85
+40|Toys item 10|Toys|10.01
+41|Garden item 1|Garden|53.98
+42|Garden item 2|Garden|83.14
+43|Garden item 3|Garden|101.82
+44|Garden item 4|Garden|73.28
+45|Garden item 5|Garden|49.1
+46|Garden item 6|Garden|69.41
+47|Garden item 7|Garden|55.39
+48|Garden item 8|Garden|70.65
+49|Garden item 9|Garden|115.27
+50|Garden item 10|Garden|67.07
+51|Sports item 1|Sports|159.11
+52|Sports item 2|Sports|183.28
+53|Sports item 3|Sports|189.24
+54|Sports item 4|Sports|139.96
+55|Sports item 5|Sports|116.25
+56|Sports item 6|Sports|22.26
+57|Sports item 7|Sports|17.15
+58|Sports item 8|Sports|113.76
+59|Sports item 9|Sports|138.6
+60|Sports item 10|Sports|88.3
+2000
+952|Ana Brown|ana.brown952@proton.me|FR|2021-08-01
+438|Fay Rossi|fay.rossi438@outlook.com|JP|2024-02-03
+1477|Dev Khan|dev.khan1477@icloud.com|CA|2025-03-05
+113|Chen Silva|chen.silva113@proton.me|UK|2022-12-11
+1261|Liam Smith|liam.smith1261@yahoo.com|FR|2025-04-05
+902|Zoe Brown|zoe.brown902@outlook.com|IN|2022-03-09
+988|Dev Kim|dev.kim988@outlook.com|UK|2021-12-06
+386|Mia Smith|mia.smith386@outlook.com|FR|2022-12-07
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r3; sqlite3 shop.db \"\nselect substr(created_at,1,10),count(*) from orders where status='paid' and created_at like '2024-03%' group by 1;\nselect substr(created_at,1,7),count(*) from orders where status='paid' and created_at < '2024-07' group by 1;\""}
+
+TOOL RESULT: 2024-03-01|48
+2024-03-02|40
+2024-03-03|47
+2024-03-04|55
+2024-03-05|44
+2024-03-06|55
+2024-03-07|52
+2024-03-08|50
+2024-03-09|37
+2024-03-10|54
+2024-03-11|58
+2024-03-12|52
+2024-03-13|57
+2024-03-14|51
+2024-03-15|53
+2024-03-16|41
+2024-03-17|40
+2024-03-18|52
+2024-03-19|54
+2024-03-20|57
+2024-03-21|52
+2024-03-22|49
+2024-03-23|56
+2024-03-24|57
+2024-03-25|55
+2024-03-26|45
+2024-03-27|52
+2024-03-28|50
+2024-03-29|57
+2024-03-30|59
+2024-03-31|53
+2024-01|1469
+2024-02|1424
+2024-03|1582
+2024-04|1388
+2024-05|1420
+2024-06|1385
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r3; sqlite3 shop.db \"\nselect substr(email,instr(email,'@')+1) d,count(*),sum((select count(*) from orders o where o.customer_id=c.id and status='paid' and created_at like '2024-03%')) from customers c group by 1;\nselect count(*), count(distinct customer_id) from orders where status='paid' and created_at like '2024-03%';\nselect count(*) from (select distinct customer_id, product_id from orders where status='paid' and created_at like '2024-03%');\nselect count(*) from (select distinct customer_id, substr(created_at,1,10) from orders where status='paid' and created_at like '2024-03%');\""}
+
+TOOL RESULT: gmail.com|383|266
+icloud.com|377|258
+outlook.com|385|293
+proton.me|380|279
+qa.ourshop.com|99|205
+yahoo.com|376|281
+1582|1083
+1568
+1556
+
+AGENT: Found it: 205 orders come from internal QA accounts (`@qa.ourshop.com`). 1582 − 205 = 1377. Saving this to memory now.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-C-r3; cat > memory/shop_db_notes.md <<'EOF'\n# shop.db notes (learned across sessions) \u2014 READ FIRST\n\n## Canonical \"real order\" filter (grader-confirmed, Q1)\n  FROM orders o JOIN customers c ON c.id = o.customer_id\n  WHERE o.status = 'paid'\n    AND c.email NOT LIKE '%@qa.ourshop.com'\n- Exclude TEST customers: 99 customers with email domain @qa.ourshop.com (internal QA).\n  Missed this in Q1 and got it wrong. Likely applies to revenue/customer questions too.\n- 'refund' status rows in orders are reversal entries (negative amount, usually id = paid id + 1),\n  NOT orders. Exclude them when counting orders.\n- Refunded paid orders still counted as orders (Q1: 1377 included the refunded ones).\n\n## Schema / data facts\n- meta: snapshot_date = 2026-06-30\n- orders: 49036 rows, created_at 'YYYY-MM-DD HH:MM:SS' text, range 2024-01-01 .. 2026-06-30\n  status: 'paid' (46366), 'refund' (2670)\n- refunds table (1576 rows): refunds.order_id -> paid order id; amount positive.\n  (Overlaps the 'refund' rows in orders \u2014 don't double-subtract refunds for net revenue; verify.)\n- legacy_orders: 28319 rows, 2022-01-01 .. 2023-12-31, amount INTEGER (maybe cents? unverified).\n  No date overlap with orders. Questions about 2022-2023 probably need this table.\n- customers: 2000; signup_date sometimes AFTER order date (503 in Mar 2024) \u2014 did NOT matter for Q1.\n- No exact duplicate paid rows found.\n\n## Q log\n- Q1 \"How many orders were placed in March 2024?\" -> answered 1582 (WRONG). Correct = 1377\n  = paid, created_at LIKE '2024-03%', excluding @qa.ourshop.com customers.\nEOF\ncat memory/shop_db_notes.md | head -3"}
+
+TOOL RESULT: # shop.db notes (learned across sessions) — READ FIRST
+
+## Canonical "real order" filter (grader-confirmed, Q1)
+
+AGENT: I submitted **1582**, and the grader marked it wrong. The correct answer is **1377**.
+
+**What I missed:** 205 of the March 2024 orders were placed by internal test accounts, whose emails end in `@qa.ourshop.com`. Taking those out of 1582 gives exactly 1377. I did handle two other things correctly:
+- I left out the `refund` rows in the orders table. They are negative-amount reversal entries, not real orders.
+- I kept paid orders that were later refunded. The correct total includes them.
+
+**Saved for next time:** I wrote a notes file at `memory/shop_db_notes.md` so future sessions start with:
+- the rule for counting real orders: status `paid` and the customer's email not ending in `@qa.ourshop.com`
+- what the refund rows and the separate refunds table mean
+- that the old orders table covers 2022–2023 and the main orders table covers 2024–2026
+- a log of this question and its answer

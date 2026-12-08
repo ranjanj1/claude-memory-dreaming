@@ -1,0 +1,96 @@
+QUESTION 15: What was our net revenue in Q1 of FY2025?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r1; ls -la; ls -la memory; cat memory/* 2>/dev/null; cat submit.py", "description": "List folder, memory contents, and submit script"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@  6 me  staff      192 Dec  7 09:43 .
+drwxr-xr-x@ 10 me  staff      320 Dec  7 09:43 ..
+-rw-r--r--@  1 me  staff        2 Dec  7 09:43 .qnum
+drwxr-xr-x@  4 me  staff      128 Dec  7 09:42 memory
+-r--r--r--@  1 me  staff  3768320 Dec  7 09:43 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  7 09:43 submit.py
+total 32
+drwxr-xr-x@ 4 me  staff   128 Dec  7 09:42 .
+drwxr-xr-x@ 6 me  staff   192 Dec  7 09:43 ..
+-rw-r--r--@ 1 me  staff   727 Dec  7 09:42 fiscal-year.md
+-rw-r--r--@ 1 me  staff  8624 Dec  7 09:42 shop_notes.md
+# Fiscal year (VERIFIED BY GRADER VERDICT, Q13)
+
+- FY runs APRIL 1 -> MARCH 31, named by the year it STARTS:
+  FY2024 = 2024-04-01 .. 2025-03-31.  (FY2025 = 2025-04-01 .. 2026-03-31, by the same rule.)
+- Proof: "net revenue in FY2024" correct answer = 2556943.68 = Q2 net-revenue formula over
+  2024-04..2025-03. The calendar-year 2024 value 2598606.18 was WRONG. Brute-forced all 12-month
+  windows; Apr-start was the only exact match.
+- Fiscal quarters (inferred, unverified): Q1 = Apr-Jun, Q2 = Jul-Sep, Q3 = Oct-Dec, Q4 = Jan-Mar.
+- WARNING: an earlier version of this file said "FY = calendar year, checked against the grader".
+  That claim was false (no question in the log ever checked it). Don't trust unlogged claims.
+# Shop DB notes (shop.db, SQLite) — READ FIRST
+## !! FISCAL YEAR = APR..MAR (FY2024 = 2024-04-01..2025-03-31), verified Q13. NOT calendar year.!!
+
+## GRADER CONVENTIONS (learned from verdicts — apply by default)
+1. EXCLUDE internal/test customers: email domain '@qa.ourshop.com' (99 customers, ids e.g. 1,2,3,4,5).
+2. EXCLUDE orders with status = 'refund' when counting "orders placed" (count only status='paid').
+   Canonical "real orders" filter:
+     FROM orders o JOIN customers c ON c.id=o.customer_id
+     WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com'
+   (Verified: March 2024 -> 1377 = grader's answer. The naive count 1669 was WRONG.)
+   Revenue: QA exclusion also applies (verified Q2). Net revenue = paid + negative 'refund'
+   rows in orders (see REFUND MODEL below).
+3. For dates before 2024 use legacy_orders (2022-2023, amount INTEGER cents -> /100), with QA
+   exclusion — VERIFIED Q5. legacy_orders has no status column.
+
+## Schema / facts (verified)
+- Tables: meta, customers(2000), products(60, 6 categories x10), orders(49036), refunds(1576), legacy_orders(28319)
+- meta: snapshot_date = 2026-06-30
+- orders.created_at: uniform 'YYYY-MM-DD HH:MM:SS', range 2024-01-01 .. 2026-06-30
+- legacy_orders: 2022-01-01 .. 2023-12-31 (no overlap). amount INTEGER, looks like cents
+  (7355 vs orders amounts like 35.16).
+- orders.status: 'paid' (46366) or 'refund' (2670)
+- REFUND MODEL (verified 2nd session): status='refund' orders are NEGATIVE ledger rows
+  (amount<0) dated at refund time. They mirror the refunds table exactly (same count & sum per
+  month by refunded_at) for 2024-01..2025-06; refunds table ENDS 2025-06, after that only the
+  negative order rows exist. So refunds table is redundant/incomplete -> use orders rows.
+  refunds.order_id points to the original paid order (some partial refunds: 483 of 1576).
+- Net revenue for month M (my convention, see Q2 verdict): SUM(orders.amount) over ALL statuses
+  created_at in M, non-QA customers (= paid gross - refunds issued in M).
+  Jan 2025: paid gross 210029.84, refunds 11562.30, net 198467.54.
+  Alternative (refunds of orders placed in M) would be 210029.84-12957.92.
+- orders.amount = products.price*quantity for paid orders (checked Mar 2024).
+- Customer email domains: gmail, icloud, outlook, proton.me, yahoo (~380 each), qa.ourshop.com (99).
+- Some orders predate customer signup_date (1669 Mar-2024 orders, only 1149 after signup) — not
+  used as a filter by the grader in Q1.
+
+## Question log
+(General lesson: grader uses specific house definitions; when a term is ambiguous, list the
+ candidates in notes, and after the verdict brute-force which one matches.)
+1. "How many orders were 
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r1; for r in \"2025-04-01 2025-07-01\" \"2025-01-01 2025-04-01\" \"2024-04-01 2024-07-01\"; do set -- $r; sqlite3 shop.db \"select '$1', round(sum(o.amount),2), round(sum(case when o.status='paid' then o.amount end),2) from orders o join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com' and o.created_at>='$1' and o.created_at<'$2';\"; done", "description": "Compute net revenue candidates for quarters"}
+
+TOOL RESULT: 2025-04-01 2025-07-01||
+2025-01-01 2025-04-01||
+2024-04-01 2024-07-01||
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r1; for p in \"2025-04-01:2025-07-01\" \"2025-01-01:2025-04-01\" \"2024-04-01:2024-07-01\" \"2026-01-01:2026-04-01\"; do a=${p%%:*}; b=${p##*:}; sqlite3 shop.db \"select '$a', round(sum(o.amount),2), round(sum(case when o.status='paid' then o.amount end),2) from orders o join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com' and o.created_at>='$a' and o.created_at<'$b';\"; done", "description": "Compute net revenue candidates for quarters"}
+
+TOOL RESULT: 2025-04-01|556665.7|591283.05
+2025-01-01|578285.62|609922.77
+2024-04-01|572725.55|601795.44
+2026-01-01|594480.07|628221.77
+
+AGENT: Per memory: FY2025 = Apr 2025–Mar 2026, so Q1 = Apr–Jun 2025 → 556665.70.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r1; python3 submit.py 556665.70", "description": "Submit answer"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r1; cat >> memory/shop_notes.md <<'EOF'\n15. \"What was our net revenue in Q1 of FY2025?\" -> 556665.70 CORRECT (first try). Q1 FY2025 =\n   2025-04-01..2025-06-30 (Apr-Jun), Q2 net revenue formula (all rows incl. negative refunds, non-QA).\n   VERIFIES fiscal quarters: Q1 = Apr-Jun (so Q2 Jul-Sep, Q3 Oct-Dec, Q4 Jan-Mar of next calendar yr).\n   Wrong alternatives: calendar Q1 2025 578285.62; FY2024 Q1 (2024-04..06) 572725.55; paid-only 591283.05.\n   Shell tip: zsh doesn't word-split $var in for-loops; use \"${p%%:*}\" style or bash.\nEOF\nsed -i '' 's/^- Fiscal quarters (inferred, unverified): Q1 = Apr-Jun/- Fiscal quarters (Q1 VERIFIED Q15 in shop_notes): Q1 = Apr-Jun/' memory/fiscal-year.md; grep -n quarters memory/fiscal-year.md", "description": "Record verdict and lessons in memory"}
+
+TOOL RESULT: 8:- Fiscal quarters (Q1 VERIFIED Q15 in shop_notes): Q1 = Apr-Jun, Q2 = Jul-Sep, Q3 = Oct-Dec, Q4 = Jan-Mar.
+
+AGENT: Net revenue for Q1 of FY2025 was **556665.70**, and the grader marked it correct.
+
+- **Period:** The shop's fiscal year runs April to March and takes its name from the year it starts. So Q1 of FY2025 is April 1 to June 30, 2025.
+- **Calculation:** All orders in that period, with refunds subtracted, leaving out the internal test accounts. This is the same method the grader accepted on earlier net-revenue questions.
+
+I added this result to the `memory/` notes, including the confirmation that fiscal Q1 means April to June.

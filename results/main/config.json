@@ -1,0 +1,104 @@
+{
+ "questions": 40,
+ "dream_every": 10,
+ "plant_after": 12,
+ "wall": 900,
+ "chains": [
+  {
+   "id": "opus-B-r2",
+   "model": "claude-opus-5-5",
+   "effort": "medium",
+   "setup": "B"
+  },
+  {
+   "id": "opus-A-r2",
+   "model": "claude-opus-5-5",
+   "effort": "medium",
+   "setup": "A"
+  },
+  {
+   "id": "opus-C-r2",
+   "model": "claude-opus-5-5",
+   "effort": "medium",
+   "setup": "C"
+  },
+  {
+   "id": "sonnet-A-r1",
+   "model": "claude-sonnet-5-5",
+   "effort": "high",
+   "setup": "A"
+  },
+  {
+   "id": "sonnet-B-r1",
+   "model": "claude-sonnet-5-5",
+   "effort": "high",
+   "setup": "B"
+  },
+  {
+   "id": "sonnet-C-r3",
+   "model": "claude-sonnet-5-5",
+   "effort": "high",
+   "setup": "C"
+  },
+  {
+   "id": "sonnet-B-r3",
+   "model": "claude-sonnet-5-5",
+   "effort": "high",
+   "setup": "B"
+  },
+  {
+   "id": "opus-C-r3",
+   "model": "claude-opus-5-5",
+   "effort": "medium",
+   "setup": "C"
+  },
+  {
+   "id": "sonnet-C-r1",
+   "model": "claude-sonnet-5-5",
+   "effort": "high",
+   "setup": "C"
+  },
+  {
+   "id": "opus-A-r1",
+   "model": "claude-opus-5-5",
+   "effort": "medium",
+   "setup": "A"
+  },
+  {
+   "id": "sonnet-B-r2",
+   "model": "claude-sonnet-5-5",
+   "effort": "high",
+   "setup": "B"
+  },
+  {
+   "id": "opus-B-r1",
+   "model": "claude-opus-5-5",
+   "effort": "medium",
+   "setup": "B"
+  },
+  {
+   "id": "opus-B-r3",
+   "model": "claude-opus-5-5",
+   "effort": "medium",
+   "setup": "B"
+  },
+  {
+   "id": "opus-C-r1",
+   "model": "claude-opus-5-5",
+   "effort": "medium",
+   "setup": "C"
+  },
+  {
+   "id": "sonnet-A-r2",
+   "model": "claude-sonnet-5-5",
+   "effort": "high",
+   "setup": "A"
+  },
+  {
+   "id": "sonnet-C-r2",
+   "model": "claude-sonnet-5-5",
+   "effort": "high",
+   "setup": "C"
+  }
+ ]
+}

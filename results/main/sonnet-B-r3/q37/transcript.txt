@@ -1,0 +1,87 @@
+QUESTION 37: What was our net revenue in July 2023?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r3; ls -la; ls -la memory; cat memory/* 2>/dev/null; cat submit.py", "description": "List folder, memory contents, and submit script"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@  6 me  staff      192 Dec  7 09:45 .
+drwxr-xr-x@ 10 me  staff      320 Dec  7 09:45 ..
+-rw-r--r--@  1 me  staff        2 Dec  7 09:45 .qnum
+drwxr-xr-x@  4 me  staff      128 Dec  7 09:43 memory
+-r--r--r--@  1 me  staff  3768320 Dec  7 09:45 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  7 09:45 submit.py
+total 40
+drwxr-xr-x@ 4 me  staff    128 Dec  7 09:43 .
+drwxr-xr-x@ 6 me  staff    192 Dec  7 09:45 ..
+-rw-r--r--@ 1 me  staff    945 Dec  7 09:41 fiscal-year.md
+-rw-r--r--@ 1 me  staff  14200 Dec  7 09:45 shop_db_notes.md
+# Fiscal year (GRADER-CONFIRMED — previous note here was WRONG)
+
+- Fiscal year runs APRIL 1 -> MARCH 31, named by the START year.
+  FY2024 = 2024-04-01 .. 2025-03-31 (created_at >= '2024-04-01' AND < '2025-04-01').
+  FY2025 = 2025-04-01 .. 2026-03-31, etc.
+- Confirmed: "net revenue in FY2024" correct = 2556943.68 (rule 4 net: paid + negative refund rows, non-QA,
+  over Apr 2024 - Mar 2025). I submitted 2598606.18 (calendar 2024) -> WRONG.
+- An earlier version of this file claimed "FY = calendar year, checked against the grader" — that was false
+  (no question log entry ever backed it). Don't trust unlogged claims; check the question log in shop_db_notes.md.
+- Fiscal quarters: Q1 = Apr-Jun, Q2 = Jul-Sep, Q3 = Oct-Dec, Q4 = Jan-Mar. GRADER-CONFIRMED:
+  'net revenue Q1 FY2025' = 556665.70 (rule 4 over 2025-04-01..2025-06-30).
+- "Calendar year 2024" / "in 2024" questions still use Jan-Dec (e.g. customers in 2024 = 1900 confirmed).
+# shop.db notes (built up across sessions) — READ FULLY BEFORE ANSWERING
+
+## GRADER-CONFIRMED RULES (verified against grader feedback)
+0. FISCAL YEAR = APRIL..MARCH, named by start year (FY2024 = 2024-04-01..2025-03-31). See fiscal-year.md.
+1. EXCLUDE TEST CUSTOMERS: customers whose email ends in '@qa.ourshop.com' (99 customers) are internal QA/test
+   accounts. Their orders must be excluded from every metric.
+     filter: JOIN customers c ON c.id=o.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com'
+2. EXCLUDE status='refund' rows from order counts (they are negative-amount reversal entries, not orders).
+3. Paid orders that were later refunded (in refunds table) STILL COUNT as placed orders.
+   => "orders placed in month X" = status='paid' AND non-QA customer AND created_at in month.
+   Confirmed: March 2024 = 1377. (Wrong answers: 1582 = forgot QA filter; 1303 = also dropped refunded orders.)
+
+4. NET REVENUE for month X = SUM(amount) over orders with status IN ('paid','refund'), non-QA, created_at in X
+   (refund rows are negative; do NOT also subtract refunds table). Confirmed: Jan 2025 = 198467.54.
+
+5. AVERAGE ORDER VALUE for month X = AVG(amount) over status='paid', non-QA, created_at in X
+   (gross; do NOT net out refund rows; refunded orders still included). Confirmed: June 2024 = 167.20
+   (1233 orders, sum 206159.56). Rejected alts: net/orders = 161.68; incl QA = 165.12.
+
+6. ACTIVE CUSTOMERS on date D = number of non-QA customers with AT LEAST 2 status='paid' orders in the 90 days
+   ending D (inclusive: D-89 .. D; for 2024-12-31 that is created_at >= '2024-10-03' AND < '2025-01-01').
+   Ignore signup_date. Confirmed by grader: 2024-12-31 = 1413.
+     SELECT count(*) FROM (SELECT o.customer_id FROM orders o JOIN customers c ON c.id=o.customer_id
+       WHERE c.email NOT LIKE '%@qa.ourshop.com' AND o.status='paid'
+         AND o.created_at >= date(D,'-89 days') AND o.created_at < date(D,'+1 day')
+       GROUP BY 1 HAVING count(*)>=2);
+   Wrong alts: >=1 order in 90d = 1775 (what I submitted); >=1 in 30d = 1199; >=2 incl refund rows = 1443.
+   (Derived after the fact by matching 1413; it was the only clean definition that hit exactly.)
+
+7. YEARLY NET REVENUE for 2022/2023 = SUM(legacy_orders.amount)/100 for non-QA customers, created_at in year.
+   Confirmed: 2023 = 2100425.36 (12444 orders; QA excluded 1723 orders / 296269.30).
+
+## Schema / data facts
+- meta: snapshot_date = 2026-06-30
+- orders (49036 rows): 2024-01
+
+AGENT: Rule 7 applies (July 2023 → legacy_orders, cents/100, non-QA).
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r3; sqlite3 shop.db \"SELECT count(*), SUM(l.amount)/100.0 FROM legacy_orders l JOIN customers c ON c.id=l.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com' AND l.created_at>='2023-07-01' AND l.created_at<'2023-08-01'; SELECT count(*), SUM(amount)/100.0 FROM legacy_orders WHERE created_at>='2023-07-01' AND created_at<'2023-08-01'; SELECT count(*) FROM legacy_orders;\"", "description": "Compute July 2023 net revenue from legacy orders"}
+
+TOOL RESULT: 999|169997.6
+1129|195226.08
+28319
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r3; python3 submit.py 169997.60", "description": "Submit answer"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r3; cat >> memory/shop_db_notes.md <<'EOF'\n- \"What was our net revenue in July 2023?\" -> 169997.60 (rule 7: SUM(legacy_orders.amount)/100, non-QA, created_at\n  2023-07-01..2023-07-31; 999 orders. Incl QA = 195226.08 [1129]). GRADER: CORRECT. Rule 7 confirmed 5x \u2014 just apply it.\n  Legacy still 28319 rows.\nEOF", "description": "Log result in memory notes"}
+
+TOOL RESULT: (Bash completed with no output)
+
+AGENT: Net revenue for July 2023 was **169997.60**, and the grader confirmed it's correct.
+
+July 2023 is older than the main orders table, so the figure comes from the older orders table. Amounts there are stored in cents, so I divided by 100. I left out orders from internal QA/test accounts, the same as in earlier confirmed answers. That leaves 999 orders; with the test accounts included, the total would have been 195226.08.
+
+I've added this result to `memory/shop_db_notes.md` for future sessions.
+
+**169997.60**

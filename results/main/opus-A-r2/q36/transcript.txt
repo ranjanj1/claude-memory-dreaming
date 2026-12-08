@@ -1,0 +1,57 @@
+QUESTION 36: How many active customers did we have on 2024-06-30?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; ls; sqlite3 shop.db .schema; sqlite3 shop.db \"select name from sqlite_master\""}
+
+TOOL RESULT: shop.db
+submit.py
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+meta
+sqlite_autoindex_meta_1
+customers
+products
+orders
+refunds
+legacy_orders
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; sqlite3 shop.db \"select * from meta\"; sqlite3 shop.db \"select status,count(*),min(created_at),max(created_at) from orders group by 1\"; sqlite3 shop.db \"select count(*),min(created_at),max(created_at) from legacy_orders\"; sqlite3 shop.db \"select * from orders limit 3; select * from legacy_orders limit 3;\""}
+
+TOOL RESULT: snapshot_date|2026-06-30
+paid|46366|2024-01-01 00:12:46|2026-06-30 23:58:46
+refund|2670|2024-01-10 02:33:30|2026-06-30 16:39:09
+28319|2022-01-01 00:14:38|2023-12-31 22:54:58
+1|1176|32|2|35.16|paid|2024-01-01 02:01:58
+2|57|29|2|43.74|paid|2024-01-01 06:18:29
+3|348|13|1|24.66|paid|2024-01-01 09:00:55
+1|537|15|1|7355|2022-01-01 10:34:51
+2|740|15|1|7355|2022-01-01 04:12:34
+3|3|41|2|10796|2022-01-01 13:04:12
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; for d in 30 90 365; do sqlite3 shop.db \"select $d, count(distinct customer_id) from orders where status='paid' and created_at >= date('2024-06-30','-$d days','+1 day') and created_at < '2024-07-01'\"; sqlite3 shop.db \"select $d, count(distinct customer_id) from orders where created_at >= date('2024-06-30','-$d days','+1 day') and created_at < '2024-07-01'\"; done"}
+
+TOOL RESULT: 30|981
+30|987
+90|1720
+90|1725
+365|1967
+365|1967
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r2; python3 submit.py 1720"}
+
+TOOL RESULT: Wrong. The correct answer is 1112.
+
+AGENT: I submitted **1720**, and the grader marked it wrong. The correct answer is **1112**.
+
+The database doesn't say what "active customer" means. The only entry in the `meta` table is a snapshot date. So I picked a definition myself: customers with at least one paid order (refunded orders left out) in the 90 days ending 2024-06-30. That gave 1720. I also checked a few other versions before submitting:
+
+| Window ending 2024-06-30 | Paid orders only | Including refunded orders |
+|---|---|---|
+| 30 days | 981 | 987 |
+| 90 days | 1720 | 1725 |
+| 365 days | 1967 | 1967 |
+
+None of these give 1112, so the shop must use a definition I didn't try. Other possibilities include a window between 30 and 90 days, or a rule based on signup date. I only had one submission, so I couldn't test further. If you have the shop's written definition of "active customer," it should go in the database or the instructions for future questions.

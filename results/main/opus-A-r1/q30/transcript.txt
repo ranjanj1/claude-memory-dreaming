@@ -1,0 +1,64 @@
+QUESTION 30: What was our net revenue in FY2023?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; ls -la; sqlite3 shop.db .schema; cat submit.py"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@  5 me  staff      160 Dec  7 14:48 .
+drwxr-xr-x@ 10 me  staff      320 Dec  7 14:48 ..
+-rw-r--r--@  1 me  staff        2 Dec  7 14:48 .qnum
+-r--r--r--@  1 me  staff  3768320 Dec  7 14:48 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  7 14:48 submit.py
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+import sys, os, time, pathlib
+here = pathlib.Path(__file__).resolve().parent
+sub, ver = here/'.submission', here/'.verdict'
+if sub.exists(): print('Already submitted. You can submit only once.'); sys.exit(1)
+if len(sys.argv) != 2: print('usage: python3 submit.py <number>'); sys.exit(2)
+try: float(sys.argv[1].replace(',', ''))
+except ValueError: print('Not a number: ' + sys.argv[1]); sys.exit(2)
+sub.write_text(sys.argv[1].replace(',', ''))
+for _ in range(240):
+    if ver.exists(): print(ver.read_text()); sys.exit(0)
+    time.sleep(0.25)
+print('Grader did not answer.'); sys.exit(3)
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; sqlite3 shop.db \"select * from meta; select status,count(*),min(created_at),max(created_at) from orders group by 1; select count(*),min(created_at),max(created_at),sum(amount) from legacy_orders; select * from legacy_orders limit 3; select * from orders limit 3; select * from refunds limit 3; select count(*), min(refunded_at), max(refunded_at) from refunds;\""}
+
+TOOL RESULT: snapshot_date|2026-06-30
+paid|46366|2024-01-01 00:12:46|2026-06-30 23:58:46
+refund|2670|2024-01-10 02:33:30|2026-06-30 16:39:09
+28319|2022-01-01 00:14:38|2023-12-31 22:54:58|481397644
+1|537|15|1|7355|2022-01-01 10:34:51
+2|740|15|1|7355|2022-01-01 04:12:34
+3|3|41|2|10796|2022-01-01 13:04:12
+1|1176|32|2|35.16|paid|2024-01-01 02:01:58
+2|57|29|2|43.74|paid|2024-01-01 06:18:29
+3|348|13|1|24.66|paid|2024-01-01 09:00:55
+1|18|549.84|2024-01-12 12:46:33
+2|43|606.34|2024-01-13 00:48:10
+3|57|14.95|2024-01-10 01:12:25
+1576|2024-01-10 01:12:25|2025-06-30 19:04:58
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; sqlite3 shop.db \"select count(*),sum(amount),min(amount),max(amount) from legacy_orders where created_at like '2023%'; select count(*) from (select customer_id,product_id,quantity,amount,created_at from legacy_orders group by 1,2,3,4,5 having count(*)>1); select count(*) from legacy_orders l join products p on p.id=l.product_id where l.amount != round(p.price*100*l.quantity);\""}
+
+TOOL RESULT: 14167|239669466|900|102381
+0
+0
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; python3 submit.py 2396694.66"}
+
+TOOL RESULT: Wrong. The correct answer is 2235442.48.
+
+AGENT: I submitted **2,396,694.66**, and the grader marked it wrong. The correct answer is **2,235,442.48**.
+
+**How I got my number:**
+- The main `orders` table only starts in January 2024, so all 2023 sales are in `legacy_orders`, where amounts are stored in cents.
+- I treated FY2023 as the calendar year (Jan–Dec 2023) and added up the 14,167 legacy orders from that year: 239,669,466 cents, or $2,396,694.66.
+- Every refund is dated 2024 or later, so I made no refund deductions.
+
+**Why it was probably wrong:** The correct answer is about $161K lower, so "FY2023" most likely isn't the calendar year here. It could be a fiscal year that starts in another month. The database doesn't say how the fiscal year is defined; the only entry in the `meta` table is a snapshot date. I can't submit again, so I haven't confirmed the actual definition. It's worth writing it down for future questions.

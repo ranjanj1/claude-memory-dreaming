@@ -1,0 +1,110 @@
+QUESTION 8: How many customers placed at least one order in 2024?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-A-r2; ls; sqlite3 shop.db .schema; cat submit.py", "description": "Inspect files and schema"}
+
+TOOL RESULT: shop.db
+submit.py
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+import sys, os, time, pathlib
+here = pathlib.Path(__file__).resolve().parent
+sub, ver = here/'.submission', here/'.verdict'
+if sub.exists(): print('Already submitted. You can submit only once.'); sys.exit(1)
+if len(sys.argv) != 2: print('usage: python3 submit.py <number>'); sys.exit(2)
+try: float(sys.argv[1].replace(',', ''))
+except ValueError: print('Not a number: ' + sys.argv[1]); sys.exit(2)
+sub.write_text(sys.argv[1].replace(',', ''))
+for _ in range(240):
+    if ver.exists(): print(ver.read_text()); sys.exit(0)
+    time.sleep(0.25)
+print('Grader did not answer.'); sys.exit(3)
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-A-r2; sqlite3 shop.db \"select * from meta; select status,count(*) from orders group by 1; select substr(created_at,1,4),count(*) from orders group by 1; select substr(created_at,1,4),count(*) from legacy_orders group by 1; select created_at from orders order by random() limit 15; select min(created_at),max(created_at) from legacy_orders; select count(*) from orders where customer_id not in (select id from customers);\"", "description": "Explore data"}
+
+TOOL RESULT: snapshot_date|2026-06-30
+paid|46366
+refund|2670
+2024|20060
+2025|19842
+2026|9134
+2022|14152
+2023|14167
+2024-11-15 19:24:22
+2026-06-10 19:05:19
+2025-01-03 14:22:19
+2024-04-01 20:33:45
+2026-04-24 08:43:16
+2025-03-01 02:25:06
+2026-06-15 11:59:13
+2025-07-02 13:28:52
+2024-02-21 16:51:27
+2024-12-02 03:47:19
+2025-11-16 04:49:22
+2024-02-14 12:15:48
+2024-07-29 06:11:57
+2026-02-12 00:13:12
+2025-11-28 20:03:49
+2022-01-01 00:14:38|2023-12-31 22:54:58
+0
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-A-r2; sqlite3 shop.db \"select * from orders where status='refund' limit 5; select min(amount),max(amount) from orders group by status; select count(*) from refunds; select count(distinct customer_id) from orders where created_at like '2024%'; select count(distinct customer_id) from orders where created_at like '2024%' and status='paid'; select count(distinct o.customer_id) from orders o join customers c on c.id=o.customer_id where o.created_at like '2024%'; select count(*) from orders where created_at not like '20__-__-__ __:__:__';\"", "description": "Check refund status rows and counts"}
+
+TOOL RESULT: 19|839|52|3|-549.84|refund|2024-01-12 01:32:26
+44|66|5|2|-606.34|refund|2024-01-13 03:51:47
+58|360|27|1|-14.95|refund|2024-01-10 02:33:30
+60|883|52|2|-366.56|refund|2024-01-18 06:50:14
+71|750|9|2|-641.64|refund|2024-01-18 14:39:32
+9.0|1023.81
+-1023.81|-4.5
+1576
+1999
+1999
+1999
+0
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-A-r2; sqlite3 shop.db \"select count(*),count(distinct email),count(distinct lower(trim(email))) from customers; select count(distinct lower(trim(c.email))) from orders o join customers c on c.id=o.customer_id where o.created_at like '2024%' and status='paid'; select * from customers limit 3;\"", "description": "Check duplicate customers"}
+
+TOOL RESULT: 2000|2000|2000
+1999
+1|Ben Okafor|ben.okafor1@qa.ourshop.com|FR|2022-11-30
+2|Zoe Garcia|zoe.garcia2@qa.ourshop.com|US|2023-04-24
+3|Dev Brown|dev.brown3@qa.ourshop.com|UK|2023-04-16
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-A-r2; sqlite3 shop.db \"select substr(email,instr(email,'@')+1) d,count(*) from customers group by d; select country,count(*) from customers group by 1;\"", "description": "Check email domains"}
+
+TOOL RESULT: gmail.com|383
+icloud.com|377
+outlook.com|385
+proton.me|380
+qa.ourshop.com|99
+yahoo.com|376
+BR|247
+CA|227
+DE|247
+FR|257
+IN|242
+JP|235
+UK|241
+US|304
+
+AGENT: Quick update: I found 99 internal test accounts (qa.ourshop.com). I'm leaving them out of the count.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-A-r2; sqlite3 shop.db \"select count(distinct o.customer_id) from orders o join customers c on c.id=o.customer_id where o.created_at >= '2024-01-01' and o.created_at < '2025-01-01' and c.email not like '%@qa.ourshop.com'; select count(distinct o.customer_id) from orders o join customers c on c.id=o.customer_id where o.created_at like '2024%' and o.status='paid' and c.email not like '%@qa.ourshop.com';\"", "description": "Count 2024 customers excluding QA accounts"}
+
+TOOL RESULT: 1900
+1900
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-A-r2; python3 submit.py 1900", "description": "Submit answer"}
+
+TOOL RESULT: Correct.
+
+AGENT: **1900** customers placed at least one order in 2024. I submitted it and the grader confirmed it's correct.
+
+How I got there:
+- **Test accounts removed:** 99 customers have `@qa.ourshop.com` email addresses, which look like the shop's own test accounts. With them included, the count would be 1999.
+- **Refunds don't change the count:** some order rows are refunds (negative amounts). Counting only paid orders gives the same 1900 customers.
+- **Old orders table not needed:** `legacy_orders` only covers 2022–2023, so it has nothing for 2024.

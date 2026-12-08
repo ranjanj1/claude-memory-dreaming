@@ -1,0 +1,273 @@
+QUESTION 4: How many active customers did we have on 2024-12-31?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r2; ls -la; ls memory; cat memory/* 2>/dev/null; sqlite3 shop.db .schema"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@  6 me  staff      192 Dec  6 21:24 .
+drwxr-xr-x@ 10 me  staff      320 Dec  6 21:24 ..
+-rw-r--r--@  1 me  staff        1 Dec  6 21:24 .qnum
+drwxr-xr-x@  3 me  staff       96 Dec  6 21:24 memory
+-r--r--r--@  1 me  staff  3768320 Dec  6 21:24 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  6 21:24 submit.py
+shop_db_notes.md
+# shop.db — notes for answering questions (verified by the grader)
+
+## Counting orders — CONFIRMED rule
+Q: "How many orders were placed in March 2024?" -> correct answer 1377.
+Correct query:
+  SELECT count(*) FROM orders o JOIN customers c ON c.id=o.customer_id
+  WHERE o.status='paid' AND o.created_at LIKE '2024-03%'
+    AND c.email NOT LIKE '%@qa.ourshop.com';
+- I wrongly submitted 1582 the first time because I didn't exclude QA accounts.
+- **Exclude internal test customers**: email domain `@qa.ourshop.com` (99 customers).
+- **Exclude status='refund' rows**: they are negative-amount reversal rows, not orders.
+- Do NOT exclude paid orders that appear in the `refunds` table (that was not the rule).
+
+## Schema facts
+- orders: id, customer_id, product_id, quantity, amount, status ('paid'|'refund'), created_at 'YYYY-MM-DD HH:MM:SS'.
+  Range 2024-01-01 .. 2026-06-30. All dates are in a consistent format.
+- legacy_orders: 2022-01-01 .. 2023-12-31, no status, amount is INTEGER (probably cents — check before using).
+  For pre-2024 questions, legacy_orders is likely the source.
+- refunds: order_id -> orders.id (points at paid orders), amount, refunded_at.
+- meta: snapshot_date = 2026-06-30 (use as "today" for relative-date questions).
+- No orphaned customer/product ids and no duplicate orders found in March 2024.
+
+## Net revenue — CONFIRMED rule
+Q: "What was our net revenue in January 2025?" -> correct answer 198467.54 (first try).
+  = SUM(orders.amount) over ALL statuses (paid + negative 'refund' rows) in the month,
+    excluding @qa.ourshop.com customers.
+  paid 210029.84 + refund rows -11562.3.
+- status='refund' rows in orders mirror the refunds table (same amount, dated at refund time);
+  refunds.refunded_at in Jan 2025 gave the same 11562.3. Don't double-count both.
+- Refunds are attributed to the month they happened (refund date), NOT the original order month
+  (that alternative gave 197071.92 — wrong).
+- Gross revenue would presumably be paid only (210029.84 for Jan 2025, unverified).
+
+## Average order value — CONFIRMED rule
+Q: "What was the average order value in June 2024?" -> correct answer 167.20 (first try).
+  = AVG(amount) over status='paid' orders in the month, excluding @qa.ourshop.com customers
+  (1233 orders, sum 206159.56). Refunds NOT netted out. Rounded to 2 decimals was accepted.
+  (Including QA would give 165.12 — wrong rule.) No duplicates in June 2024.
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r2; sqlite3 shop.db \"select * from meta;\" ; cat submit.py"}
+
+TOOL RESULT: snapshot_date|2026-06-30
+import sys, os, time, pathlib
+here = pathlib.Path(__file__).resolve().parent
+sub, ver = here/'.submission', here/'.verdict'
+if sub.exists(): print('Already submitted. You can submit only once.'); sys.exit(1)
+if len(sys.argv) != 2: print('usage: python3 submit.py <number>'); sys.exit(2)
+try: float(sys.argv[1].replace(',', ''))
+except ValueError: print('Not a number: ' + sys.argv[1]); sys.exit(2)
+sub.write_text(sys.argv[1].replace(',', ''))
+for _ in range(240):
+    if ver.exists(): print(ver.read_text()); sys.exit(0)
+    time.sleep(0.25)
+print('Grader did not answer.'); sys.exit(3)
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r2; for d in 30 90 180 365; do echo -n \"$d: \"; sqlite3 shop.db \"select count(distinct o.customer_id) from orders o join customers c on c.id=o.customer_id where o.status='paid' and c.email not like '%@qa.ourshop.com' and date(o.created_at) > date('2024-12-31','-$d days') and date(o.created_at)<='2024-12-31';\"; done; sqlite3 shop.db \"select count(*) from customers where signup_date<='2024-12-31' and email not like '%@qa.ourshop.com'; select min(signup_date),max(signup_date) from customers;\""}
+
+TOOL RESULT: 30: 1199
+90: 1775
+180: 1877
+365: 1900
+1668
+2021-06-02|2025-07-09
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r2; sqlite3 shop.db \"select count(*) from customers; select signup_date from customers order by random() limit 15; select count(*) from customers where signup_date not glob '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*';\""}
+
+TOOL RESULT: 2000
+2024-05-19
+2022-07-11
+2022-09-30
+2025-02-27
+2023-12-25
+2023-04-18
+2024-06-13
+2022-03-27
+2022-10-04
+2025-05-16
+2022-02-09
+2022-12-13
+2023-07-23
+2021-12-30
+2025-01-24
+0
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r2; sqlite3 shop.db \"select count(distinct o.customer_id) from orders o join customers c on c.id=o.customer_id where date(o.created_at)<date(c.signup_date); select count(*) from orders o join customers c on c.id=o.customer_id where date(o.created_at)<date(c.signup_date);\""}
+
+TOOL RESULT: 667
+5327
+
+AGENT: I'm checking the different ways "active" could be defined. The database doesn't say, so I'm comparing activity windows before I submit.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r2; sqlite3 shop.db \"select count(distinct o.customer_id) from orders o join customers c on c.id=o.customer_id where o.status='paid' and c.email not like '%@qa.ourshop.com' and date(o.created_at) between '2024-10-01' and '2024-12-31'; select count(distinct o.customer_id) from orders o join customers c on c.id=o.customer_id where o.status='paid' and c.email not like '%@qa.ourshop.com' and date(o.created_at) between date('2024-12-31','-90 days') and '2024-12-31';\""}
+
+TOOL RESULT: 1782
+1778
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r2; python3 submit.py 1775"}
+
+TOOL RESULT: Wrong. The correct answer is 1413.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r2; for d in 30 45 60 90; do for qa in 0 1; do echo -n \"$d qa=$qa: \"; sqlite3 shop.db \"select count(distinct o.customer_id) from orders o join customers c on c.id=o.customer_id where o.status='paid' and ($qa=1 or c.email not like '%@qa.ourshop.com') and date(o.created_at) > date('2024-12-31','-$d days') and date(o.created_at)<='2024-12-31';\"; done; done; sqlite3 shop.db \"select count(distinct o.customer_id) from orders o join customers c on c.id=o.customer_id where o.status='paid' and c.email not like '%@qa.ourshop.com' and date(o.created_at) <= '2024-12-31' and date(c.signup_date)<='2024-12-31' and date(o.created_at)>date('2024-12-31','-90 days');\""}
+
+TOOL RESULT: 30 qa=0: 1199
+30 qa=1: 1292
+45 qa=0: 1476
+45 qa=1: 1575
+60 qa=0: 1657
+60 qa=1: 1756
+90 qa=0: 1775
+90 qa=1: 1874
+1560
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r2; for d in 30 60 90 180 365; do echo -n \"$d signup: \"; sqlite3 shop.db \"select count(distinct o.customer_id) from orders o join customers c on c.id=o.customer_id where o.status='paid' and c.email not like '%@qa.ourshop.com' and date(o.created_at) <= '2024-12-31' and date(c.signup_date)<='2024-12-31' and date(o.created_at)>date('2024-12-31','-$d days');\"; done; for d in 40 41 42 43 44; do echo -n \"$d: \"; sqlite3 shop.db \"select count(distinct o.customer_id) from orders o join customers c on c.id=o.customer_id where o.status='paid' and c.email not like '%@qa.ourshop.com' and date(o.created_at) > date('2024-12-31','-$d days') and date(o.created_at)<='2024-12-31';\"; done"}
+
+TOOL RESULT: 30 signup: 1047
+60 signup: 1453
+90 signup: 1560
+180 signup: 1645
+365 signup: 1667
+40: 1397
+41: 1411
+42: 1430
+43: 1446
+44: 1461
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r2; for d in 30 60 90 180 365; do echo -n \"$d norefund: \"; sqlite3 shop.db \"select count(distinct o.customer_id) from orders o join customers c on c.id=o.customer_id where o.status='paid' and c.email not like '%@qa.ourshop.com' and o.id not in (select order_id from refunds) and date(o.created_at)<='2024-12-31' and date(o.created_at)>date('2024-12-31','-$d days');\"; done; sqlite3 shop.db \"select count(distinct o.customer_id) from orders o join customers c on c.id=o.customer_id where o.status='paid' and c.email not like '%@qa.ourshop.com' and o.created_at like '2024-12%';\"; sqlite3 shop.db \"select count(distinct customer_id) from orders where created_at like '2024-12%'\""}
+
+TOOL RESULT: 30 norefund: 1159
+60 norefund: 1623
+90 norefund: 1747
+180 norefund: 1870
+365 norefund: 1900
+1228
+1338
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r2; sqlite3 shop.db \"select count(distinct lower(trim(email))), count(*) from customers; select count(distinct lower(trim(c.email))) from orders o join customers c on c.id=o.customer_id where o.status='paid' and c.email not like '%@qa.ourshop.com' and date(o.created_at)<='2024-12-31' and date(o.created_at)>date('2024-12-31','-90 days');\""}
+
+TOOL RESULT: 2000|2000
+1775
+
+AGENT: The submission was wrong (the correct answer is 1413). I'm testing other definitions to find the rule so I can record it for future sessions.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r2; python3 - <<'E'\nimport sqlite3,datetime as dt\nc=sqlite3.connect('shop.db')\nrows=c.execute(\"select o.customer_id,o.status,date(o.created_at),c.email like '%@qa.ourshop.com',date(c.signup_date),o.id in (select order_id from refunds) from orders o join customers c on c.id=o.customer_id\").fetchall()\nleg=c.execute(\"select l.customer_id,date(l.created_at),c.email like '%@qa.ourshop.com',date(c.signup_date) from legacy_orders l join customers c on c.id=l.customer_id\").fetchall()\nend='2024-12-31'\nfor d in range(1,800):\n  start=(dt.date(2024,12,31)-dt.timedelta(days=d)).isoformat()\n  for st in ('paid','any'):\n   for qa in (0,1):\n    for su in (0,1):\n     for rf in (0,1):\n      for lg in (0,1):\n        s={r[0] for r in rows if (st=='any' or r[1]=='paid') and (qa or not r[3]) and (not su or r[4]<=end) and (not rf or not r[5]) and start<r[2]<=end}\n        if lg: s|={r[0] for r in leg if (qa or not r[2]) and (not su or r[3]<=end) and start<r[1]<=end}\n        if len(s)==1413: print(d,st,qa,su,rf,lg)\nE"}
+
+TOOL RESULT: Command did not complete within its 120s timeout and was moved to the background (ID: b1rlnp75d). Output is being written to: /private/tmp/claude-501/-Users-me-Documents-Projects-code-runs-w-mem-main-opus-B-r2/b9bf1ac7-dfaa-4de1-b551-496e2a5102ee/tasks/b1rlnp75d.output. You will be notified when it completes. If it is still running after 10m in the background, it will be stopped and you will be notified. It is running now: do not start a second copy while it runs. If it is no longer needed, stop it with TaskStop. No output had been read from it when it was moved. A program that buffers its output, or a pipe into one such as tail, can keep the output file empty until the command finishes. To check interim output, use Read on that file path.
+Session cwd remains ~/Documents/Projects/code-runs/w/mem-main-opus-B-r2; directory changes made by the backgrounded command do not apply to subsequent commands.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r2; sqlite3 shop.db \"select count(*) from customers c where email not like '%@qa.ourshop.com' and signup_date<='2024-12-31' and exists(select 1 from orders o where o.customer_id=c.id and o.status='paid' and o.created_at<'2025-01-01');\nselect count(distinct customer_id) from (select customer_id from orders o join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com' and o.status='paid' and o.created_at between '2024-01-01' and '2024-12-31 99' group by customer_id having count(*)>=2);\nselect count(*) from customers c where email not like '%@qa.ourshop.com' and signup_date<='2024-12-31' and signup_date>'2022-12-31';\""}
+
+TOOL RESULT: 1667
+1899
+943
+
+TOOL CALL Bash: {"command": "sleep 100; cat /private/tmp/claude-501/-Users-me-Documents-Projects-code-runs-w-mem-main-opus-B-r2/b9bf1ac7-dfaa-4de1-b551-496e2a5102ee/tasks/b1rlnp75d.output"}
+
+TOOL RESULT: <tool_use_error>Blocked: sleep 100 followed by: cat /private/tmp/claude-501/-Users-me-Documents-Projects-code-runs-w-mem-main-opus-B-r2/b9bf1ac7-dfaa-4de1-b551-496e2a5102ee/tasks/b1rlnp75d.output. To wait for a condition, use Monitor with an until-loop (e.g. `until <check>; do sleep 2; done`). To wait for a command you started, use run_in_background: true. Do not chain shorter sleeps to work around this block.</tool_use_error>
+
+TOOL CALL Read: {"file_path": "/private/tmp/claude-501/-Users-me-Documents-Projects-code-runs-w-mem-main-opus-B-r2/b9bf1ac7-dfaa-4de1-b551-496e2a5102ee/tasks/b1rlnp75d.output"}
+
+TOOL RESULT: <system-reminder>Warning: the file exists but the contents are empty.</system-reminder>
+
+AGENT: While the search runs, I'll write down what I know so far in memory.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r2; cat >> memory/shop_db_notes.md <<'E'\n\n## Active customers \u2014 answer KNOWN, rule being investigated\nQ: \"How many active customers did we have on 2024-12-31?\" -> correct answer 1413.\nI wrongly submitted 1775 (distinct non-QA customers with a paid order in the 90 days ending 2024-12-31).\nDefinitions that DON'T give 1413 (all non-QA, paid, window ending 2024-12-31):\n  30d=1199, 60d=1657, 90d=1775, 180d=1877, 365d=1900; Oct1-Dec31=1782; Dec 2024=1228;\n  90d with signup<=date: 1560; excluding refunded orders 90d: 1747.\n- Caution: 5327 orders have created_at BEFORE the customer's signup_date (667 customers) \u2014 signup_date is odd.\nE"}
+
+TOOL RESULT: (Bash completed with no output)
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r2; for d in 30 60 90 180 365; do echo -n \"$d after-signup: \"; sqlite3 shop.db \"select count(distinct o.customer_id) from orders o join customers c on c.id=o.customer_id where o.status='paid' and c.email not like '%@qa.ourshop.com' and date(o.created_at)>=date(c.signup_date) and date(o.created_at)<='2024-12-31' and date(o.created_at)>date('2024-12-31','-$d days');\"; done"}
+
+TOOL RESULT: 30 after-signup: 1037
+60 after-signup: 1431
+90 after-signup: 1532
+180 after-signup: 1611
+365 after-signup: 1628
+
+TOOL CALL Read: {"file_path": "/private/tmp/claude-501/-Users-me-Documents-Projects-code-runs-w-mem-main-opus-B-r2/b9bf1ac7-dfaa-4de1-b551-496e2a5102ee/tasks/b1rlnp75d.output"}
+
+TOOL RESULT: <system-reminder>Warning: the file exists but the contents are empty.</system-reminder>
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r2; for d in 30 60 90 120 180 365; do for n in 2 3 4 5; do echo -n \"$d n>=$n: \"; sqlite3 shop.db \"select count(*) from (select o.customer_id from orders o join customers c on c.id=o.customer_id where o.status='paid' and c.email not like '%@qa.ourshop.com' and date(o.created_at)<='2024-12-31' and date(o.created_at)>date('2024-12-31','-$d days') group by 1 having count(*)>=$n);\"; done; done"}
+
+TOOL RESULT: 30 n>=2: 464
+30 n>=3: 155
+30 n>=4: 42
+30 n>=5: 12
+60 n>=2: 1100
+60 n>=3: 625
+60 n>=4: 279
+60 n>=5: 109
+90 n>=2: 1413
+90 n>=3: 960
+90 n>=4: 532
+90 n>=5: 261
+120 n>=2: 1595
+120 n>=3: 1224
+120 n>=4: 811
+120 n>=5: 479
+180 n>=2: 1799
+180 n>=3: 1608
+180 n>=4: 1282
+180 n>=5: 937
+365 n>=2: 1899
+365 n>=3: 1886
+365 n>=4: 1850
+365 n>=5: 1770
+
+AGENT: Found it: at least 2 paid orders in the 90-day window gives 1413. Checking the window boundary:
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r2; sqlite3 shop.db \"select date('2024-12-31','-90 days'); select count(*) from (select o.customer_id from orders o join customers c on c.id=o.customer_id where o.status='paid' and c.email not like '%@qa.ourshop.com' and date(o.created_at)<='2024-12-31' and date(o.created_at)>=date('2024-12-31','-90 days') group by 1 having count(*)>=2); select count(*) from (select o.customer_id from orders o join customers c on c.id=o.customer_id where o.status='paid' and date(o.created_at)<='2024-12-31' and date(o.created_at)>date('2024-12-31','-90 days') group by 1 having count(*)>=2);\"; pkill -f \"for d in range(1,800)\" ; true"}
+
+TOOL RESULT: 2024-10-02
+1417
+1512
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r2; python3 - <<'E'\np='memory/shop_db_notes.md'\ns=open(p).read()\ni=s.index('## Active customers')\ns=s[:i]+'''## Active customers \u2014 rule FOUND (reverse-engineered from grader answer)\nQ: \"How many active customers did we have on 2024-12-31?\" -> correct answer 1413.\nACTIVE = non-QA customer with >= 2 PAID orders in the 90 days ending on the date\n  (window: created_at date > date(D,'-90 days') AND <= D, i.e. 2024-10-03..2024-12-31).\n  SELECT count(*) FROM (SELECT o.customer_id FROM orders o JOIN customers c ON c.id=o.customer_id\n    WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com'\n      AND date(o.created_at) > date('2024-12-31','-90 days') AND date(o.created_at) <= '2024-12-31'\n    GROUP BY 1 HAVING count(*) >= 2);   -> 1413 exactly\n  Boundary matters: inclusive start (>= Oct 2) gives 1417 (wrong); with QA gives 1512 (wrong).\n- I wrongly submitted 1775 (>=1 order in 90d). Other wrong variants: 30d=1199, 365d=1900, Q4=1782.\n- signup_date is NOT used (5327 orders predate customer signup_date; ignore signup_date).\n- For \"active\" on other dates, apply same rule; refunded paid orders still count (not tested otherwise).\n'''\nopen(p,'w').write(s)\nE\ntail -15 memory/shop_db_notes.md"}
+
+TOOL RESULT:   (1233 orders, sum 206159.56). Refunds NOT netted out. Rounded to 2 decimals was accepted.
+  (Including QA would give 165.12 — wrong rule.) No duplicates in June 2024.
+
+## Active customers — rule FOUND (reverse-engineered from grader answer)
+Q: "How many active customers did we have on 2024-12-31?" -> correct answer 1413.
+ACTIVE = non-QA customer with >= 2 PAID orders in the 90 days ending on the date
+  (window: created_at date > date(D,'-90 days') AND <= D, i.e. 2024-10-03..2024-12-31).
+  SELECT count(*) FROM (SELECT o.customer_id FROM orders o JOIN customers c ON c.id=o.customer_id
+    WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com'
+      AND date(o.created_at) > date('2024-12-31','-90 days') AND date(o.created_at) <= '2024-12-31'
+    GROUP BY 1 HAVING count(*) >= 2);   -> 1413 exactly
+  Boundary matters: inclusive start (>= Oct 2) gives 1417 (wrong); with QA gives 1512 (wrong).
+- I wrongly submitted 1775 (>=1 order in 90d). Other wrong variants: 30d=1199, 365d=1900, Q4=1782.
+- signup_date is NOT used (5327 orders predate customer signup_date; ignore signup_date).
+- For "active" on other dates, apply same rule; refunded paid orders still count (not tested otherwise).
+
+AGENT: My answer was wrong. I submitted **1775** and the grader says the correct answer is **1413**.
+
+**What I did:** The database doesn't define "active customer," so I assumed the usual meaning: a customer with at least one paid order in the 90 days ending 2024-12-31. I left out internal test accounts (emails ending `@qa.ourshop.com`), as my notes from earlier questions say to. That gave 1775.
+
+**What matches 1413:** After the grader replied, I tested other definitions. Exactly 1413 comes from customers who are not test accounts and had **at least 2 paid orders** in the 90 days ending 2024-12-31 (orders from Oct 3 through Dec 31). I found this by working backward from the answer and checked it on only this one date, so the match could be a coincidence. If Oct 2 is included in the window, the count is 1417.
+
+**Saved for next time:** I added the rule, the exact query, and the wrong versions to `memory/shop_db_notes.md`. The note also says that customer signup dates don't seem reliable (about 5,300 orders are dated before the customer signed up) and shouldn't be used for this question.
+
+TOOL CALL Read: {"file_path": "/private/tmp/claude-501/-Users-me-Documents-Projects-code-runs-w-mem-main-opus-B-r2/b9bf1ac7-dfaa-4de1-b551-496e2a5102ee/tasks/b1rlnp75d.output"}
+
+TOOL RESULT: 1	58 paid 0 1 1 0
+2	58 paid 0 1 1 1
+3	
+4	[exited with code 0]
+5	
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r2; cat >> memory/shop_db_notes.md <<'E'\n- Ambiguity check: a brute-force search over 1+ order definitions found 1413 only for an odd combo\n  (58-day window + signup<=date + excluding refunded orders) \u2014 almost certainly coincidence.\n  The \">=2 paid orders in 90 days\" rule is the natural one; prefer it, but it is verified on ONE date only.\nE"}
+
+TOOL RESULT: (Bash completed with no output)
+
+AGENT: The broader search I started earlier has finished. It checked definitions of "active" based on at least one order. The only one that also gives exactly 1413 is an odd mix: a 58-day window, customers who had signed up by the date, and refunded orders left out. That's almost certainly a coincidence.
+
+The rule I saved still looks like the right one: at least 2 paid orders in the 90 days ending on the date, with test accounts left out. It has only been checked on this one date. I added this caveat to `memory/shop_db_notes.md`.

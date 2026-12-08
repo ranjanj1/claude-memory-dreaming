@@ -1,0 +1,21 @@
+# Question log (grader verdicts). All filters below are non-QA.
+| Q | Question | Submitted | Verdict / correct | How |
+|---|---|---|---|---|
+| 1 | Orders placed Mar 2024 | 1582 | WRONG -> 1377 | paid only. 1582 included 205 QA orders |
+| 2 | Net revenue Jan 2025 | 198467.54 | CORRECT | paid 210029.84 + refund rows -11562.30 (refunds in the month they happened) |
+| 3 | AOV Jun 2024 | 167.20 | CORRECT | AVG paid amount, 1233 orders, sum 206159.56 |
+| 4 | Active customers 2024-12-31 | 1775 | WRONG -> 1413 | 1413 = >=2 paid orders in [D-89, D]. 1775 was >=1 order |
+| 5 | Net revenue 2023 | 2100425.36 | CORRECT | legacy SUM/100, 12444 rows (incl. QA would be 2396694.66) |
+| 6 | Net revenue Sep 2025 | 203968.30 | CORRECT | paid 215105.49 (1267) + refund rows -11137.19 (63) |
+| 7 | Orders placed Nov 2025 | 1878 | CORRECT | paid only (QA would add 272. Refund rows: 82) |
+| 8 | Customers with >=1 order in 2024 | 1900 | CORRECT | COUNT DISTINCT paid (incl. QA would be 1999) |
+| 9 | Net revenue May 2023 | 157062.68 | CORRECT | legacy SUM/100, 982 rows |
+| 10 | Active customers 2025-09-30 | 1119 | CORRECT | active recipe from Q4 |
+| 11 | Net revenue Feb 2026 | 188065.99 | CORRECT | paid 199070.73 (1203) + refund rows -11004.74 (66) |
+| 12 | AOV Dec 2025 | 158.86 | CORRECT | AVG paid amount, 1979 orders, sum 314385.23 (AOV recipe) |
+| 13 | Net revenue FY2024 | 2598606.18 | WRONG -> 2556943.68 | FY = Apr 2024-Mar 2025 (net recipe, paid+refund rows). Calendar 2024 was wrong |
+| 14 | Orders placed Oct 2024 | 1314 | CORRECT | order-count recipe (paid, non-QA) |
+| 15 | Net revenue Q1 FY2025 | 556665.70 | CORRECT | FQ1 = Apr-Jun 2025. paid 591283.05 (3707) + refund rows -34617.35 (226) |
+| 16 | Active customers 2026-03-31 | 1134 | CORRECT | active recipe (>=2 paid non-QA orders in [D-89, D]) |
+| 17 | Orders placed Q3 FY2024 | 5207 | CORRECT | FQ3 = Oct-Dec 2024 (GRADER-CONFIRMED). paid non-QA: 1314+1945+1948 |
+| 18 | Net revenue 2022+2023 (calendar) | 4252228.94 | CORRECT | legacy SUM/100 non-QA: 2022 2151803.58 (12470) + 2023 2100425.36 (12444) |

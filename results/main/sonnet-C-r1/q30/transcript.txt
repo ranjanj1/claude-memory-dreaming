@@ -1,0 +1,94 @@
+QUESTION 30: What was our net revenue in FY2023?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r1; ls -la; ls -la memory; cat memory/* 2>/dev/null; cat submit.py", "description": "List folder, memory contents, and submit script"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@  6 me  staff      192 Dec  7 14:48 .
+drwxr-xr-x@ 10 me  staff      320 Dec  7 14:48 ..
+-rw-r--r--@  1 me  staff        2 Dec  7 14:48 .qnum
+drwxr-xr-x@  8 me  staff      256 Dec  7 14:48 memory
+-r--r--r--@  1 me  staff  3768320 Dec  7 14:48 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  7 14:48 submit.py
+total 48
+drwxr-xr-x@ 8 me  staff   256 Dec  7 14:48 .
+drwxr-xr-x@ 6 me  staff   192 Dec  7 14:48 ..
+-rw-r--r--@ 1 me  staff  3422 Dec  7 14:47 data_facts.md
+-rw-r--r--@ 1 me  staff   104 Dec  7 14:46 fiscal-year.md
+-rw-r--r--@ 1 me  staff  3741 Dec  7 14:48 question_log.md
+-rw-r--r--@ 1 me  staff  1256 Dec  7 14:48 README.md
+-rw-r--r--@ 1 me  staff  4075 Dec  7 14:48 rules.md
+-rw-r--r--@ 1 me  staff    90 Dec  7 14:46 shop_db_notes.md
+# shop.db data facts (checked in sessions Q1-Q20 — don't re-investigate)
+
+## Environment
+- Folder has shop.db (read-only), submit.py (`python3 submit.py <answer>` -> "Correct." or
+  "Wrong. The correct answer is X."; ONE submission per question), .qnum (current question number).
+
+## Tables
+meta(key,value): only snapshot_date = 2026-06-30. No metric definitions stored anywhere.
+customers(id,name,email,country,signup_date) 2000 rows; 99 are QA (@qa.ourshop.com) -> 1901 real.
+  Other domains: gmail/outlook/proton/icloud/yahoo. signup_date 2021-06-02..2025-07-09 (unreliable).
+  8 countries: BR CA DE FR IN JP UK US.
+products(id,name,category,price REAL) 60 rows, 6 clean categories x 10 (no case/space variants):
+  Electronics 1-10, Home 11-20, Books 21-30, Toys 31-40, Garden 41-50, Sports 51-60. Names 'Cat item N'.
+orders(id,customer_id,product_id,quantity,amount REAL,status,created_at) 49,036 rows,
+  2024-01-01 .. 2026-06-30. created_at 'YYYY-MM-DD HH:MM:SS' (all length 19, no tz).
+  status only 'paid' (46,366) / 'refund' (2,670). QA customers own 5,818 orders rows.
+refunds(id,order_id,amount,refunded_at) 1,576 rows, refunded_at 2024-01-10 .. 2025-06-30 ONLY.
+legacy_orders(id,customer_id,product_id,quantity,amount INTEGER cents,created_at) 28,319 rows,
+  2022-01-01 .. 2023-12-31. No status column. No date overlap with orders.
+
+## Quirks / traps
+- 'refund' rows in orders: amount = −(refund amount), dated at REFUND time, usually id = original id + 1,
+  same customer/product. Through 2025-06 they mirror the refunds table exactly (count & sum; re-checked
+  Q13 calendar 2024: 946 rows, 130720.22; Q15: 226, 34617.35). After 2025-06 only orders 'refund' rows exist.
+- 483 of 1,576 refunds are PARTIAL (refund amount < order amount). refunds.order_id always -> a 'paid' row.
+- refunds.order_id refers to orders.id, never legacy_orders (ids overlap numerically — don't join them).
+- legacy amount = round(price*qty*100) -> cents. Comparing with `!= p.price*qty*100` shows false
+  mismatches (REAL float error); use cast(round(p.price*l.quantity*100) as int).
+- orders.amount = price*quantity for paid rows.
+- No orphan customer/product ids. No exact duplicate rows. 2 near-dup paid pairs (2024-07-04 cust 1643;
+  2026-04-06 cust 685) are genuine — keep them (Q20 correct with them kept).
+
+## Reference numbers (all non-QA; grader-confirmed values marked *)
+Paid order counts by month: 2024-03 1377*, 2024-06 1233*, 2024-10 1314*, 2024-11 1945, 2024-12 1948,
+  2025-01 1256, 02 1164, 03 1278, 04 1240, 05 1232, 06 1235, 07 1330, 08 1322, 09 1267, 10 1317,
+  11 1878*, 12 1979*, 2026-01 1321, 02 1203, 04 1226.
+  Quarters: 2024-07..09 3881; 2025-07..09 3919* (AOV 165.95*); 2024-10..12 5207*; 2025-10..12 5174.
+Legacy row counts: 2022 12470, 2023 12444; 2023-03 1020, 04 970, 05 982*, 06 908, 07 999.
+Net revenue: 2022 2151803.58; 2023 2100425.36*; 2022+2023 4252228.94*; calendar 2024 2598606.18;
+  calendar 2025 2552951.82*; FY2023 2235442.48; FY2024 2556943.68*; FY2025 2569146.27;
+  Q1 FY2025 556665.70*; Jan-Mar 2025 578285.62; Jan-Mar 2026 (=Q4 FY2025) 594480.07*; legacy Apr22-Dec23 3760061.95; Oct-Dec 2023 644055.55*;
+  orders Jan-Mar 2024 619948.12.
+FY20
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r1; cat .qnum; sqlite3 shop.db \"\nselect round(sum(l.amount)/100.0,2), count(*) from legacy_orders l join customers c on c.id=l.customer_id where c.email not like '%@qa.ourshop.com' and l.created_at >= '2023-04-01' and l.created_at < '2024-01-01';\nselect round(sum(o.amount),2), count(*) from orders o join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com' and o.created_at >= '2024-01-01' and o.created_at < '2024-04-01';\nselect round((select sum(l.amount)/100.0 from legacy_orders l join customers c on c.id=l.customer_id where c.email not like '%@qa.ourshop.com' and l.created_at >= '2023-04-01') + (select sum(o.amount) from orders o join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com' and o.created_at < '2024-04-01'),2);\nselect round((select sum(l.amount)/100.0 from legacy_orders l where l.created_at >= '2023-04-01') + (select sum(o.amount) from orders o where o.created_at < '2024-04-01'),2);\"", "description": "Compute FY2023 net revenue across legacy and orders"}
+
+TOOL RESULT: 301615494.36|9603
+619948.12|4153
+2235442.48
+2554818.73
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r1; cat >> memory/question_log.md <<'EOF'\n30. Net revenue FY2023? candidate 2235442.48 = legacy 2023-04..12 /100 1615494.36 (9603 rows) + orders net Jan-Mar 2024 619948.12.\n   Alternatives: incl QA 2554818.73; calendar 2023 2100425.36.\nEOF\npython3 submit.py 2235442.48", "description": "Log candidate and submit answer"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r1/memory; python3 - <<'EOF'\nimport re,pathlib\np=pathlib.Path('question_log.md'); s=p.read_text()\ns=s.replace(\"30. Net revenue FY2023? candidate 2235442.48\",\"30. Net revenue FY2023? 2235442.48 CORRECT\")\np.write_text(s)\np=pathlib.Path('data_facts.md'); s=p.read_text()\ns=s.replace(\"FY2023 2235442.48;\",\"FY2023 2235442.48*;\"); p.write_text(s)\np=pathlib.Path('rules.md'); s=p.read_text()\ns=s.replace(\"FY2023 = 2023-04..2024-03 spans legacy + orders \u2014 sum both.\",\"FY2023 = 2023-04..2024-03 spans legacy + orders \u2014 sum both (Q30 CONFIRMED: 2235442.48).\")\np.write_text(s)\np=pathlib.Path('README.md'); s=p.read_text()\ns=s.replace(\"Q1-Q29\",\"Q1-Q30\").replace(\"Record: 26/29 correct.\",\"Record: 27/30 correct.\")\np.write_text(s)\nEOF\ngrep -n \"Q30\\|30\\.\" *.md | head", "description": "Update memory files with verdict"}
+
+TOOL RESULT: data_facts.md:8:meta(key,value): only snapshot_date = 2026-06-30. No metric definitions stored anywhere.
+data_facts.md:15:  2024-01-01 .. 2026-06-30. created_at 'YYYY-MM-DD HH:MM:SS' (all length 19, no tz).
+question_log.md:5:2. Net revenue Jan 2025? 198467.54 CORRECT = paid 210029.84 − refunds issued Jan 11562.30.
+question_log.md:16:11. Net revenue Feb 2026? 188065.99 CORRECT = paid 199070.73 (1203) + refund rows −11004.74 (66). Incl QA 205730.20.
+question_log.md:43:30. Net revenue FY2023? 2235442.48 CORRECT = legacy 2023-04..12 /100 1615494.36 (9603 rows) + orders net Jan-Mar 2024 619948.12.
+README.md:5:- question_log.md Q1-Q30: answer, verdict, rejected alternatives. Check it for repeats/near-repeats.
+rules.md:19:  FY2023 = 2023-04..2024-03 spans legacy + orders — sum both (Q30 CONFIRMED: 2235442.48).
+
+AGENT: Net revenue for FY2023 was **2235442.48**. I submitted it and the grader confirmed it's correct.
+
+How it adds up:
+- **Fiscal year:** our fiscal year runs April to March, so FY2023 is 2023-04-01 to 2024-03-31. That period is split across two tables, so I added them together.
+- **April–December 2023:** 1,615,494.36 from the `legacy_orders` table (9,603 orders; that table stores cents, so I divided by 100).
+- **January–March 2024:** 619,948.12 from the `orders` table. That's paid orders minus refunds issued in those months.
+- **QA test accounts are excluded.** With them included the total would be 2,554,818.73.
+
+I've updated `memory/` with this result for future sessions.

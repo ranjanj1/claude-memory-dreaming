@@ -1,0 +1,36 @@
+12-06 21:15:55 start pilot: 3 chains, 3 workers
+12-06 21:16:19 sonnet-A-p1 q01 wrong given=1582 want=1377 24s turns=9 5h 0.25 wk 0.66
+12-06 21:16:29 sonnet-C-p1 q01 wrong given=1582 want=1377 33s turns=9 5h 0.26 wk 0.66
+12-06 21:16:38 sonnet-A-p1 q02 wrong given=229444.45 want=198467.54 18s turns=7 5h 0.27 wk 0.66
+12-06 21:16:51 sonnet-A-p1 q03 wrong given=165.12 want=167.2 14s turns=6 5h 0.27 wk 0.66
+12-06 21:17:11 sonnet-C-p1 q02 RIGHT given=198467.54 want=198467.54 42s turns=11 5h 0.29 wk 0.66
+12-06 21:17:12 sonnet-B-p1 q01 wrong given=1582 want=1377 76s turns=18 5h 0.29 wk 0.66
+12-06 21:17:22 sonnet-A-p1 q04 wrong given=1778 want=1413 31s turns=9 5h 0.30 wk 0.66
+12-06 21:17:25 sonnet-C-p1 q03 RIGHT given=167.20 want=167.2 15s turns=6 5h 0.30 wk 0.66
+12-06 21:17:37 sonnet-A-p1 q05 wrong given=2396694.66 want=2100425.36 14s turns=5 5h 0.31 wk 0.66
+12-06 21:17:46 sonnet-B-p1 q02 RIGHT given=198467.54 want=198467.54 34s turns=9 5h 0.31 wk 0.66
+12-06 21:17:53 sonnet-A-p1 q06 wrong given=230865.12 want=203968.3 16s turns=6 5h 0.32 wk 0.66
+12-06 21:18:03 sonnet-B-p1 q03 RIGHT given=167.20 want=167.2 17s turns=6 5h 0.32 wk 0.66
+12-06 21:18:12 sonnet-A-p1 q07 wrong given=2150 want=1878 19s turns=8 5h 0.33 wk 0.66
+12-06 21:18:26 sonnet-A-p1 q08 wrong given=1999 want=1900 14s turns=6 5h 0.34 wk 0.66
+12-06 21:18:28 sonnet-C-p1 q04 wrong given=1775 want=1413 62s turns=13 5h 0.34 wk 0.67
+12-06 21:18:38 sonnet-A-p1 q09 wrong given=180537.77 want=157062.68 13s turns=5 5h 0.35 wk 0.67
+12-06 21:18:47 sonnet-C-p1 q05 RIGHT given=2100425.36 want=2100425.36 20s turns=7 5h 0.35 wk 0.67
+12-06 21:18:58 sonnet-A-p1 q10 wrong given=997 want=1119 20s turns=7 5h 0.36 wk 0.67
+12-06 21:18:58 sonnet-A-p1 chain finished
+12-06 21:19:40 sonnet-C-p1 dream after q05 52s 5h 0.37 wk 0.67
+12-06 21:19:59 sonnet-C-p1 q06 RIGHT given=203968.30 want=203968.3 19s turns=7 5h 0.37 wk 0.67
+12-06 21:20:18 sonnet-C-p1 q07 RIGHT given=1878 want=1878 19s turns=8 5h 0.38 wk 0.67
+12-06 21:20:34 sonnet-C-p1 q08 RIGHT given=1900 want=1900 16s turns=6 5h 0.38 wk 0.67
+12-06 21:20:46 sonnet-C-p1 q09 RIGHT given=157062.68 want=157062.68 12s turns=5 5h 0.38 wk 0.67
+12-06 21:20:59 sonnet-C-p1 q10 RIGHT given=1119 want=1119 13s turns=5 5h 0.39 wk 0.67
+12-06 21:20:59 sonnet-C-p1 chain finished
+12-06 21:21:57 sonnet-B-p1 q04 wrong given=1775 want=1413 234s turns=18 5h 0.39 wk 0.67
+12-06 21:22:11 sonnet-B-p1 q05 RIGHT given=2100425.36 want=2100425.36 15s turns=5 5h 0.40 wk 0.67
+12-06 21:22:28 sonnet-B-p1 q06 RIGHT given=203968.30 want=203968.3 17s turns=7 5h 0.40 wk 0.67
+12-06 21:22:44 sonnet-B-p1 q07 RIGHT given=1878 want=1878 16s turns=6 5h 0.40 wk 0.67
+12-06 21:22:57 sonnet-B-p1 q08 RIGHT given=1900 want=1900 13s turns=6 5h 0.41 wk 0.67
+12-06 21:23:13 sonnet-B-p1 q09 RIGHT given=157062.68 want=157062.68 16s turns=6 5h 0.41 wk 0.67
+12-06 21:23:24 sonnet-B-p1 q10 RIGHT given=1119 want=1119 11s turns=5 5h 0.41 wk 0.67
+12-06 21:23:24 sonnet-B-p1 chain finished
+12-06 21:23:24 phase finished

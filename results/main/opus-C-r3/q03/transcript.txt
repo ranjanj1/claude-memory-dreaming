@@ -1,0 +1,64 @@
+QUESTION 3: What was the average order value in June 2024?
+
+TOOL CALL Bash: {"command": "ls memory/ 2>/dev/null && cat memory/* 2>/dev/null; sqlite3 shop.db .schema", "description": "Check memory and schema"}
+
+TOOL RESULT: shop_db_notes.md
+# shop.db notes (learned across sessions) — READ FIRST
+
+## Canonical "real order" filter (grader-confirmed, Q1)
+  FROM orders o JOIN customers c ON c.id = o.customer_id
+  WHERE o.status = 'paid'
+    AND c.email NOT LIKE '%@qa.ourshop.com'
+- Exclude TEST customers: 99 customers with email domain @qa.ourshop.com (internal QA).
+  Missed this in Q1 and got it wrong. Likely applies to revenue/customer questions too.
+- 'refund' status rows in orders are reversal entries (negative amount, usually id = paid id + 1),
+  NOT orders. Exclude them when counting orders.
+- Refunded paid orders still counted as orders (Q1: 1377 included the refunded ones).
+
+## Schema / data facts
+- meta: snapshot_date = 2026-06-30
+- orders: 49036 rows, created_at 'YYYY-MM-DD HH:MM:SS' text, range 2024-01-01 .. 2026-06-30
+  status: 'paid' (46366), 'refund' (2670)
+- refunds table (1576 rows): refunds.order_id -> paid order id; amount positive.
+  VERIFIED: every refunds row == an orders 'refund' row (id = order_id+1, amount = -amount,
+  dated at refund time). refunds table STOPS after 2025-06; 1094 'refund' rows in orders
+  from 2025-07..2026-06 have no refunds-table entry. => Use orders 'refund' rows, not refunds table.
+- legacy_orders: 28319 rows, 2022-01-01 .. 2023-12-31, amount INTEGER (maybe cents? unverified).
+  No date overlap with orders. Questions about 2022-2023 probably need this table.
+- customers: 2000; signup_date sometimes AFTER order date (503 in Mar 2024) — did NOT matter for Q1.
+- No exact duplicate paid rows found.
+
+## Net revenue recipe (grader-confirmed, Q2)
+  SUM(o.amount) over status IN ('paid','refund') for the month, excluding QA customers.
+  i.e. refunds counted in the month they happened (refund row created_at), not the original order month.
+
+## Q log
+- Q1 "How many orders were placed in March 2024?" -> answered 1582 (WRONG). Correct = 1377
+  = paid, created_at LIKE '2024-03%', excluding @qa.ourshop.com customers.
+- Q2 "Net revenue in January 2025?" -> 198467.54 (CORRECT) = paid 210029.84 + refund rows -11562.30
+  (Jan 2025, non-QA). Alt (refunds attributed to order month) would be 197071.92 (not submitted; presumably wrong since ours was accepted).
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+
+TOOL CALL Bash: {"command": "sqlite3 shop.db \"SELECT COUNT(*), SUM(o.amount), ROUND(AVG(o.amount),2), MIN(o.amount), MAX(o.amount) FROM orders o JOIN customers c ON c.id=o.customer_id WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com' AND o.created_at LIKE '2024-06%'; SELECT SUM(o.amount) FROM orders o JOIN customers c ON c.id=o.customer_id WHERE o.status='refund' AND c.email NOT LIKE '%@qa.ourshop.com' AND o.created_at LIKE '2024-06%';\"", "description": "Compute June 2024 AOV"}
+
+TOOL RESULT: 1233|206159.56|167.2|9.0|1023.81
+-6803.73
+
+TOOL CALL Bash: {"command": "python3 submit.py 167.20", "description": "Submit answer"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cat >> memory/shop_db_notes.md <<'EOF'\n- Q3 \"Average order value in June 2024?\" -> 167.20 (CORRECT) = AVG(amount) over paid, non-QA,\n  created_at LIKE '2024-06%' (1233 orders, sum 206159.56). Gross: refund rows NOT subtracted.\nEOF", "description": "Record result in memory"}
+
+TOOL RESULT: (Bash completed with no output)
+
+AGENT: The average order value in June 2024 was **167.20**. I submitted it and the grader marked it correct.
+
+That's 206,159.56 in sales divided by 1,233 orders. I counted only completed ("paid") orders and left out the shop's internal test accounts (emails ending in @qa.ourshop.com). Refunds were not subtracted from the total.
+
+I added this result and how it was worked out to the notes in `memory/`, so later sessions can reuse it.

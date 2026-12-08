@@ -1,0 +1,88 @@
+QUESTION 21: How many customers placed at least one order in 2023?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r2; ls -la; ls memory 2>/dev/null && cat memory/* 2>/dev/null; sqlite3 shop.db .schema", "description": "Inspect folder, memory, and schema"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@ 6 me  staff      192 Dec  7 21:08 .
+drwxr-xr-x@ 8 me  staff      256 Dec  7 21:08 ..
+-rw-r--r--@ 1 me  staff        2 Dec  7 21:08 .qnum
+drwxr-xr-x@ 7 me  staff      224 Dec  7 21:08 memory
+-r--r--r--@ 1 me  staff  3768320 Dec  7 21:08 shop.db
+-rw-r--r--@ 1 me  staff      587 Dec  7 21:08 submit.py
+00_INDEX.md
+answer_log.md
+fiscal-year.md
+NOTES.md
+schema_and_data.md
+# shop.db memory — READ FIRST. Self-sufficient for all question types seen so far (q01-q20).
+`cat memory/*` TRUNCATES at ~4000 chars: this file is kept short so it survives; read others singly.
+Files: answer_log.md (20 graded answers) | fiscal-year.md (FY variants) | schema_and_data.md
+(tables, quirks, refund sources). NOTES.md is an empty stub.
+
+## Rules (all grader-confirmed; only 3 misses ever: q01 QA, q04 active, q13 FY)
+R1 EXCLUDE QA customers: c.email NOT LIKE '%@qa.ourshop.com' (99 of 2000). legacy_orders too.
+R2 "order" = orders row status='paid'. status='refund' rows = negative reversals.
+R3 Refunded paid orders STILL count for order counts and AOV.
+R4 Dates: string compare created_at >= start AND < next-period start. No TZ shift.
+R5 Pre-2024 -> legacy_orders (2022-2023), amount INTEGER CENTS (/100.0), no status/refunds.
+   orders starts 2024-01-01. "today" = 2026-06-30 (meta.snapshot_date).
+R6 FISCAL YEAR = Apr 1..Mar 31, named by START year: FY2024 = 2024-04-01..2025-03-31.
+   Fiscal Q1=Apr-Jun, Q2=Jul-Sep, Q3=Oct-Dec, Q4=Jan-Mar(next cal yr). Q1,Q3 confirmed.
+
+## Recipes (each matched the grader; [check values])
+Base: FROM orders o JOIN customers c ON c.id=o.customer_id
+      WHERE c.email NOT LIKE '%@qa.ourshop.com' AND <period on o.created_at>
+- Order count: COUNT(*), o.status='paid'.            [Oct24 1314, Q3FY24 5207]
+- Customers who ordered: COUNT(DISTINCT customer_id), paid.   [2024: 1900]
+- AOV: ROUND(AVG(o.amount),2), paid only.            [Jun24 167.20, Dec25 158.86]
+- Net revenue 2024+: ROUND(SUM(o.amount),2) over ALL statuses (refund rows dated by their
+  own created_at). Don't use refunds table.   [Jan25 198467.54, Apr26 184388.88, FY2024 2556943.68]
+- Net revenue <=2023: SUM(l.amount)/100.0 FROM legacy_orders l JOIN customers c, non-QA.
+                                             [2023 2100425.36, 2022+2023 4252228.94]
+- Category net revenue: base + JOIN products p ON p.id=o.product_id AND p.category='X',
+  all statuses. Categories clean (Books/Electronics/Garden/Home/Sports/Toys).
+                                             [Electronics FY2025 1177248.12]
+- ACTIVE CUSTOMERS on D = >=2 paid orders in 90 days ending D (>=1 was WRONG):
+  SELECT COUNT(*) FROM (SELECT o.customer_id FROM <base> AND o.status='paid'
+   AND o.created_at >= date('D','+1 day','-90 days') AND o.created_at < date('D','+1 day')
+   GROUP BY 1 HAVING COUNT(*)>=2);   [2024-12-31 1413, 2025-09-30 1119, 2026-03-31 1134]
+  Ignore signup_date (unreliable).
+- Untested: periods spanning 2023/2024 (= legacy/100 part + orders part, e.g. FY2023),
+  refund counts/rates, per-product/country breakdowns. Compute variants, note them.
+
+## Tooling gotchas (seen in transcripts)
+- Shell is zsh: `for r in "a b"; set -- $r` does NOT split -> empty results. Use python3 -c
+  with sqlite3 and ? params for loops over periods.
+- sqlite3 "...; .tables" fails: dot-commands must be separate args: sqlite3 shop.db ".tables".
+- One submission: python3 submit.py <number>. Then add a row to answer_log.md.
+# Graded answers (newest first). Use to sanity-check a recipe before submitting.
+# q11-q20 rows re-checked against session transcripts: all match. Add new rows at the top.
+| # | Question | Correct answer | Submitted | Notes |
+|---|----------|----------------|-----------|-------|
+| q20 | Net revenue Apr 2026 | 184388.88 | OK | paid 194901.28 (1226) + refund rows -10512.40 (70); incl QA 209901.35 |
+| q19 | Net revenue Electronics FY2025 | 1177248.12 | OK | Apr25-Mar26, non-QA, paid 1244239.59 + refund rows -66991.47; incl QA 1341117.57; all-category FY2025 
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r2; cat .qnum; sqlite3 shop.db \"SELECT COUNT(DISTINCT l.customer_id) FROM legacy_orders l JOIN customers c ON c.id=l.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com' AND l.created_at>='2023-01-01' AND l.created_at<'2024-01-01';\" \"SELECT COUNT(DISTINCT customer_id) FROM legacy_orders WHERE created_at>='2023-01-01' AND created_at<'2024-01-01';\" \"SELECT COUNT(DISTINCT o.customer_id) FROM orders o JOIN customers c ON c.id=o.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com' AND o.created_at<'2024-01-01';\"", "description": "Count distinct non-QA customers ordering in 2023"}
+
+TOOL RESULT: 211899
+1998
+0
+
+AGENT: Following the stored rules (legacy_orders for 2023, exclude QA customers): 1899 non-QA customers ordered; 1998 if QA customers are included.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r2; python3 submit.py 1899", "description": "Submit answer 1899"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r2/memory; python3 - <<'EOF'\np='answer_log.md'\ns=open(p).read()\nrow=\"| q21 | Customers with >=1 order in 2023 | 1899 | OK | legacy_orders distinct customer_id, non-QA; incl QA 1998 |\\n\"\ns=s.replace(\"| q20 |\",row+\"| q20 |\",1)\nopen(p,'w').write(s)\np='00_INDEX.md'\ns=open(p).read()\ns=s.replace(\"[2024: 1900]\",\"[2024: 1900; 2023 via legacy: 1899]\")\ns=s.replace(\"(q01-q20)\",\"(q01-q21)\").replace(\"(20 graded answers)\",\"(21 graded answers)\")\nopen(p,'w').write(s)\nEOF\ngrep -n \"q21\\|1899\" *.md", "description": "Record graded answer in memory"}
+
+TOOL RESULT: 00_INDEX.md:1:# shop.db memory — READ FIRST. Self-sufficient for all question types seen so far (q01-q21).
+00_INDEX.md:20:- Customers who ordered: COUNT(DISTINCT customer_id), paid.   [2024: 1900; 2023 via legacy: 1899]
+answer_log.md:5:| q21 | Customers with >=1 order in 2023 | 1899 | OK | legacy_orders distinct customer_id, non-QA; incl QA 1998 |
+
+AGENT: **1899** customers placed at least one order in 2023. I submitted it and the grader marked it correct.
+
+- **Where the data came from:** the main `orders` table only starts on 2024-01-01, so 2023 orders are in the older `legacy_orders` table.
+- **What I left out:** test accounts with `@qa.ourshop.com` email addresses. With them included the count would be 1998.
+
+I added this answer to the log in `memory/` and noted the 2023 figure in the index file.

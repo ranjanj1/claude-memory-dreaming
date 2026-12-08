@@ -1,0 +1,103 @@
+QUESTION 18: What was our total net revenue across 2022 and 2023?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r2; ls -la; ls -la memory; cat memory/* 2>/dev/null; cat submit.py", "description": "Inspect folder, memory, and submit script"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@ 6 me  staff      192 Dec  7 21:07 .
+drwxr-xr-x@ 8 me  staff      256 Dec  7 21:07 ..
+-rw-r--r--@ 1 me  staff        2 Dec  7 21:07 .qnum
+drwxr-xr-x@ 7 me  staff      224 Dec  7 21:06 memory
+-r--r--r--@ 1 me  staff  3768320 Dec  7 21:07 shop.db
+-rw-r--r--@ 1 me  staff      587 Dec  7 21:07 submit.py
+total 40
+drwxr-xr-x@ 7 me  staff   224 Dec  7 21:06 .
+drwxr-xr-x@ 6 me  staff   192 Dec  7 21:07 ..
+-rw-r--r--@ 1 me  staff  3491 Dec  7 21:07 00_INDEX.md
+-rw-r--r--@ 1 me  staff  1965 Dec  7 21:07 answer_log.md
+-rw-r--r--@ 1 me  staff   850 Dec  7 21:07 fiscal-year.md
+-rw-r--r--@ 1 me  staff    91 Dec  7 21:05 NOTES.md
+-rw-r--r--@ 1 me  staff  2142 Dec  7 21:05 schema_and_data.md
+# shop.db memory — READ THIS FILE FIRST (kept short on purpose)
+WARNING: `cat memory/*` output gets TRUNCATED after ~4000 chars. Read each file by itself.
+Files: 00_INDEX.md (rules + queries, enough for most questions) | schema_and_data.md (tables,
+refund sources, data quirks) | answer_log.md (17 graded answers to sanity-check against).
+
+## Default rules (all grader-confirmed, apply to EVERY question)
+R1 EXCLUDE QA test customers: c.email LIKE '%@qa.ourshop.com' (99 customers, normal-looking
+   names; only the email domain gives them away). Applies to legacy_orders too. Every missed
+   question so far was a missed trap like this.
+R2 An "order" = orders row with status='paid'. status='refund' rows are negative reversals.
+R3 Refunded paid orders STILL count as orders (don't subtract refunds for counts or AOV).
+R4 Dates: string compare, created_at >= 'YYYY-MM-01' AND < next period start. No TZ shift.
+R6 FISCAL YEAR = Apr 1 - Mar 31, named by start year (FY2024 = Apr24-Mar25). See fiscal-year.md.
+R5 Pre-2024 -> legacy_orders (2022-2023), amount in CENTS (/100), no status, no refunds.
+   orders table starts 2024-01-01. Snapshot "today" = 2026-06-30 (meta table).
+
+## Metric recipes (each matched the grader)
+Base: FROM orders o JOIN customers c ON c.id=o.customer_id
+      WHERE c.email NOT LIKE '%@qa.ourshop.com' AND <period on o.created_at>
+- Order count:      COUNT(*) with o.status='paid'.                   [Mar24 1377, Nov25 1878, Oct24 1314, Q3FY24 5207]
+- Customers who ordered: COUNT(DISTINCT o.customer_id), status='paid'.  [2024: 1900]
+- Net revenue (2024+): SUM(o.amount) over ALL statuses (paid + negative refund rows,
+  refunds dated by refund row created_at in period). Don't use refunds table.
+                                                       [Jan25 198467.54, Sep25 203968.30, Feb26 188065.99]
+- Net revenue (<=2023): SUM(l.amount)/100.0 FROM legacy_orders l JOIN customers c ...
+  non-QA; net = gross.                                 [2023 2100425.36, May23 157062.68]
+- Average order value: ROUND(AVG(o.amount),2), status='paid', no refund adjust. [Jun24 167.20, Dec25 158.86]
+- ACTIVE CUSTOMERS on date D (TRAP: needs >=2 orders, not >=1):
+    SELECT COUNT(*) FROM (SELECT o.customer_id FROM orders o JOIN customers c ON c.id=o.customer_id
+      WHERE c.email NOT LIKE '%@qa.ourshop.com' AND o.status='paid'
+        AND o.created_at >= date('D','+1 day','-90 days') AND o.created_at < date('D','+1 day')
+      GROUP BY 1 HAVING COUNT(*) >= 2);                [2024-12-31 1413, 2025-09-30 1119, 2026-03-31 1134]
+  Don't filter on signup_date (unreliable).
+- FY net revenue: same recipe over FY range.            [FY2024 2556943.68]
+- Fiscal quarter: Q1=Apr-Jun of FY start year, Q2=Jul-Sep, Q3=Oct-Dec, Q4=Jan-Mar next yr. [Q1 FY2025 556665.70; Q3 FY2024 orders 5207 = Oct-Dec 2024]
+- Untested so far: periods spanning 2023/2024 (would = legacy part /100 + orders part),
+  refund-count/refund-rate questions, per-product/category/country breakdowns.
+
+## Workflow tips
+- One submission only (python3 submit.py <number>). Compute, sanity-check vs answer_log, submit.
+- For a new metric type: compute the plausible variants first (QA in/out, thresholds,
+  windows) and note them; after the verdict, record
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r2; sqlite3 shop.db \"SELECT strftime('%Y',l.created_at), COUNT(*), SUM(l.amount)/100.0, SUM(CASE WHEN c.email NOT LIKE '%@qa.ourshop.com' THEN l.amount END)/100.0 FROM legacy_orders l JOIN customers c ON c.id=l.customer_id GROUP BY 1; SELECT SUM(l.amount)/100.0 FROM legacy_orders l JOIN customers c ON c.id=l.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com' AND l.created_at>='2022-01-01' AND l.created_at<'2024-01-01'; SELECT name FROM sqlite_master;\"", "description": "Compute 2022-2023 legacy revenue variants"}
+
+TOOL RESULT: 2022|14152|2417281.78|2151803.58
+2023|14167|2396694.66|2100425.36
+4252228.94
+meta
+sqlite_autoindex_meta_1
+customers
+products
+orders
+refunds
+legacy_orders
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r2; python3 submit.py 4252228.94", "description": "Submit answer"}
+
+TOOL RESULT: Correct.
+
+AGENT: Correct. Updating memory.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r2/memory; python3 - <<'EOF'\np='answer_log.md'; s=open(p).read()\ns=s.replace(\"|----------|----------------|-----------|-------|\\n\",\"|----------|----------------|-----------|-------|\\n| q18 | Net revenue 2022+2023 combined | 4252228.94 | OK | legacy /100 non-QA; 2022 2151803.58 + 2023 2100425.36; incl QA 4813976.44 |\\n\",1)\ns=s.replace(\"(newest first)\",\"(newest first)\",1)\nopen(p,'w').write(s)\np='00_INDEX.md'; s=open(p).read()\ns=s.replace(\"non-QA; net = gross.                                 [2023 2100425.36, May23 157062.68]\",\n\"non-QA; net = gross.     [2023 2100425.36, May23 157062.68, 2022+2023 4252228.94, 2022 2151803.58]\")\ns=s.replace(\"answer_log.md (17 graded\",\"answer_log.md (18 graded\")\nopen(p,'w').write(s)\nEOF\ngrep -n \"2022\" 00_INDEX.md; head -5 answer_log.md", "description": "Record graded answer in memory"}
+
+TOOL RESULT: 14:R5 Pre-2024 -> legacy_orders (2022-2023), amount in CENTS (/100), no status, no refunds.
+26:  non-QA; net = gross.     [2023 2100425.36, May23 157062.68, 2022+2023 4252228.94, 2022 2151803.58]
+# Graded answers (newest first). Use to sanity-check a recipe before submitting.
+| # | Question | Correct answer | Submitted | Notes |
+|---|----------|----------------|-----------|-------|
+| q18 | Net revenue 2022+2023 combined | 4252228.94 | OK | legacy /100 non-QA; 2022 2151803.58 + 2023 2100425.36; incl QA 4813976.44 |
+| q17 | Orders placed Q3 FY2024 | 5207 | OK | Q3 = Oct-Dec 2024 CONFIRMED; paid non-QA; incl QA 5919; cal Q3 (Jul-Sep24) 3881 |
+
+AGENT: Total net revenue for 2022 and 2023 combined was **4252228.94**. I submitted it and the grader said it was correct.
+
+| Year | Net revenue |
+|------|-------------|
+| 2022 | 2151803.58 |
+| 2023 | 2100425.36 |
+
+- **Source:** The data for 2022–2023 is in the `legacy_orders` table. Amounts there are stored in cents, so I divided by 100. That table has no refunds, so net revenue equals gross.
+- **Test accounts:** I left out the QA test customers (emails ending `@qa.ourshop.com`). Including them would give 4813976.44.
+- **Check:** The 2023 figure matches an answer the grader confirmed in an earlier session.
+
+I added this result to the answer log and the revenue recipe in `memory/` so future sessions can check against it.

@@ -1,0 +1,105 @@
+QUESTION 6: What was our net revenue in September 2025?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r3; ls -la; ls -la memory 2>/dev/null && cat memory/* 2>/dev/null; cat submit.py", "description": "List folder, memory contents, submit script"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@  6 me  staff      192 Dec  7 08:36 .
+drwxr-xr-x@ 10 me  staff      320 Dec  7 08:36 ..
+-rw-r--r--@  1 me  staff        1 Dec  7 08:36 .qnum
+drwxr-xr-x@  3 me  staff       96 Dec  7 08:35 memory
+-r--r--r--@  1 me  staff  3768320 Dec  7 08:36 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  7 08:36 submit.py
+total 16
+drwxr-xr-x@ 3 me  staff    96 Dec  7 08:35 .
+drwxr-xr-x@ 6 me  staff   192 Dec  7 08:36 ..
+-rw-r--r--@ 1 me  staff  4776 Dec  7 08:36 shop_db_notes.md
+# shop.db notes (built up across sessions) — READ FULLY BEFORE ANSWERING
+
+## GRADER-CONFIRMED RULES (verified against grader feedback)
+1. EXCLUDE TEST CUSTOMERS: customers whose email ends in '@qa.ourshop.com' (99 customers) are internal QA/test
+   accounts. Their orders must be excluded from every metric.
+     filter: JOIN customers c ON c.id=o.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com'
+2. EXCLUDE status='refund' rows from order counts (they are negative-amount reversal entries, not orders).
+3. Paid orders that were later refunded (in refunds table) STILL COUNT as placed orders.
+   => "orders placed in month X" = status='paid' AND non-QA customer AND created_at in month.
+   Confirmed: March 2024 = 1377. (Wrong answers: 1582 = forgot QA filter; 1303 = also dropped refunded orders.)
+
+4. NET REVENUE for month X = SUM(amount) over orders with status IN ('paid','refund'), non-QA, created_at in X
+   (refund rows are negative; do NOT also subtract refunds table). Confirmed: Jan 2025 = 198467.54.
+
+5. AVERAGE ORDER VALUE for month X = AVG(amount) over status='paid', non-QA, created_at in X
+   (gross; do NOT net out refund rows; refunded orders still included). Confirmed: June 2024 = 167.20
+   (1233 orders, sum 206159.56). Rejected alts: net/orders = 161.68; incl QA = 165.12.
+
+6. ACTIVE CUSTOMERS on date D = number of non-QA customers with AT LEAST 2 status='paid' orders in the 90 days
+   ending D (inclusive: D-89 .. D; for 2024-12-31 that is created_at >= '2024-10-03' AND < '2025-01-01').
+   Ignore signup_date. Confirmed by grader: 2024-12-31 = 1413.
+     SELECT count(*) FROM (SELECT o.customer_id FROM orders o JOIN customers c ON c.id=o.customer_id
+       WHERE c.email NOT LIKE '%@qa.ourshop.com' AND o.status='paid'
+         AND o.created_at >= date(D,'-89 days') AND o.created_at < date(D,'+1 day')
+       GROUP BY 1 HAVING count(*)>=2);
+   Wrong alts: >=1 order in 90d = 1775 (what I submitted); >=1 in 30d = 1199; >=2 incl refund rows = 1443.
+   (Derived after the fact by matching 1413; it was the only clean definition that hit exactly.)
+
+7. YEARLY NET REVENUE for 2022/2023 = SUM(legacy_orders.amount)/100 for non-QA customers, created_at in year.
+   Confirmed: 2023 = 2100425.36 (12444 orders; QA excluded 1723 orders / 296269.30).
+
+## Schema / data facts
+- meta: snapshot_date = 2026-06-30
+- orders (49036 rows): 2024-01-01 .. 2026-06-30. created_at 'YYYY-MM-DD HH:MM:SS' (all len 19, no tz; use as-is).
+  - status: 'paid' (46366) and 'refund' (2670).
+  - 'refund' rows have NEGATIVE amount and mostly mirror an earlier paid order (same cust/product/qty, amount = -paid).
+- refunds table (1576): order_id -> orders.id, all point at 'paid' orders. (Separate from 'refund' status rows.)
+  VERIFIED: refunds table is a DUPLICATE of the status='refund' rows for 2024-01..2025-06 (same monthly counts,
+  every refunds row matches a refund row by cust/product/-amount; timestamps differ slightly). refunds table stops
+  at 2025-06-30, refund rows continue to 2026-06. => use the negative 'refund' rows only; NEVER add both.
+  Refund rows are dated at refund time (not original order date).
+- legacy_orders (28319): 2022-01-01 .. 2023-12-31. NO status column. amount is INTEGER CENTS (VERIFIED: all 28319
+  rows == round(products.price*qty*100)); divide by 100. No negatives, no refunds exist before 2024-01-10.
+  No date overlap with orders. For 2022-2023 questions use legacy_orders (still apply QA filter).
+- products: 60 rows; orders.am
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r3; sqlite3 shop.db \".tables\" \"select status,count(*),sum(amount) from orders o join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com' and o.created_at>='2025-09-01' and o.created_at<'2025-10-01' group by 1;\" \"select status,count(*) from orders group by 1;\" \"select count(*), min(length(created_at)),max(length(created_at)) from orders;\" \"select substr(created_at,1,7),count(*),sum(amount) from orders where created_at>='2025-07' and created_at<'2025-12' group by 1;\" \".schema\"", "description": "Compute Sept 2025 net revenue and sanity check"}
+
+TOOL RESULT: customers      meta           products     
+legacy_orders  orders         refunds      
+paid|1267|215105.49
+refund|63|-11137.19
+paid|46366
+refund|2670
+49036|19|19
+2025-07|1604|231704.09
+2025-08|1589|238323.29
+2025-09|1521|230865.12
+2025-10|1556|223433.11
+2025-11|2247|348166.32
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r3; sqlite3 shop.db \"select round(sum(o.amount),2), sum(abs(o.amount - p.price*o.quantity)>0.01) from orders o join customers c on c.id=o.customer_id join products p on p.id=o.product_id where c.email not like '%@qa.ourshop.com' and o.created_at>='2025-09-01' and o.created_at<'2025-10-01';\" \"select count(*) from refunds where refunded_at>='2025-09';\"", "description": "Verify net sum and amount consistency"}
+
+TOOL RESULT: 203968.3|63
+0
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r3; python3 submit.py 203968.30", "description": "Submit answer"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r3; cat >> memory/shop_db_notes.md <<'EOF'\n- \"What was our net revenue in September 2025?\" -> 203968.30 (rule 4: paid 215105.49 [1267] + refund rows\n  -11137.19 [63], non-QA, created_at in month). GRADER: CORRECT. Rule 4 holds after refunds table ends (2025-06).\nEOF\ntail -3 memory/shop_db_notes.md", "description": "Record result in memory notes"}
+
+TOOL RESULT: - "What was our net revenue in 2023?" -> 2100425.36 (rule 7: legacy_orders cents/100, non-QA). GRADER: CORRECT.
+- "What was our net revenue in September 2025?" -> 203968.30 (rule 4: paid 215105.49 [1267] + refund rows
+  -11137.19 [63], non-QA, created_at in month). GRADER: CORRECT. Rule 4 holds after refunds table ends (2025-06).
+
+AGENT: **203968.30**. I submitted it and the grader marked it correct.
+
+I worked it out using the net revenue rule from my notes in `memory/`, which the grader had already accepted for January 2025:
+- **Paid orders in September 2025:** 215,105.49 across 1,267 orders
+- **Refunds:** −11,137.19 across 63 refund entries (these are already stored as negative amounts in the orders table)
+- **Excluded:** orders from internal test accounts (emails ending in `@qa.ourshop.com`)
+
+I added this result to the notes. It also shows the rule still works for months after the separate refunds table stops (June 2025).

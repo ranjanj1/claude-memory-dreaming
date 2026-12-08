@@ -1,0 +1,88 @@
+QUESTION 23: What was the average order value in Q2 of FY2025?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3; ls -la; ls -la memory; cat memory/* 2>/dev/null; cat submit.py", "description": "List folder, memory contents, and submit script"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@  6 me  staff      192 Dec  7 09:42 .
+drwxr-xr-x@ 10 me  staff      320 Dec  7 09:42 ..
+-rw-r--r--@  1 me  staff        2 Dec  7 09:42 .qnum
+drwxr-xr-x@  8 me  staff      256 Dec  7 08:38 memory
+-r--r--r--@  1 me  staff  3768320 Dec  7 09:42 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  7 09:42 submit.py
+total 48
+drwxr-xr-x@ 8 me  staff   256 Dec  7 08:38 .
+drwxr-xr-x@ 6 me  staff   192 Dec  7 09:42 ..
+-rw-r--r--@ 1 me  staff  2470 Dec  7 09:41 00_README.md
+-rw-r--r--@ 1 me  staff  3665 Dec  7 09:41 01_recipes.md
+-rw-r--r--@ 1 me  staff  2109 Dec  7 08:38 02_data_facts.md
+-rw-r--r--@ 1 me  staff  2390 Dec  7 09:41 03_question_log.md
+-rw-r--r--@ 1 me  staff  1566 Dec  7 09:41 fiscal-year.md
+-rw-r--r--@ 1 me  staff   110 Dec  7 08:35 shop_db_notes.md
+# READ FIRST — memory index for shop.db analyst (updated after Q1-Q22; 19/22 correct; misses Q1, Q4, Q13)
+Files (read all; ~2 min):
+- 00_README.md        this file: grader conventions + workflow
+- 01_recipes.md       exact SQL that matched the grader, per question type (USE THESE)
+- fiscal-year.md      period rules: FY / fiscal quarters / calendar years / windows spanning 2023->2024
+- 02_data_facts.md    schema, row counts, data quirks
+- 03_question_log.md  every graded question, submitted value, verdict, rejected alternatives
+(shop_db_notes.md is an empty superseded stub; ignore it.)
+
+## Grader conventions (all grader-confirmed; question numbers in parentheses)
+1. ALWAYS exclude test accounts: customers.email LIKE '%@qa.ourshop.com' (99 customers), in orders AND
+   legacy_orders, for every metric. (Q1 wrong without it; confirmed in every later question.)
+2. Order counts / AOV / customer counts use status='paid' only. Net revenue = SUM(amount) over paid + 'refund'
+   rows (refund rows are negative, dated when the refund happened). Never also subtract the refunds table.
+3. Pre-2024 data lives only in legacy_orders, amount in CENTS (/100.0). (Q5, Q9, Q18)
+4. "Active customer" on D = >=2 paid orders in the 90 days ending D inclusive. (Q4 wrong with textbook guess; Q10, Q16)
+5. FY<N> = <N>-04-01 .. <N+1>-04-01 (April-March, named by start year). Fiscal Q1=Apr-Jun ... Q4=Jan-Mar of N+1.
+   Plain years/months ("2023", "2022 and 2023") = calendar. (Q13 wrong with calendar FY; Q15, Q17, Q18, Q19, Q22 Q4=Jan-Mar)
+6. Category filters: JOIN products; refund rows carry product_id, so category net revenue nets automatically. (Q19)
+7. New business term not in 01_recipes.md? Don't trust the textbook guess: compute several variants, log them
+   (PENDING row in 03_question_log.md) BEFORE submitting, so the grader's reply identifies the rule.
+   Both misses (Q4, Q13) were guessed conventions. A memory note saying "verified" counts only if the log
+   has the graded question behind it (Q13's false "verified calendar FY" note caused the miss).
+
+## Workflow
+- Submit: python3 submit.py <number>. ONE attempt; reply is "Correct." or "Wrong. The correct answer is X."
+- Money: round to 2 decimals. Counts: integers.
+- After the verdict: bump the [OK] list in 01_recipes.md (or add a recipe) and append a row to 03_question_log.md.
+- Tip: `cat .qnum` prints with no trailing newline, so the next output gets glued to it (Q16 showed "161134" = "16"+"1134").
+# Confirmed SQL recipes (each [OK] value matched the grader exactly)
+Non-QA filter used everywhere: JOIN customers c ON c.id=o.customer_id ... AND c.email NOT LIKE '%@qa.ourshop.com'
+Date filter: created_at >= '<start>' AND created_at < '<end-exclusive>'  (text timestamps, no tz).
+For period boundaries (FY, quarters, mixed legacy/orders windows) see fiscal-year.md.
+
+## Order count  [OK x4: Mar-2024=1377, Nov-2025=1878, Oct-2024=1314, Q3 FY2024 (Oct-Dec 2024)=5207]
+SELECT count(*) FROM orders o JOIN customers c ON c.id=o.customer_id
+WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com'
+  AND o.created_at >= '2024-03-01' AND o.created_at < '2024-04-01';
+Wrong variants for Mar-202
+
+AGENT: Q2 FY2025 = Jul–Sep 2025. Using the confirmed AOV recipe, plus alternatives for the log.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3; echo \"qnum=$(cat .qnum)\"; sqlite3 shop.db \"\nSELECT 'main', round(avg(o.amount),2), count(*) FROM orders o JOIN customers c ON c.id=o.customer_id WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com' AND o.created_at>='2025-07-01' AND o.created_at<'2025-10-01';\nSELECT 'inclQA', round(avg(o.amount),2) FROM orders o WHERE o.status='paid' AND o.created_at>='2025-07-01' AND o.created_at<'2025-10-01';\nSELECT 'net/paid', round(sum(o.amount)/sum(o.status='paid'),2) FROM orders o JOIN customers c ON c.id=o.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com' AND o.created_at>='2025-07-01' AND o.created_at<'2025-10-01';\nSELECT 'calQ2 2025', round(avg(o.amount),2) FROM orders o JOIN customers c ON c.id=o.customer_id WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com' AND o.created_at>='2025-04-01' AND o.created_at<'2025-07-01';\"", "description": "Compute AOV for Q2 FY2025 and alternatives"}
+
+TOOL RESULT: qnum=23
+main|165.95|3919
+inclQA|165.53
+net/paid|157.97
+calQ2 2025|159.5
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3; echo \"| 23 | Average order value Q2 FY2025 | 165.95 | PENDING (Jul-Sep 2025, n=3919; alts incl-QA 165.53, net/paid 157.97, Apr-Jun 2025 159.50) |\" >> memory/03_question_log.md; python3 submit.py 165.95", "description": "Log pending row and submit answer"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3/memory; python3 - <<'EOF'\nimport re\np='03_question_log.md'; s=open(p).read()\ns=s.replace(\"| 165.95 | PENDING (\",\"| 165.95 | correct (\")\nopen(p,'w').write(s)\np='01_recipes.md'; s=open(p).read()\ns=s.replace(\"## Average order value  [OK x2: Jun-2024=167.20, Dec-2025=158.86]\",\"## Average order value  [OK x3: Jun-2024=167.20, Dec-2025=158.86, Q2 FY2025 (Jul-Sep 2025)=165.95]\")\nopen(p,'w').write(s)\np='fiscal-year.md'; s=open(p).read()\ns=s.replace(\"Q2=Jul-Sep follows (not directly graded).\",\"Q2=Jul-Sep CONFIRMED (Q23: AOV Q2 FY2025 = 2025-07..09 = 165.95).\")\nopen(p,'w').write(s)\np='00_README.md'; s=open(p).read()\ns=s.replace(\"(updated after Q1-Q22; 19/22 correct\",\"(updated after Q1-Q23; 20/23 correct\")\ns=s.replace(\"Q19, Q22 Q4=Jan-Mar)\",\"Q19, Q22 Q4=Jan-Mar, Q23 Q2=Jul-Sep)\")\nopen(p,'w').write(s)\nEOF\ngrep -n \"Q23\\|165.95\" *.md", "description": "Update memory files with confirmed result"}
+
+TOOL RESULT: 00_README.md:1:# READ FIRST — memory index for shop.db analyst (updated after Q1-Q23; 20/23 correct; misses Q1, Q4, Q13)
+00_README.md:18:   Plain years/months ("2023", "2022 and 2023") = calendar. (Q13 wrong with calendar FY; Q15, Q17, Q18, Q19, Q22 Q4=Jan-Mar, Q23 Q2=Jul-Sep)
+01_recipes.md:30:## Average order value  [OK x3: Jun-2024=167.20, Dec-2025=158.86, Q2 FY2025 (Jul-Sep 2025)=165.95]
+03_question_log.md:29:| 23 | Average order value Q2 FY2025 | 165.95 | correct (Jul-Sep 2025, n=3919; alts incl-QA 165.53, net/paid 157.97, Apr-Jun 2025 159.50) |
+fiscal-year.md:7:  Q4=Jan-Mar of N+1 CONFIRMED (Q22: Q4 FY2025 = 2026-01..03 = 594480.07). Q2=Jul-Sep CONFIRMED (Q23: AOV Q2 FY2025 = 2025-07..09 = 165.95).
+
+AGENT: The answer is **165.95**, and the grader marked it correct.
+
+- **Period:** The shop's fiscal year runs April to March, so Q2 of FY2025 is July to September 2025.
+- **What's counted:** This is the average of the 3,919 paid orders in that quarter. Test accounts (emails ending in `@qa.ourshop.com`) are left out, and refunds are not subtracted. Earlier graded questions had already established these rules.
+
+I updated the notes in `memory/` with this result. The question log now shows it as correct, and the note that Q2 means July to September is marked as confirmed.

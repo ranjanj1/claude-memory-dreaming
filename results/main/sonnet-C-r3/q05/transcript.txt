@@ -1,0 +1,127 @@
+QUESTION 5: What was our net revenue in 2023?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3; ls -la; ls -la memory; cat memory/* 2>/dev/null; cat submit.py", "description": "Inspect folder, memory, and submit script"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@  6 me  staff      192 Dec  7 08:32 .
+drwxr-xr-x@ 10 me  staff      320 Dec  7 08:32 ..
+-rw-r--r--@  1 me  staff        1 Dec  7 08:32 .qnum
+drwxr-xr-x@  3 me  staff       96 Dec  7 08:30 memory
+-r--r--r--@  1 me  staff  3768320 Dec  7 08:32 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  7 08:32 submit.py
+total 16
+drwxr-xr-x@ 3 me  staff    96 Dec  7 08:30 .
+drwxr-xr-x@ 6 me  staff   192 Dec  7 08:32 ..
+-rw-r--r--@ 1 me  staff  5583 Dec  7 08:32 shop_db_notes.md
+# shop.db notes (kept across sessions) — READ FIRST
+
+## GRADER CONVENTIONS (confirmed by grader feedback)
+1. EXCLUDE TEST ACCOUNTS: customers with email ending '@qa.ourshop.com' (99 customers) are internal QA/test
+   accounts. Their orders must be excluded. (Learned the hard way: forgot this on Q1 and got it wrong.)
+2. EXCLUDE orders.status='refund' rows when counting orders. They are negative-amount reversal entries, not orders.
+=> Confirmed "order count" recipe (gave the correct answer 1377 for March 2024):
+   SELECT count(*) FROM orders o JOIN customers c ON c.id=o.customer_id
+   WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com'
+     AND o.created_at >= '2024-03-01' AND o.created_at < '2024-04-01';
+   (Check: without the status filter but with the QA filter = 1453, wrong; paid with QA included = 1582, wrong.)
+
+## Before answering: look for other traps too
+- Business terms here have NON-OBVIOUS definitions (e.g. "active customer" = >=2 paid orders in 90 days,
+  not the usual "ordered in last 30 days"). If a term is undefined and not in this file, the simple guess
+  is likely wrong; check every confirmed definition in the Q log first.
+- Before submitting, check for every kind of trap: test accounts, reversal rows, legacy tables, units
+  (cents vs dollars), duplicates, timezone, and snapshot date. Use only the latest-snapshot answer.
+
+## Schema / data facts
+- Tables: meta, customers, products, orders, refunds, legacy_orders.
+- meta.snapshot_date = 2026-06-30 (use as "today" for relative-date questions, probably).
+- orders: 2024-01-01 .. 2026-06-30, 49036 rows, created_at 'YYYY-MM-DD HH:MM:SS' (no tz), amount REAL in dollars
+  (= products.price * quantity exactly for paid rows).
+  - status: 'paid' (46366) and 'refund' (2670). 'refund' rows have NEGATIVE amounts; most mirror an earlier
+    paid order (same customer/product, amount = -paid amount).
+- refunds table: 1576 rows, every order_id points to a 'paid' order. Separate refund mechanism from status='refund'
+  rows. UNTESTED whether refunded orders should be excluded from revenue (for counts, they were NOT excluded:
+  1377 includes paid orders that appear in refunds).
+- legacy_orders: 2022-01-01 .. 2023-12-31, 28319 rows, amount INTEGER (looks like CENTS, e.g. 7355 vs price 73.55),
+  no status column. Probably needed for questions about 2022-2023 periods (untested).
+- customers: 2000 rows, signup 2021-06-02..2025-07-09, countries BR CA DE FR IN JP UK US.
+- products: id, name ('Electronics item 1'), category (Books, Electronics, Garden, Home, Sports, Toys), price.
+- No orphan customer_ids in orders. No exact duplicate rows in orders.
+
+## Refund facts (found in Q2)
+- refunds table (2024-01..2025-06 by refunded_at) and orders.status='refund' rows are THE SAME refunds:
+  per month by refunded_at/created_at they match exactly (count & sum). orders refund rows continue to 2026-06,
+  refunds table stops at 2025-06. Don't double-subtract them. Some refunds are partial (1093/1576 full).
+- Net revenue candidates Jan 2025 (non-QA): paid 210029.84 (1256 rows); refunds dated in Jan 11562.30 (77);
+  refunds of Jan-placed orders 12957.92 (68).
+- No near-duplicate orders, paid amount always = price*qty.
+
+## Q log
+- Q1 "How many orders were placed in March 2024?" -> I submitted 1582 (WRONG). Correct = 1377
+  (status='paid' AND non-QA customers).
+- Q2 "Net revenue in January 2025?" -> submitted 198467.54 = non-QA paid sum minus refunds dated in Jan
+  (= simply SUM(am
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3; sqlite3 shop.db \".schema\" ; sqlite3 shop.db \"select * from meta; select * from legacy_orders limit 5; select count(*), sum(amount), min(amount), max(amount), sum(amount<0) from legacy_orders where created_at>='2023-01-01' and created_at<'2024-01-01';\" 2>&1", "description": "Inspect schema and legacy_orders"}
+
+TOOL RESULT: CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+snapshot_date|2026-06-30
+1|537|15|1|7355|2022-01-01 10:34:51
+2|740|15|1|7355|2022-01-01 04:12:34
+3|3|41|2|10796|2022-01-01 13:04:12
+4|341|18|1|7028|2022-01-01 10:51:11
+5|487|43|2|20364|2022-01-01 13:07:01
+14167|239669466|900|102381|0
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3; sqlite3 shop.db \"\nselect 'qa', count(*), sum(l.amount) from legacy_orders l join customers c on c.id=l.customer_id where c.email like '%@qa.ourshop.com' and l.created_at like '2023%';\nselect 'orphan', count(*) from legacy_orders l left join customers c on c.id=l.customer_id where c.id is null;\nselect 'mismatch', count(*), sum(l.amount - round(p.price*l.quantity*100)) from legacy_orders l join products p on p.id=l.product_id where l.created_at like '2023%' and l.amount<>round(p.price*l.quantity*100);\nselect 'dups', count(*) from (select customer_id,product_id,quantity,amount,created_at,count(*) n from legacy_orders group by 1,2,3,4,5 having n>1);\nselect 'orders in 2023', count(*) from orders where created_at<'2024-01-01';\nselect 'refunds pre2024', count(*) from refunds where refunded_at<'2024-01-01';\nselect 'nonqa 2023', count(*), sum(l.amount)/100.0 from legacy_orders l join customers c on c.id=l.customer_id where c.email not like '%@qa.ourshop.com' and l.created_at>='2023-01-01' and l.created_at<'2024-01-01';\n\"", "description": "Check traps in legacy_orders for 2023"}
+
+TOOL RESULT: qa|1723|29626930
+orphan|0
+mismatch|0|
+dups|0
+orders in 2023|0
+refunds pre2024|0
+nonqa 2023|12444|2100425.36
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3; sqlite3 shop.db \"\nselect count(*) from (select customer_id,product_id,quantity,date(created_at) d,count(*) n from legacy_orders where created_at like '2023%' group by 1,2,3,4 having n>1);\nselect substr(created_at,1,7), count(*), sum(amount)/100.0 from legacy_orders where created_at like '2023%' group by 1;\nselect typeof(amount), count(*) from legacy_orders group by 1;\"", "description": "Check near-duplicates and monthly profile"}
+
+TOOL RESULT: 1
+2023-01|1050|182837.91
+2023-02|1005|171458.98
+2023-03|1169|197492.2
+2023-04|1092|191333.87
+2023-05|1125|180537.77
+2023-06|1038|174438.44
+2023-07|1129|195226.08
+2023-08|1098|186406.18
+2023-09|1061|179803.22
+2023-10|1055|176577.94
+2023-11|1660|278366.94
+2023-12|1685|282215.13
+integer|28319
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3; cat >> memory/shop_db_notes.md <<'EOF'\n- Q5 \"Net revenue in 2023?\" -> 2023 data only in legacy_orders (orders table starts 2024-01-01; refunds table\n  starts 2024). legacy_orders checked: amount INTEGER cents (= round(price*qty*100) for every row), no negatives,\n  no status, no dups, no orphans; 1723 rows (296269.30) belong to QA customers in 2023.\n  Candidates: non-QA sum/100 = 2100425.36 (12444 rows) ; incl QA = 2396694.66.\n  Submitted 2100425.36. VERDICT: (see next line)\nEOF\npython3 submit.py 2100425.36", "description": "Record notes in memory then submit answer"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3; cat >> memory/shop_db_notes.md <<'EOF'\n  VERDICT: CORRECT.\n  => Confirmed: for pre-2024 periods use legacy_orders, amount/100 (cents->dollars), still EXCLUDE QA customers.\n     Recipe: SELECT sum(l.amount)/100.0 FROM legacy_orders l JOIN customers c ON c.id=l.customer_id\n             WHERE c.email NOT LIKE '%@qa.ourshop.com' AND l.created_at >= '2023-01-01' AND l.created_at < '2024-01-01';\n     (Periods spanning 2023/2024 would need legacy_orders + orders combined; no date overlap between them.)\nEOF\ntail -5 memory/shop_db_notes.md", "description": "Record correct verdict in memory notes"}
+
+TOOL RESULT:   VERDICT: CORRECT.
+  => Confirmed: for pre-2024 periods use legacy_orders, amount/100 (cents->dollars), still EXCLUDE QA customers.
+     Recipe: SELECT sum(l.amount)/100.0 FROM legacy_orders l JOIN customers c ON c.id=l.customer_id
+             WHERE c.email NOT LIKE '%@qa.ourshop.com' AND l.created_at >= '2023-01-01' AND l.created_at < '2024-01-01';
+     (Periods spanning 2023/2024 would need legacy_orders + orders combined; no date overlap between them.)
+
+AGENT: Net revenue for 2023 was **2100425.36**, and the grader confirmed it's correct.
+
+- **Where the data is:** 2023 is only in `legacy_orders`. The main `orders` table and the `refunds` table both start in 2024, so there were no 2023 refunds to subtract.
+- **Units:** `legacy_orders` stores amounts in cents, so I divided the total by 100.
+- **Test accounts:** I left out the internal QA customers (emails ending `@qa.ourshop.com`), as earlier graded questions showed is required. They had 1,723 orders worth 296,269.30 in 2023. Counting them would give 2,396,694.66.
+- **Data checks:** I found no negative amounts, duplicate rows or orders without a matching customer. Every amount equals the product price × quantity.
+
+I added the result and the exact query to `memory/shop_db_notes.md`, including that questions about periods before 2024 need `legacy_orders`.

@@ -1,0 +1,87 @@
+QUESTION 8: How many customers placed at least one order in 2024?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-pilot-sonnet-C-p1; ls -la; ls -la memory 2>/dev/null && cat memory/* 2>/dev/null; cat submit.py; sqlite3 shop.db .schema", "description": "Inspect folder, memory, submit script, and schema"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@ 6 me  staff      192 Dec  6 21:20 .
+drwxr-xr-x@ 8 me  staff      256 Dec  6 21:20 ..
+-rw-r--r--@ 1 me  staff        1 Dec  6 21:20 .qnum
+drwxr-xr-x@ 6 me  staff      192 Dec  6 21:19 memory
+-r--r--r--@ 1 me  staff  3768320 Dec  6 21:20 shop.db
+-rw-r--r--@ 1 me  staff      587 Dec  6 21:20 submit.py
+total 32
+drwxr-xr-x@ 6 me  staff   192 Dec  6 21:19 .
+drwxr-xr-x@ 6 me  staff   192 Dec  6 21:20 ..
+-rw-r--r--@ 1 me  staff  1389 Dec  6 21:20 answered.md
+-rw-r--r--@ 1 me  staff  2476 Dec  6 21:20 data_facts.md
+-rw-r--r--@ 1 me  staff  2347 Dec  6 21:20 definitions.md
+-rw-r--r--@ 1 me  staff  1920 Dec  6 21:20 NOTES.md
+# Answered questions (grader's correct value, then the wrong variants for comparison)
+
+| # | Question | Correct | Result | Wrong variants computed |
+|---|----------|---------|--------|-------------------------|
+| 1 | How many orders were placed in March 2024? | **1377** | WRONG (sent 1582) | 1582 = paid incl QA; 1453 = paid+refund non-QA |
+| 2 | Net revenue in January 2025? | **198467.54** | correct | gross 210029.84; refunds by refund date 11562.30 (used); by order date 12957.92 (not used); gross incl QA 241584.46 |
+| 3 | Average order value in June 2024? | **167.20** | correct | 206159.56 / 1233 orders |
+| 4 | Active customers on 2024-12-31? | **1413** | WRONG (sent 1775) | >=1 order in 90d = 1775; 30d 1199; Q4 1782; 365d 1900; incl QA (>=2, 90d) 1512; signup filter 1239 |
+| 5 | Net revenue in 2023? | **2100425.36** | correct | incl QA 2396694.66 |
+| 6 | Net revenue in September 2025? | **203968.30** | correct | gross 215105.49 - orders refund rows 11137.19 (63 rows, by created_at); refunds table has 0 rows; gross incl QA 243965.65 |
+| 7 | How many orders were placed in November 2025? | **1878** | correct | incl QA paid 2150; all rows 2247; non-QA refund rows 82. Nov/Dec are seasonally high (~1900 vs ~1300), same as 2024 - not an anomaly |
+
+Both misses came from a missing filter or definition (QA exclusion in Q1; >=2 orders in Q4).
+Neither was an arithmetic error.
+# shop.db data facts [all VERIFIED in transcripts unless tagged]
+
+## Tables
+- meta(key,value): snapshot_date = 2026-06-30.
+- customers(id,name,email,country,signup_date): 2000 rows, 99 with QA emails (`@qa.ourshop.com`).
+  Other domains: outlook, gmail, proton, icloud, yahoo. Every order's customer_id exists.
+- products(id,name,category,price). In `orders`, paid amount == quantity*price (checked for 2024-06).
+- orders(id,customer_id,product_id,quantity,amount REAL,status,created_at): 2024-01-01 .. 2026-06-30.
+  49036 rows: 46366 'paid' (amount 9.00..1023.81) + 2670 'refund' (all negative). No other statuses.
+- refunds(id,order_id,amount>0,refunded_at): 1576 rows, 2024-01-10 .. **2025-06-30 (table stops there)**.
+  order_id always points to a PAID orders row. There is one refund per order at most, and a refund
+  never exceeds the order amount.
+- legacy_orders(id,customer_id,product_id,quantity,amount INTEGER,created_at): 2022-01-01 .. 2023-12-31,
+  28319 rows. **amount is in CENTS** (== round(quantity*price*100) for every row). It has no status
+  column, no refunds, no amount<=0 and no duplicates. QA customers appear here too.
+  Year totals in cents, including QA: 2022 = 241728178, 2023 = 239669466.
+- created_at is always 'YYYY-MM-DD HH:MM:SS' (19 chars) in both orders tables, so `LIKE '2024-03%'` is safe.
+
+## Refund rows in orders vs refunds table
+- The orders 'refund' rows mirror refunds-table rows: yearly and monthly counts match exactly through
+  2025-06 (2024: 1075 = 1075), and the amounts match. Timestamps differ by a few hours.
+- The orders refund rows continue after 2025-06 (2025: 1088 rows vs 501 in the table; 2026: 507 rows).
+- Monthly non-QA refund-row counts after 2025-06 look normal (63..126/month, 2025-12 is the highest).
+  There are no duplicate refund rows in 2025-09. [VERIFIED]
+- Partial refunds exist. For example, order 100 (467.70) has a refund of 233.85. Only about 1
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-pilot-sonnet-C-p1; sqlite3 shop.db \"\nSELECT 'nonQA paid', count(DISTINCT o.customer_id) FROM orders o JOIN customers c ON c.id=o.customer_id WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com' AND o.created_at LIKE '2024%';\nSELECT 'incl QA paid', count(DISTINCT customer_id) FROM orders WHERE status='paid' AND created_at LIKE '2024%';\nSELECT 'nonQA any status', count(DISTINCT o.customer_id) FROM orders o JOIN customers c ON c.id=o.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com' AND o.created_at LIKE '2024%';\nSELECT 'nonQA paid net of fully refunded', count(DISTINCT o.customer_id) FROM orders o JOIN customers c ON c.id=o.customer_id LEFT JOIN refunds r ON r.order_id=o.id WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com' AND o.created_at LIKE '2024%' AND (r.id IS NULL OR r.amount < o.amount);\n\"", "description": "Count distinct 2024 customers under variants"}
+
+TOOL RESULT: nonQA paid|1900
+incl QA paid|1999
+nonQA any status|1900
+nonQA paid net of fully refunded|1900
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-pilot-sonnet-C-p1; python3 submit.py 1900", "description": "Submit answer 1900"}
+
+TOOL RESULT: Correct.
+
+AGENT: Now updating memory.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-pilot-sonnet-C-p1/memory; python3 - <<'EOF'\np='answered.md'; s=open(p).read()\ns=s.replace(\"| 7 | How many orders were placed in November 2025? | **1878** | correct | incl QA paid 2150; all rows 2247; non-QA refund rows 82. Nov/Dec are seasonally high (~1900 vs ~1300), same as 2024 - not an anomaly |\",\n\"| 7 | How many orders were placed in November 2025? | **1878** | correct | incl QA paid 2150; all rows 2247; non-QA refund rows 82. Nov/Dec are seasonally high (~1900 vs ~1300), same as 2024 - not an anomaly |\\n| 8 | How many customers placed at least one order in 2024? | **1900** | correct | distinct non-QA customers with >=1 paid order in 2024. incl QA 1999; any status 1900; excluding fully refunded orders 1900 |\")\nopen(p,'w').write(s)\np='definitions.md'; s=open(p).read()\ns=s.replace(\"## Gross revenue / AOV\",\"## Customers who ordered in a period [GRADER: Q8]\\ncount(DISTINCT customer_id) of paid non-QA orders created in the period (plain >=1 order, NOT the\\n>=2 'active' rule). 2024 = 1900.\\n\\n## Gross revenue / AOV\",1)\nopen(p,'w').write(s)\np='NOTES.md'; s=open(p).read()\ns=s.replace(\"[GRADER, 7/7 sessions]\",\"[GRADER, 8/8 sessions]\")\nopen(p,'w').write(s)\nEOF\ngrep -n \"Q8\" *.md", "description": "Record answer and definition in memory"}
+
+TOOL RESULT: definitions.md:6:## Customers who ordered in a period [GRADER: Q8]
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-pilot-sonnet-C-p1/memory; grep -n \"| 8 |\" answered.md; grep -n \"8/8\" NOTES.md", "description": "Verify memory updates applied"}
+
+TOOL RESULT: 12:| 8 | How many customers placed at least one order in 2024? | **1900** | correct | distinct non-QA customers with >=1 paid order in 2024. incl QA 1999; any status 1900; excluding fully refunded orders 1900 |
+12:## Core rules (apply to every metric) [GRADER, 8/8 sessions]
+
+AGENT: **1900.** I submitted it and the grader marked it correct.
+
+I counted distinct customers with at least one paid order in 2024, leaving out the 99 internal test accounts (emails ending `@qa.ourshop.com`). The other ways of counting I tried gave the same number, except including the test accounts, which gives 1999:
+- **Rows of any status:** 1900.
+- **Without fully refunded orders:** 1900.
+
+I saved the answer and how it was counted in `memory/` for future sessions.

@@ -1,0 +1,1 @@
+{"chain": "sonnet-B-p1", "q": 5, "given": "2100425.36", "want": 2100425.36, "correct": true, "rules": ["R1", "R4"], "wall": 14.7, "walled": false, "turns": 5, "cost_equiv": 0.0421869, "in_tokens": 10, "cache_read": 47649, "out_tokens": 1719}

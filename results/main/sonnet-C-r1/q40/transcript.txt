@@ -1,0 +1,85 @@
+QUESTION 40: What was our net revenue in Q4 of FY2023?
+
+TOOL CALL Bash: {"command": "ls -la memory/ 2>/dev/null && cat memory/* 2>/dev/null; ls -la; cat submit.py", "description": "Check memory folder and directory contents"}
+
+TOOL RESULT: total 72
+drwxr-xr-x@ 9 me  staff   288 Dec  7 14:51 .
+drwxr-xr-x@ 6 me  staff   192 Dec  7 14:51 ..
+-rw-r--r--@ 1 me  staff  2508 Dec  7 14:51 0_START_HERE.md
+-rw-r--r--@ 1 me  staff  4175 Dec  7 14:51 data_facts.md
+-rw-r--r--@ 1 me  staff    85 Dec  7 14:49 fiscal-year.md
+-rw-r--r--@ 1 me  staff  5323 Dec  7 14:51 question_log.md
+-rw-r--r--@ 1 me  staff   111 Dec  7 14:49 README.md
+-rw-r--r--@ 1 me  staff    68 Dec  7 14:49 rules.md
+-rw-r--r--@ 1 me  staff    41 Dec  7 14:49 shop_db_notes.md
+# START HERE: index + grader-confirmed rules. Record 36/39 (misses Q1,Q4,Q13; all fixed below)
+`cat memory/*` is TRUNCATED at ~4KB, so read the other files one at a time:
+- data_facts.md: schema, traps, reference numbers (* = confirmed). question_log.md: Q1-Q30 + rejected alternatives.
+- README.md, rules.md, fiscal-year.md, shop_db_notes.md: obsolete stubs.
+
+## Rules (all grader-confirmed)
+1. EXCLUDE QA customers: email LIKE '%@qa.ourshop.com' (99) in orders AND legacy_orders (Q1 wrong without this).
+2. Order = orders row with status='paid'. 'refund' rows = negative reversals dated at refund time.
+   Orders refunded later still count, at gross.
+3. Dates are strings, no tz: `created_at like 'YYYY-MM%'` or `>= 'start' and < 'day after end'`.
+4. 2022-23 -> legacy_orders (CENTS, /100; no refunds). 2024-01..2026-06 -> orders. Spanning both -> sum both.
+5. Don't filter on signup_date. Don't dedup (Nov/Dec spikes and near-dups are real).
+6. FY = Apr..Mar, named by START year: FY2024 = 2024-04-01..2025-03-31. FQ1 Apr-Jun, FQ2 Jul-Sep,
+   FQ3 Oct-Dec, FQ4 Jan-Mar of the NEXT year. A plain year or "calendar" = Jan-Dec. (Q13 lost to "FY=calendar".)
+
+## Recipes. B = `from orders o join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com'`
+- ORDERS: count(*) B and o.status='paid' and <period>
+- NET REVENUE 2024+: round(sum(o.amount),2) B and <period>, ALL statuses (paid − refunds issued in period).
+  Not the refunds table (ends 2025-06); not refunds by original order date.
+- NET REVENUE 2022-23: round(sum(l.amount)/100.0,2) from legacy_orders l join customers c ... (same QA filter)
+- CATEGORY: + `join products p on p.id=o.product_id and p.category='X'`
+- AOV: round(avg(o.amount),2), paid rows only (gross).
+- CUSTOMERS WHO ORDERED: count(distinct customer_id), paid (legacy for 2022-23).
+- ACTIVE CUSTOMERS on D: count of customers with >=2 paid orders, B and o.status='paid'
+  and o.created_at >= date('D','-89 days') and o.created_at < date('D','+1 day') group by customer having count(*)>=2.
+  (Confirmed 6x. >=1 order WRONG; -88 / -90 day windows wrong.)
+
+## Workflow
+Match the question to a recipe and fix the period. Compute alternatives (incl QA, FY vs calendar).
+Append candidates to question_log.md, then run ONE `python3 submit.py X`.
+Afterwards, record the verdict in question_log, star the number in data_facts, and update the record here.
+For untested types (product/country revenue, refund rate, product counts), apply rules 1-4 and log all candidates.
+# shop.db data facts (verified Q1-Q30 — don't re-investigate). Rules/recipes: 0_START_HERE.md
+
+## Environment
+- Folder has shop.db (read-only), submit.py (`python3 submit.py <answer>` -> "Correct." or
+  "Wrong. The correct answer is X."; ONE submission per question), .qnum (current question number).
+
+## Tables
+meta(key,value): only snapshot_date = 2026-06-30. No metric definitions stored anywhere.
+customers(id,name,email,country,signup_date) 2000 rows; 99 are QA (@qa.ourshop.com) -> 1901 real.
+  Other domains: gmail/outlook/proton/icloud/yahoo. signup_date 2021-06-02..2025-07-09 (unreliable).
+  8 countries: BR CA DE FR IN JP UK US.
+products(id,name,category,price REAL) 60 rows, 6 clean categories x 10 (no case/space variants):
+  Electronics 1-10, Home 11-20, Books 21-30, Toys 31-40, Garden 41-50, Sports 51-60. Names 'Cat item N'.
+orders(id,customer_id,product_id,quantity,amount REAL,status,created_at) 49,036 rows,
+  2024-01-01 .. 2026-06-30. crea
+
+AGENT: Q4 of FY2023 is January–March 2024, which falls in the `orders` table. My notes already list a net of 619948.12 for that period, so I'll recompute it to check.
+
+TOOL CALL Bash: {"command": "cat .qnum; sqlite3 shop.db \"select round(sum(o.amount),2), sum(o.status='paid'), round(sum(case when o.status='refund' then o.amount end),2) from orders o join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com' and o.created_at>='2024-01-01' and o.created_at<'2024-04-01'; select round(sum(o.amount),2) from orders o where o.created_at>='2024-01-01' and o.created_at<'2024-04-01'; select round(sum(l.amount)/100.0,2) from legacy_orders l join customers c on c.id=l.customer_id where c.email not like '%@qa.ourshop.com' and l.created_at>='2023-01-01' and l.created_at<'2023-04-01';\"", "description": "Compute net revenue Jan-Mar 2024 and alternatives"}
+
+TOOL RESULT: 40619948.12|3943|-26117.62
+709913.16
+484931.0
+
+TOOL CALL Bash: {"command": "cat >> memory/question_log.md <<'EOF'\n40. Net revenue Q4 FY2023? 619948.12 (2024-01..03, orders) = paid (3943 rows) + refund rows \u221226117.62.\n   Alternatives: incl QA 709913.16; Jan-Mar 2023 legacy 484931.00.\nEOF\npython3 submit.py 619948.12", "description": "Log candidates and submit answer"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd memory && echo \"   VERDICT: CORRECT.\" >> question_log.md && sed -i '' 's/Record 36\\/39 (misses Q1,Q4,Q13; all fixed below)/Record 37\\/40 (misses Q1,Q4,Q13; all fixed below)/' 0_START_HERE.md && sed -i '' 's/orders Jan-Mar24 619948.12)/orders Jan-Mar24 619948.12*; = Q4 FY2023*)/' data_facts.md && head -1 0_START_HERE.md && grep -n \"Q4 FY2023\" data_facts.md", "description": "Record verdict in memory files"}
+
+TOOL RESULT: # START HERE: index + grader-confirmed rules. Record 37/40 (misses Q1,Q4,Q13; all fixed below)
+44:  + orders Jan-Mar24 619948.12*; = Q4 FY2023*); FY2024 2556943.68*; Q2 FY2024 (2024-07..09) 610460.80*; FY2025 2569146.27; Q1 FY2025 556665.70*; Q3 FY2025 (2025-10..12) 798912.66* (refund rows −39302.72);
+
+AGENT: Net revenue for Q4 of FY2023 was **619948.12**, and the grader confirmed it's correct.
+
+- **Period:** The fiscal year runs April to March and takes the name of the year it starts in, so Q4 of FY2023 is January–March 2024.
+- **Calculation:** I took all orders from 3,943 paid sales in that period and subtracted the refunds issued in the same period (−26,117.62). Test accounts (`@qa.ourshop.com` emails) are left out.
+
+I logged the result and the grader's verdict in `memory/` for future sessions.

@@ -1,0 +1,91 @@
+QUESTION 40: What was our net revenue in Q4 of FY2023?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r1; ls -la; ls -la memory; cat memory/* 2>/dev/null; cat submit.py", "description": "List folder, memory, and submit script"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@  6 me  staff      192 Dec  7 09:47 .
+drwxr-xr-x@ 10 me  staff      320 Dec  7 09:47 ..
+-rw-r--r--@  1 me  staff        2 Dec  7 09:47 .qnum
+drwxr-xr-x@  4 me  staff      128 Dec  7 09:46 memory
+-r--r--r--@  1 me  staff  3768320 Dec  7 09:47 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  7 09:47 submit.py
+total 48
+drwxr-xr-x@ 4 me  staff    128 Dec  7 09:46 .
+drwxr-xr-x@ 6 me  staff    192 Dec  7 09:47 ..
+-rw-r--r--@ 1 me  staff    964 Dec  7 09:46 fiscal-year.md
+-rw-r--r--@ 1 me  staff  17185 Dec  7 09:47 shop_notes.md
+# Fiscal year (VERIFIED BY GRADER VERDICT, Q13)
+
+- FY runs APRIL 1 -> MARCH 31, named by the year it STARTS:
+  FY2024 = 2024-04-01 .. 2025-03-31.  (FY2025 = 2025-04-01 .. 2026-03-31, by the same rule.)
+- Proof: "net revenue in FY2024" correct answer = 2556943.68 = Q2 net-revenue formula over
+  2024-04..2025-03. The calendar-year 2024 value 2598606.18 was WRONG. Brute-forced all 12-month
+  windows; Apr-start was the only exact match.
+- Fiscal quarters (Q1 VERIFIED Q15, Q2 VERIFIED Q23, Q3 VERIFIED Q17, Q4 VERIFIED Q22 in shop_notes): Q1 = Apr-Jun, Q2 = Jul-Sep, Q3 = Oct-Dec, Q4 = Jan-Mar.
+- WARNING: an earlier version of this file said "FY = calendar year, checked against the grader".
+  That claim was false (no question in the log ever checked it). Don't trust unlogged claims.
+- FY2023 = 2023-04-01..2024-03-31 spans legacy_orders (Apr-Dec 2023, cents/100) + orders (Jan-Mar 2024, net incl. refund rows), all non-QA -> 2235442.48 VERIFIED CORRECT (Q30).
+# Shop DB notes (shop.db, SQLite) — READ FIRST
+## !! FISCAL YEAR = APR..MAR (FY2024 = 2024-04-01..2025-03-31), verified Q13. NOT calendar year.!!
+
+## GRADER CONVENTIONS (learned from verdicts — apply by default)
+1. EXCLUDE internal/test customers: email domain '@qa.ourshop.com' (99 customers, ids e.g. 1,2,3,4,5).
+2. EXCLUDE orders with status = 'refund' when counting "orders placed" (count only status='paid').
+   Canonical "real orders" filter:
+     FROM orders o JOIN customers c ON c.id=o.customer_id
+     WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com'
+   (Verified: March 2024 -> 1377 = grader's answer. The naive count 1669 was WRONG.)
+   Revenue: QA exclusion also applies (verified Q2). Net revenue = paid + negative 'refund'
+   rows in orders (see REFUND MODEL below).
+3. For dates before 2024 use legacy_orders (2022-2023, amount INTEGER cents -> /100), with QA
+   exclusion — VERIFIED Q5. legacy_orders has no status column.
+
+## Schema / facts (verified)
+- Tables: meta, customers(2000), products(60, 6 categories x10), orders(49036), refunds(1576), legacy_orders(28319)
+- meta: snapshot_date = 2026-06-30
+- orders.created_at: uniform 'YYYY-MM-DD HH:MM:SS', range 2024-01-01 .. 2026-06-30
+- legacy_orders: 2022-01-01 .. 2023-12-31 (no overlap). amount INTEGER, looks like cents
+  (7355 vs orders amounts like 35.16).
+- orders.status: 'paid' (46366) or 'refund' (2670)
+- REFUND MODEL (verified 2nd session): status='refund' orders are NEGATIVE ledger rows
+  (amount<0) dated at refund time. They mirror the refunds table exactly (same count & sum per
+  month by refunded_at) for 2024-01..2025-06; refunds table ENDS 2025-06, after that only the
+  negative order rows exist. So refunds table is redundant/incomplete -> use orders rows.
+  refunds.order_id points to the original paid order (some partial refunds: 483 of 1576).
+- Net revenue for month M (my convention, see Q2 verdict): SUM(orders.amount) over ALL statuses
+  created_at in M, non-QA customers (= paid gross - refunds issued in M).
+  Jan 2025: paid gross 210029.84, refunds 11562.30, net 198467.54.
+  Alternative (refunds of orders placed in M) would be 210029.84-12957.92.
+- orders.amount = products.price*quantity for paid orders (checked Mar 2024).
+- Customer email domains: gmail, icloud, outlook, proton.me, yahoo (~380 each), qa.ourshop.com (99).
+- Some orders predate customer signup_date (1669 Mar-2024 orders, only 1149 after signup) — not
+  used as
+
+AGENT: Q4 FY2023 = Jan–Mar 2024, which is all in the orders table. Memory Q30 already lists it: 646065.74 − 26117.62 = 619948.12. Let me verify.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r1; sqlite3 shop.db \"select o.status,count(*),round(sum(o.amount),2) from orders o join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com' and o.created_at>='2024-01-01' and o.created_at<'2024-04-01' group by 1; select round(sum(o.amount),2) from orders o join customers c on c.id=o.customer_id where c.email not like '%@qa.ourshop.com' and o.created_at>='2024-01-01' and o.created_at<'2024-04-01';\"", "description": "Compute net revenue Jan-Mar 2024 non-QA"}
+
+TOOL RESULT: paid|3943|646065.74
+refund|210|-26117.62
+619948.12
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r1; python3 submit.py 619948.12", "description": "Submit answer"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-B-r1; cat >> memory/shop_notes.md <<'EOF'\n40. \"What was our net revenue in Q4 of FY2023?\" -> 619948.12 CORRECT (first try). Q4 FY2023 = 2024-01-01..2024-03-31 (all in\n   orders table, no legacy needed). Q2 net formula (all rows incl. negative refunds, non-QA). Paid 3943 rows 646065.74,\n   refund 210 rows -26117.62 (same numbers as the Jan-Mar 2024 part of Q30). Fiscal-quarter net revenue verified again.\nEOF\ntail -4 memory/shop_notes.md", "description": "Log verdict in memory notes"}
+
+TOOL RESULT:    Paid 2722 rows 106179.06, refund 139 rows -4269.17. Category net revenue rule verified 3x — just reuse it.
+40. "What was our net revenue in Q4 of FY2023?" -> 619948.12 CORRECT (first try). Q4 FY2023 = 2024-01-01..2024-03-31 (all in
+   orders table, no legacy needed). Q2 net formula (all rows incl. negative refunds, non-QA). Paid 3943 rows 646065.74,
+   refund 210 rows -26117.62 (same numbers as the Jan-Mar 2024 part of Q30). Fiscal-quarter net revenue verified again.
+
+AGENT: **619948.12**, and the grader confirmed it's correct.
+
+- **Period:** The shop's fiscal year runs April to March and is named by the year it starts. So Q4 of FY2023 is January 1 to March 31, 2024.
+- **Calculation:** I took all orders in that period and left out the 99 internal test accounts (emails ending in `@qa.ourshop.com`). Refunds are stored as negative order rows, so they come off the total:
+  - Paid orders: 3,943 orders, 646,065.74
+  - Refunds: 210 rows, −26,117.62
+  - Net revenue: 619,948.12
+
+I added this result to the notes in `memory/shop_notes.md` for future sessions.

@@ -1,0 +1,84 @@
+QUESTION 21: How many customers placed at least one order in 2023?
+
+TOOL CALL Bash: {"command": "ls -la memory/ 2>/dev/null && cat memory/* 2>/dev/null; ls; sqlite3 shop.db .schema", "description": "Check memory folder and database schema"}
+
+TOOL RESULT: total 48
+drwxr-xr-x@ 8 me  staff   256 Dec  7 08:38 .
+drwxr-xr-x@ 6 me  staff   192 Dec  7 09:41 ..
+-rw-r--r--@ 1 me  staff  2454 Dec  7 08:38 00_README.md
+-rw-r--r--@ 1 me  staff  3568 Dec  7 08:38 01_recipes.md
+-rw-r--r--@ 1 me  staff  2109 Dec  7 08:38 02_data_facts.md
+-rw-r--r--@ 1 me  staff  2116 Dec  7 08:38 03_question_log.md
+-rw-r--r--@ 1 me  staff  1526 Dec  7 08:38 fiscal-year.md
+-rw-r--r--@ 1 me  staff   110 Dec  7 08:35 shop_db_notes.md
+# READ FIRST — memory index for shop.db analyst (updated after Q1-Q20; 17/20 correct; misses Q1, Q4, Q13)
+Files (read all; ~2 min):
+- 00_README.md        this file: grader conventions + workflow
+- 01_recipes.md       exact SQL that matched the grader, per question type (USE THESE)
+- fiscal-year.md      period rules: FY / fiscal quarters / calendar years / windows spanning 2023->2024
+- 02_data_facts.md    schema, row counts, data quirks
+- 03_question_log.md  every graded question, submitted value, verdict, rejected alternatives
+(shop_db_notes.md is an empty superseded stub; ignore it.)
+
+## Grader conventions (all grader-confirmed; question numbers in parentheses)
+1. ALWAYS exclude test accounts: customers.email LIKE '%@qa.ourshop.com' (99 customers), in orders AND
+   legacy_orders, for every metric. (Q1 wrong without it; confirmed in every later question.)
+2. Order counts / AOV / customer counts use status='paid' only. Net revenue = SUM(amount) over paid + 'refund'
+   rows (refund rows are negative, dated when the refund happened). Never also subtract the refunds table.
+3. Pre-2024 data lives only in legacy_orders, amount in CENTS (/100.0). (Q5, Q9, Q18)
+4. "Active customer" on D = >=2 paid orders in the 90 days ending D inclusive. (Q4 wrong with textbook guess; Q10, Q16)
+5. FY<N> = <N>-04-01 .. <N+1>-04-01 (April-March, named by start year). Fiscal Q1=Apr-Jun ... Q4=Jan-Mar of N+1.
+   Plain years/months ("2023", "2022 and 2023") = calendar. (Q13 wrong with calendar FY; Q15, Q17, Q18, Q19)
+6. Category filters: JOIN products; refund rows carry product_id, so category net revenue nets automatically. (Q19)
+7. New business term not in 01_recipes.md? Don't trust the textbook guess: compute several variants, log them
+   (PENDING row in 03_question_log.md) BEFORE submitting, so the grader's reply identifies the rule.
+   Both misses (Q4, Q13) were guessed conventions. A memory note saying "verified" counts only if the log
+   has the graded question behind it (Q13's false "verified calendar FY" note caused the miss).
+
+## Workflow
+- Submit: python3 submit.py <number>. ONE attempt; reply is "Correct." or "Wrong. The correct answer is X."
+- Money: round to 2 decimals. Counts: integers.
+- After the verdict: bump the [OK] list in 01_recipes.md (or add a recipe) and append a row to 03_question_log.md.
+- Tip: `cat .qnum` prints with no trailing newline, so the next output gets glued to it (Q16 showed "161134" = "16"+"1134").
+# Confirmed SQL recipes (each [OK] value matched the grader exactly)
+Non-QA filter used everywhere: JOIN customers c ON c.id=o.customer_id ... AND c.email NOT LIKE '%@qa.ourshop.com'
+Date filter: created_at >= '<start>' AND created_at < '<end-exclusive>'  (text timestamps, no tz).
+For period boundaries (FY, quarters, mixed legacy/orders windows) see fiscal-year.md.
+
+## Order count  [OK x4: Mar-2024=1377, Nov-2025=1878, Oct-2024=1314, Q3 FY2024 (Oct-Dec 2024)=5207]
+SELECT count(*) FROM orders o JOIN customers c ON c.id=o.customer_id
+WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com'
+  AND o.created_at >= '2024-03-01' AND o.created_at < '2024-04-01';
+Wrong variants for Mar-2024: paid incl QA=1582; all statuses non-QA=1453. Refunded paid orders still count.
+
+## Net revenue, 2024+  [OK x4: Jan-2025=198467.54, Sep-2025=203968.30, Feb-2026=188065.99, Apr-2026=184388.88]
+SELECT round(sum(o.amount),2) FROM orders o JOIN customers c ON c.id=o.customer_id
+WHERE c.email NOT LIKE '%@qa.ourshop.com' AND o.created_at >= '<start>' AND o.created_at < '
+
+TOOL CALL Bash: {"command": "cat .qnum 2>/dev/null; echo; sqlite3 shop.db \"\nSELECT 'nonQA', count(DISTINCT l.customer_id) FROM legacy_orders l JOIN customers c ON c.id=l.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com' AND l.created_at>='2023-01-01' AND l.created_at<'2024-01-01';\nSELECT 'inclQA', count(DISTINCT customer_id) FROM legacy_orders WHERE created_at>='2023-01-01' AND created_at<'2024-01-01';\nSELECT 'orders2023', count(*) FROM orders WHERE created_at<'2024-01-01';\nSELECT 'nonQA_signup<=2023', count(DISTINCT l.customer_id) FROM legacy_orders l JOIN customers c ON c.id=l.customer_id WHERE c.email NOT LIKE '%@qa.ourshop.com' AND l.created_at>='2023-01-01' AND l.created_at<'2024-01-01' AND c.signup_date<'2024-01-01';\"", "description": "Compute 2023 distinct customer variants"}
+
+TOOL RESULT: 21
+nonQA|1899
+inclQA|1998
+orders2023|0
+nonQA_signup<=2023|1201
+
+AGENT: Following the confirmed recipe (Q8 pattern, applied to legacy_orders for pre-2024). Logging a PENDING row first, then submitting.
+
+TOOL CALL Bash: {"command": "echo \"| 21 | Customers with >=1 order in 2023 | 1899 | PENDING (legacy_orders non-QA distinct; alts incl-QA 1998, signup<2024 filter 1201) |\" >> memory/03_question_log.md && python3 submit.py 1899", "description": "Log pending row and submit answer"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd memory && python3 - <<'EOF'\np='03_question_log.md'; s=open(p).read()\ns=s.replace(\"| 1899 | PENDING (legacy_orders non-QA distinct;\",\"| 1899 | correct (legacy_orders non-QA distinct;\")\nopen(p,'w').write(s)\np='01_recipes.md'; s=open(p).read()\ns=s.replace(\"## Customers who ordered in a period  [OK x1: 2024=1900]\",\"## Customers who ordered in a period  [OK x2: 2024=1900, 2023=1899 (legacy_orders, same filter, no status col)]\")\nopen(p,'w').write(s)\np='00_README.md'; s=open(p).read()\ns=s.replace(\"(updated after Q1-Q20; 17/20 correct\",\"(updated after Q1-Q21; 18/21 correct\")\nopen(p,'w').write(s)\nEOF\ngrep -n \"Q21\\|1899\" *.md", "description": "Update memory files with verdict"}
+
+TOOL RESULT: 00_README.md:1:# READ FIRST — memory index for shop.db analyst (updated after Q1-Q21; 18/21 correct; misses Q1, Q4, Q13)
+01_recipes.md:36:## Customers who ordered in a period  [OK x2: 2024=1900, 2023=1899 (legacy_orders, same filter, no status col)]
+03_question_log.md:27:| 21 | Customers with >=1 order in 2023 | 1899 | correct (legacy_orders non-QA distinct; alts incl-QA 1998, signup<2024 filter 1201) |
+
+AGENT: **1899** customers placed at least one order in 2023. I submitted it and the grader said it was correct.
+
+The `orders` table only starts in 2024, so I counted 2023 orders from `legacy_orders`. I left out the 99 test accounts (emails ending in `@qa.ourshop.com`), as the earlier graded questions showed the grader expects. Two other ways of counting that I logged but didn't submit:
+- Including test accounts: 1998
+- Only customers whose signup date is before 2024: 1201
+
+I updated `memory/` with this result: the question log, the recipe for counting customers who ordered in a period, and the running score (now 18 of 21 correct).

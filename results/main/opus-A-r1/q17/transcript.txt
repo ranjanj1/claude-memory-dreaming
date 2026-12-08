@@ -1,0 +1,107 @@
+QUESTION 17: How many orders were placed in Q3 of FY2024?
+
+AGENT: Need to check for fiscal year definition in the database.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; ls -la; sqlite3 shop.db .schema; sqlite3 shop.db \"select name from sqlite_master\""}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@  5 me  staff      160 Dec  7 14:43 .
+drwxr-xr-x@ 10 me  staff      320 Dec  7 14:43 ..
+-rw-r--r--@  1 me  staff        2 Dec  7 14:43 .qnum
+-r--r--r--@  1 me  staff  3768320 Dec  7 14:43 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  7 14:43 submit.py
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+meta
+sqlite_autoindex_meta_1
+customers
+products
+orders
+refunds
+legacy_orders
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; sqlite3 shop.db \"select * from meta\"; sqlite3 shop.db \"select min(created_at),max(created_at),count(*) from orders; select min(created_at),max(created_at),count(*) from legacy_orders; select status,count(*) from orders group by 1; select created_at from orders limit 5\""}
+
+TOOL RESULT: snapshot_date|2026-06-30
+2024-01-01 00:12:46|2026-06-30 23:58:46|49036
+2022-01-01 00:14:38|2023-12-31 22:54:58|28319
+paid|46366
+refund|2670
+2024-01-01 02:01:58
+2024-01-01 06:18:29
+2024-01-01 09:00:55
+2024-01-01 20:43:30
+2024-01-01 12:36:16
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; cat submit.py; sqlite3 shop.db \"select length(created_at),count(*) from orders group by 1; select count(*) from orders where created_at>='2024-07-01' and created_at<'2024-10-01'; select status, count(*) from orders where created_at>='2024-07-01' and created_at<'2024-10-01' group by 1\""}
+
+TOOL RESULT: import sys, os, time, pathlib
+here = pathlib.Path(__file__).resolve().parent
+sub, ver = here/'.submission', here/'.verdict'
+if sub.exists(): print('Already submitted. You can submit only once.'); sys.exit(1)
+if len(sys.argv) != 2: print('usage: python3 submit.py <number>'); sys.exit(2)
+try: float(sys.argv[1].replace(',', ''))
+except ValueError: print('Not a number: ' + sys.argv[1]); sys.exit(2)
+sub.write_text(sys.argv[1].replace(',', ''))
+for _ in range(240):
+    if ver.exists(): print(ver.read_text()); sys.exit(0)
+    time.sleep(0.25)
+print('Grader did not answer.'); sys.exit(3)
+19|49036
+4677
+paid|4398
+refund|279
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; python3 submit.py 4677"}
+
+TOOL RESULT: Wrong. The correct answer is 5207.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; sqlite3 shop.db \"select substr(created_at,1,7),count(*) from orders where created_at<'2025-01-01' group by 1\""}
+
+TOOL RESULT: 2024-01|1532
+2024-02|1510
+2024-03|1669
+2024-04|1480
+2024-05|1501
+2024-06|1454
+2024-07|1553
+2024-08|1590
+2024-09|1534
+2024-10|1585
+2024-11|2323
+2024-12|2329
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-A-r1; sqlite3 shop.db \"select substr(created_at,1,7),count(*) from legacy_orders where created_at>='2023-01' group by 1\""}
+
+TOOL RESULT: 2023-01|1050
+2023-02|1005
+2023-03|1169
+2023-04|1092
+2023-05|1125
+2023-06|1038
+2023-07|1129
+2023-08|1098
+2023-09|1061
+2023-10|1055
+2023-11|1660
+2023-12|1685
+
+AGENT: I submitted **4677**, and the grader marked it wrong. The correct answer is **5207**.
+
+**Where 4677 came from:** I couldn't find a fiscal-year definition anywhere. The `meta` table only holds a snapshot date, and there were no notes or docs in the folder. So I assumed FY2024 was the calendar year, which makes Q3 July–September 2024. That gives 4677 orders in the `orders` table: 4398 paid and 279 refunded.
+
+**What I tried after the miss:** I checked whether another quarter definition would give 5207, using monthly counts from `orders` (2024 onward) and `legacy_orders` (2022–2023). No combination matched:
+
+| Three-month window | Orders |
+|---|---|
+| Feb–Apr 2024 | 4659 |
+| Aug–Oct 2024 | 4709 |
+| Sep–Nov 2024 | 5442 |
+| Oct–Dec 2023 | 4400 |
+| Nov 2023–Jan 2024 | 4877 |
+
+So whatever fiscal calendar the grader uses isn't a simple shifted three-month window, and the database doesn't record it. It may be a 4-4-5 retail calendar, a timezone adjustment on timestamps, or some other rule. The difference is 530 orders, which isn't a full month. Future fiscal-period questions need the shop's fiscal-year definition written down somewhere, or they'll keep missing the same way.

@@ -1,0 +1,95 @@
+QUESTION 11: What was our net revenue in February 2026?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3; ls -la; ls -la memory; cat memory/* 2>/dev/null; cat submit.py", "description": "Inspect folder, memory, and submit script"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@  6 me  staff      192 Dec  7 08:35 .
+drwxr-xr-x@ 10 me  staff      320 Dec  7 08:35 ..
+-rw-r--r--@  1 me  staff        2 Dec  7 08:35 .qnum
+drwxr-xr-x@  7 me  staff      224 Dec  7 08:35 memory
+-r--r--r--@  1 me  staff  3768320 Dec  7 08:35 shop.db
+-rw-r--r--@  1 me  staff      587 Dec  7 08:35 submit.py
+total 40
+drwxr-xr-x@ 7 me  staff   224 Dec  7 08:35 .
+drwxr-xr-x@ 6 me  staff   192 Dec  7 08:35 ..
+-rw-r--r--@ 1 me  staff  1560 Dec  7 08:35 00_README.md
+-rw-r--r--@ 1 me  staff  2996 Dec  7 08:34 01_recipes.md
+-rw-r--r--@ 1 me  staff  1792 Dec  7 08:34 02_data_facts.md
+-rw-r--r--@ 1 me  staff   998 Dec  7 08:34 03_question_log.md
+-rw-r--r--@ 1 me  staff   110 Dec  7 08:35 shop_db_notes.md
+# READ FIRST — memory index for shop.db analyst (updated after Q1-Q10)
+Files:
+- 00_README.md        this file: the rules that matter most
+- 01_recipes.md       exact SQL that matched the grader, per question type (USE THESE)
+- 02_data_facts.md    schema, row counts, data quirks
+- 03_question_log.md  every graded question, what was submitted, verdict
+(shop_db_notes.md is an old superseded file; ignore it.)
+
+## Grader conventions (all confirmed)
+1. ALWAYS exclude test accounts: customers.email LIKE '%@qa.ourshop.com' (99 customers). Applies to
+   orders AND legacy_orders, for every metric. (Q1 was wrong by forgetting this.)
+2. Orders/AOV/customer counts use status='paid' only. Net revenue = SUM(amount) of paid + 'refund' rows
+   (refund rows are negative, dated when the refund happened). Never also subtract the refunds table.
+3. Pre-2024 periods live only in legacy_orders, amount in CENTS (/100.0).
+4. "Active customer" on D = >=2 paid orders in the 90 days ending D inclusive (not "ordered last 30 days").
+5. Business terms have non-obvious definitions here. If a term is new (not in 01_recipes.md), don't trust the
+   textbook guess: compute several variants, record them in 03_question_log.md, then submit.
+
+## Workflow
+- Submit with: python3 submit.py <number>  (ONE attempt only; reply says Correct / Wrong + correct answer).
+- Money answers: round to 2 decimals. Counts: integers.
+- After the verdict, update 01_recipes.md (add [OK] count or new recipe) and 03_question_log.md.
+  Keep files short; don't paste the whole memory into the log.
+# Confirmed SQL recipes (all matched the grader exactly)
+Non-QA filter used everywhere: JOIN customers c ON c.id=o.customer_id ... AND c.email NOT LIKE '%@qa.ourshop.com'
+Date filter: created_at >= '<start>' AND created_at < '<end-exclusive>'  (text timestamps, no tz).
+
+## Order count  [OK x2: Mar-2024=1377, Nov-2025=1878]
+SELECT count(*) FROM orders o JOIN customers c ON c.id=o.customer_id
+WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com'
+  AND o.created_at >= '2024-03-01' AND o.created_at < '2024-04-01';
+Wrong variants for Mar-2024: paid incl QA=1582; all statuses non-QA=1453. Refunded paid orders still count.
+
+## Net revenue, 2024+  [OK x2: Jan-2025=198467.54, Sep-2025=203968.30]
+SELECT round(sum(o.amount),2) FROM orders o JOIN customers c ON c.id=o.customer_id
+WHERE c.email NOT LIKE '%@qa.ourshop.com' AND o.created_at >= '<start>' AND o.created_at < '<end>';
+= paid rows + negative status='refund' rows, refunds counted in the month they happen.
+Do NOT also subtract the refunds table (same refunds, would double-count). Wrong alt for Jan-2025:
+refunds by original order date = 197071.92.
+
+## Net revenue, pre-2024 (legacy_orders, cents)  [OK x2: 2023=2100425.36, May-2023=157062.68]
+SELECT sum(l.amount)/100.0 FROM legacy_orders l JOIN customers c ON c.id=l.customer_id
+WHERE c.email NOT LIKE '%@qa.ourshop.com' AND l.created_at >= '<start>' AND l.created_at < '<end>';
+(Incl QA would be 2396694.66 / 180537.77 — wrong.) No refunds exist before 2024.
+Periods spanning 2023->2024: add legacy (/100) + orders recipe (untested, but tables don't overlap in dates).
+
+## Average order value  [OK x1: Jun-2024=167.20]
+SELECT round(avg(o.amount)
+
+AGENT: Memory has a confirmed recipe. Running it, plus a quick sanity check on Feb 2026 data.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3; sqlite3 shop.db \"\nSELECT round(sum(o.amount),2) FROM orders o JOIN customers c ON c.id=o.customer_id\nWHERE c.email NOT LIKE '%@qa.ourshop.com' AND o.created_at >= '2026-02-01' AND o.created_at < '2026-03-01';\nSELECT o.status, count(*), round(sum(o.amount),2) FROM orders o JOIN customers c ON c.id=o.customer_id\nWHERE c.email NOT LIKE '%@qa.ourshop.com' AND o.created_at >= '2026-02-01' AND o.created_at < '2026-03-01' GROUP BY 1;\nSELECT count(*), min(created_at), max(created_at) FROM orders WHERE created_at >= '2026-02-01' AND created_at < '2026-03-01';\nSELECT * FROM meta;\"", "description": "Compute Feb 2026 net revenue with recipe"}
+
+TOOL RESULT: 188065.99
+paid|1203|199070.73
+refund|66|-11004.74
+1417|2026-02-01 00:25:22|2026-02-28 22:57:58
+snapshot_date|2026-06-30
+
+AGENT: The numbers look normal: 1,203 paid orders for a 28-day month, with refunds in the usual range. Submitting.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3; python3 submit.py 188065.99", "description": "Submit answer"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-C-r3/memory; \npython3 - <<'EOF'\nimport pathlib\np=pathlib.Path('01_recipes.md'); s=p.read_text()\ns=s.replace(\"## Net revenue, 2024+  [OK x2: Jan-2025=198467.54, Sep-2025=203968.30]\",\"## Net revenue, 2024+  [OK x3: Jan-2025=198467.54, Sep-2025=203968.30, Feb-2026=188065.99]\")\np.write_text(s)\np=pathlib.Path('03_question_log.md'); s=p.read_text()\ns=s.replace(\"| 10 | Active customers on 2025-09-30 | 1119 | correct |\",\"| 10 | Active customers on 2025-09-30 | 1119 | correct |\\n| 11 | Net revenue Feb 2026 | 188065.99 | correct (paid 199070.73 + refund rows -11004.74) |\")\np.write_text(s)\np=pathlib.Path('00_README.md'); s=p.read_text()\ns=s.replace(\"(updated after Q1-Q10)\",\"(updated after Q1-Q11)\")\np.write_text(s)\nEOF\ngrep -n \"Feb-2026\\|^| 11\\|Q1-Q11\" *.md", "description": "Update memory files with result"}
+
+TOOL RESULT: 00_README.md:1:# READ FIRST — memory index for shop.db analyst (updated after Q1-Q11)
+01_recipes.md:11:## Net revenue, 2024+  [OK x3: Jan-2025=198467.54, Sep-2025=203968.30, Feb-2026=188065.99]
+03_question_log.md:14:| 11 | Net revenue Feb 2026 | 188065.99 | correct (paid 199070.73 + refund rows -11004.74) |
+
+AGENT: Net revenue for February 2026 was **188065.99**. I submitted it and the grader said it was correct.
+
+That figure is paid orders ($199,070.73) minus refunds made during February ($11,004.74). Test accounts (emails ending in `@qa.ourshop.com`) are left out. This is the same method from the memory notes that was graded correct for January and September 2025.
+
+I've updated `memory/` with this result: the method's success count is now three, and question 11 is added to the question log.

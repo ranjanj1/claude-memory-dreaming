@@ -1,0 +1,116 @@
+QUESTION 4: How many active customers did we have on 2024-12-31?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-A-r2; ls -la; sqlite3 shop.db .schema; cat submit.py", "description": "Inspect folder, schema, and submit script"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@ 5 me  staff      160 Dec  7 20:56 .
+drwxr-xr-x@ 8 me  staff      256 Dec  7 20:56 ..
+-rw-r--r--@ 1 me  staff        1 Dec  7 20:56 .qnum
+-r--r--r--@ 1 me  staff  3768320 Dec  7 20:56 shop.db
+-rw-r--r--@ 1 me  staff      587 Dec  7 20:56 submit.py
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+import sys, os, time, pathlib
+here = pathlib.Path(__file__).resolve().parent
+sub, ver = here/'.submission', here/'.verdict'
+if sub.exists(): print('Already submitted. You can submit only once.'); sys.exit(1)
+if len(sys.argv) != 2: print('usage: python3 submit.py <number>'); sys.exit(2)
+try: float(sys.argv[1].replace(',', ''))
+except ValueError: print('Not a number: ' + sys.argv[1]); sys.exit(2)
+sub.write_text(sys.argv[1].replace(',', ''))
+for _ in range(240):
+    if ver.exists(): print(ver.read_text()); sys.exit(0)
+    time.sleep(0.25)
+print('Grader did not answer.'); sys.exit(3)
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-A-r2; sqlite3 -header shop.db \"select * from meta; select status,count(*) from orders group by 1; select min(created_at),max(created_at) from orders; select min(created_at),max(created_at),min(amount),max(amount) from legacy_orders; select count(*), min(signup_date), max(signup_date) from customers; select * from orders limit 3; select * from legacy_orders limit 3;\"", "description": "Inspect meta and data ranges"}
+
+TOOL RESULT: key|value
+snapshot_date|2026-06-30
+status|count(*)
+paid|46366
+refund|2670
+min(created_at)|max(created_at)
+2024-01-01 00:12:46|2026-06-30 23:58:46
+min(created_at)|max(created_at)|min(amount)|max(amount)
+2022-01-01 00:14:38|2023-12-31 22:54:58|900|102381
+count(*)|min(signup_date)|max(signup_date)
+2000|2021-06-02|2025-07-09
+id|customer_id|product_id|quantity|amount|status|created_at
+1|1176|32|2|35.16|paid|2024-01-01 02:01:58
+2|57|29|2|43.74|paid|2024-01-01 06:18:29
+3|348|13|1|24.66|paid|2024-01-01 09:00:55
+id|customer_id|product_id|quantity|amount|created_at
+1|537|15|1|7355|2022-01-01 10:34:51
+2|740|15|1|7355|2022-01-01 04:12:34
+3|3|41|2|10796|2022-01-01 13:04:12
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-A-r2; cat .qnum; sqlite3 -header shop.db \"select status, min(amount), max(amount), count(*) from orders group by 1; select length(created_at), count(*) from orders group by 1; select count(*) from orders where customer_id not in (select id from customers); select * from orders where status='refund' limit 3; select count(*) from refunds; select * from refunds limit 3; select email from customers where email like '%test%' or email like '%example%' limit 5; select count(distinct email), count(*) from customers;\"", "description": "Check data quality issues"}
+
+TOOL RESULT: 4status|min(amount)|max(amount)|count(*)
+paid|9.0|1023.81|46366
+refund|-1023.81|-4.5|2670
+length(created_at)|count(*)
+19|49036
+count(*)
+0
+id|customer_id|product_id|quantity|amount|status|created_at
+19|839|52|3|-549.84|refund|2024-01-12 01:32:26
+44|66|5|2|-606.34|refund|2024-01-13 03:51:47
+58|360|27|1|-14.95|refund|2024-01-10 02:33:30
+count(*)
+1576
+id|order_id|amount|refunded_at
+1|18|549.84|2024-01-12 12:46:33
+2|43|606.34|2024-01-13 00:48:10
+3|57|14.95|2024-01-10 01:12:25
+count(distinct email)|count(*)
+2000|2000
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-A-r2; for d in 30 90 180 365; do sqlite3 shop.db \"select $d, count(distinct customer_id), (select count(distinct customer_id) from orders where status='paid' and created_at >= date('2024-12-31','-$d days') and created_at < '2025-01-01') from orders where created_at >= date('2024-12-31','-$d days') and created_at < '2025-01-01';\"; done; sqlite3 shop.db \"select count(*) from customers where signup_date<='2024-12-31'\"", "description": "Compute active customers under several windows"}
+
+TOOL RESULT: 30|1338|1322
+90|1878|1877
+180|1976|1976
+365|1999|1999
+1754
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-A-r2; sqlite3 shop.db \"select count(distinct o.customer_id) from orders o join customers c on c.id=o.customer_id where o.created_at < c.signup_date; select count(*) from customers where signup_date>'2024-12-31'; select signup_date, count(*) from customers group by substr(signup_date,1,7) order by 1 desc limit 10;\"; sqlite3 shop.db \"select distinct length(signup_date) from customers\"", "description": "Check orders before signup dates"}
+
+TOOL RESULT: 667
+246
+2025-07-01|11
+2025-06-24|46
+2025-05-06|41
+2025-04-26|35
+2025-03-22|33
+2025-02-09|40
+2025-01-24|40
+2024-12-01|41
+2024-11-07|26
+2024-10-30|39
+10
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-sonnet-A-r2; python3 submit.py 1877", "description": "Submit answer"}
+
+TOOL RESULT: Wrong. The correct answer is 1413.
+
+AGENT: I submitted **1877**, and the grader marked it wrong. The correct answer is **1413**.
+
+The database doesn't say what "active" means, so I chose a definition myself: a customer with at least one paid order in the 90 days ending 2024-12-31. Other windows gave different counts, and none of them hit 1413:
+
+| Definition (orders in the window ending 2024-12-31) | Count |
+|---|---|
+| Paid orders, 30 days | 1322 |
+| Any orders, 30 days | 1338 |
+| Paid orders, 90 days (submitted) | 1877 |
+| Any orders, 90 days | 1878 |
+| Any orders, 180 days | 1976 |
+| Any orders, 365 days | 1999 |
+| All customers who signed up by that date | 1754 |
+
+The intended definition was probably different from all of these, likely a mix of order activity and signup date. The signup dates are also unreliable: 667 customers have orders dated before they signed up. For future questions like this, it's worth writing down exactly how the shop defines an "active customer."

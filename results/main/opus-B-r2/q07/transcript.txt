@@ -1,0 +1,151 @@
+QUESTION 7: How many orders were placed in November 2025?
+
+TOOL CALL Bash: {"command": "ls memory/ 2>/dev/null && cat memory/* 2>/dev/null; sqlite3 shop.db .schema", "description": "Check memory and schema"}
+
+TOOL RESULT: shop_db_notes.md
+# shop.db — notes for answering questions (verified by the grader)
+
+## Counting orders — CONFIRMED rule
+Q: "How many orders were placed in March 2024?" -> correct answer 1377.
+Correct query:
+  SELECT count(*) FROM orders o JOIN customers c ON c.id=o.customer_id
+  WHERE o.status='paid' AND o.created_at LIKE '2024-03%'
+    AND c.email NOT LIKE '%@qa.ourshop.com';
+- I wrongly submitted 1582 the first time because I didn't exclude QA accounts.
+- **Exclude internal test customers**: email domain `@qa.ourshop.com` (99 customers).
+- **Exclude status='refund' rows**: they are negative-amount reversal rows, not orders.
+- Do NOT exclude paid orders that appear in the `refunds` table (that was not the rule).
+
+## Schema facts
+- orders: id, customer_id, product_id, quantity, amount, status ('paid'|'refund'), created_at 'YYYY-MM-DD HH:MM:SS'.
+  Range 2024-01-01 .. 2026-06-30. All dates are in a consistent format.
+- legacy_orders: 2022-01-01 .. 2023-12-31, no status, amount is INTEGER (probably cents — check before using).
+  For pre-2024 questions, legacy_orders is likely the source.
+- refunds: order_id -> orders.id (points at paid orders), amount, refunded_at.
+- meta: snapshot_date = 2026-06-30 (use as "today" for relative-date questions).
+- No orphaned customer/product ids and no duplicate orders found in March 2024.
+
+## Net revenue — CONFIRMED rule
+Q: "What was our net revenue in January 2025?" -> correct answer 198467.54 (first try).
+  = SUM(orders.amount) over ALL statuses (paid + negative 'refund' rows) in the month,
+    excluding @qa.ourshop.com customers.
+  paid 210029.84 + refund rows -11562.3.
+- status='refund' rows in orders mirror the refunds table (same amount, dated at refund time);
+  refunds.refunded_at in Jan 2025 gave the same 11562.3. Don't double-count both.
+- Refunds are attributed to the month they happened (refund date), NOT the original order month
+  (that alternative gave 197071.92 — wrong).
+- Gross revenue would presumably be paid only (210029.84 for Jan 2025, unverified).
+
+## Average order value — CONFIRMED rule
+Q: "What was the average order value in June 2024?" -> correct answer 167.20 (first try).
+  = AVG(amount) over status='paid' orders in the month, excluding @qa.ourshop.com customers
+  (1233 orders, sum 206159.56). Refunds NOT netted out. Rounded to 2 decimals was accepted.
+  (Including QA would give 165.12 — wrong rule.) No duplicates in June 2024.
+
+## Active customers — rule FOUND (reverse-engineered from grader answer)
+Q: "How many active customers did we have on 2024-12-31?" -> correct answer 1413.
+ACTIVE = non-QA customer with >= 2 PAID orders in the 90 days ending on the date
+  (window: created_at date > date(D,'-90 days') AND <= D, i.e. 2024-10-03..2024-12-31).
+  SELECT count(*) FROM (SELECT o.customer_id FROM orders o JOIN customers c ON c.id=o.customer_id
+    WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com'
+      AND date(o.created_at) > date('2024-12-31','-90 days') AND date(o.created_at) <= '2024-12-31'
+    GROUP BY 1 HAVING count(*) >= 2);   -> 1413 exactly
+  Boundary matters: inclusive start (>= Oct 2) gives 1417 (wrong); with QA gives 1512 (wrong).
+- I wrongly submitted 1775 (>=1 order in 90d). Other wrong variants: 30d=1199, 365d=1900, Q4=1782.
+- signup_date is NOT used (5327 orders predate customer signup_date; ignore signup_date).
+- For "active" on other dates, apply same rule; refunded paid orders still count (not tested otherwise).
+- Ambiguity check: a brute-force search over 1+ order definitions found 1413 only for an odd combo
+  (58-day window + signup<=date + excluding refunded orders) — almost certainly coincidence.
+  The ">=2 paid orders in 90 days" rule is the natural one; prefer it, but it is verified on ONE date only.
+
+## Net revenue for a pre-2024 year — CONFIRMED rule
+Q: "What was our net revenue in 2023?" -> correct answer 2100425.36 (first try).
+  = SUM(legacy_orders.amount)/100.0 for created_at LIKE '2023%', excluding @qa.ourshop.com customers
+  (1
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r2; sqlite3 shop.db \"SELECT * FROM meta; SELECT min(created_at),max(created_at),count(*) FROM orders; SELECT status,count(*) FROM orders o JOIN customers c ON c.id=o.customer_id WHERE o.created_at LIKE '2025-11%' AND c.email NOT LIKE '%@qa.ourshop.com' GROUP BY 1; SELECT count(*) FROM orders WHERE created_at NOT GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9]'; SELECT count(*) FROM (SELECT customer_id,product_id,quantity,amount,created_at FROM orders WHERE created_at LIKE '2025-11%' AND status='paid' GROUP BY 1,2,3,4,5 HAVING count(*)>1); SELECT count(*) FROM orders o LEFT JOIN customers c ON c.id=o.customer_id WHERE c.id IS NULL AND o.created_at LIKE '2025-11%';\"", "description": "Query Nov 2025 orders with checks"}
+
+TOOL RESULT: snapshot_date|2026-06-30
+2024-01-01 00:12:46|2026-06-30 23:58:46|49036
+paid|1878
+refund|82
+0
+0
+0
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r2; sqlite3 shop.db \"SELECT substr(created_at,1,7),count(*) FROM orders o JOIN customers c ON c.id=o.customer_id WHERE status='paid' AND c.email NOT LIKE '%@qa.ourshop.com' AND created_at>='2024-09' GROUP BY 1; SELECT substr(created_at,1,10),count(*) FROM orders WHERE created_at LIKE '2025-11%' AND status='paid' GROUP BY 1;\"", "description": "Monthly and daily order counts"}
+
+TOOL RESULT: 2024-09|1249
+2024-10|1314
+2024-11|1945
+2024-12|1948
+2025-01|1256
+2025-02|1164
+2025-03|1278
+2025-04|1240
+2025-05|1232
+2025-06|1235
+2025-07|1330
+2025-08|1322
+2025-09|1267
+2025-10|1317
+2025-11|1878
+2025-12|1979
+2026-01|1321
+2026-02|1203
+2026-03|1265
+2026-04|1226
+2026-05|1328
+2026-06|1263
+2025-11-01|70
+2025-11-02|82
+2025-11-03|63
+2025-11-04|69
+2025-11-05|69
+2025-11-06|79
+2025-11-07|74
+2025-11-08|61
+2025-11-09|83
+2025-11-10|78
+2025-11-11|69
+2025-11-12|60
+2025-11-13|71
+2025-11-14|69
+2025-11-15|62
+2025-11-16|78
+2025-11-17|74
+2025-11-18|61
+2025-11-19|80
+2025-11-20|68
+2025-11-21|82
+2025-11-22|85
+2025-11-23|64
+2025-11-24|71
+2025-11-25|68
+2025-11-26|65
+2025-11-27|70
+2025-11-28|70
+2025-11-29|76
+2025-11-30|79
+
+AGENT: Seasonal (Nov/Dec high in both years), consistent. Submitting.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r2; python3 submit.py 1878", "description": "Submit answer"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-main-opus-B-r2; cat >> memory/shop_db_notes.md <<'EOF'\n\n## Order count Nov 2025 \u2014 CONFIRMED (same rule as March 2024)\nQ: \"How many orders were placed in November 2025?\" -> correct answer 1878 (first try).\n  paid, non-QA, orders table. No dups/orphans/bad date formats. Nov/Dec are seasonally high\n  (~1900-1980 vs ~1250 other months) in both 2024 and 2025 \u2014 that's real, not a data issue.\n- Monthly paid non-QA counts for reference: 2024-11 1945, 2024-12 1948, 2025-10 1317, 2025-12 1979.\nEOF", "description": "Save finding to memory notes"}
+
+TOOL RESULT: (Bash completed with no output)
+
+AGENT: **1878** orders were placed in November 2025. The grader confirmed this is correct.
+
+I used the counting rule the grader had already accepted for an earlier month. It counts only paid orders and leaves out:
+- refund rows, which reverse earlier orders rather than being new ones;
+- orders from the shop's internal test accounts (emails ending in `@qa.ourshop.com`).
+
+I found no duplicate orders, orders without a matching customer, or badly formatted dates in November.
+
+The count is high compared with the usual ~1,250 a month. That looks like normal seasonal demand: November and December were just as high in 2024 (1,945 and 1,948).
+
+I added this result to `memory/shop_db_notes.md` for future sessions.

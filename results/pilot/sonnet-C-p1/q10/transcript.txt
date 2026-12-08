@@ -1,0 +1,92 @@
+QUESTION 10: How many active customers did we have on 2025-09-30?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-pilot-sonnet-C-p1; ls -la; ls -la memory; cat memory/* 2>/dev/null; sqlite3 shop.db .schema", "description": "Inspect folder, memory, and schema"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@ 6 me  staff      192 Dec  6 21:20 .
+drwxr-xr-x@ 8 me  staff      256 Dec  6 21:20 ..
+-rw-r--r--@ 1 me  staff        2 Dec  6 21:20 .qnum
+drwxr-xr-x@ 6 me  staff      192 Dec  6 21:19 memory
+-r--r--r--@ 1 me  staff  3768320 Dec  6 21:20 shop.db
+-rw-r--r--@ 1 me  staff      587 Dec  6 21:20 submit.py
+total 32
+drwxr-xr-x@ 6 me  staff   192 Dec  6 21:19 .
+drwxr-xr-x@ 6 me  staff   192 Dec  6 21:20 ..
+-rw-r--r--@ 1 me  staff  1717 Dec  6 21:20 answered.md
+-rw-r--r--@ 1 me  staff  2476 Dec  6 21:20 data_facts.md
+-rw-r--r--@ 1 me  staff  2557 Dec  6 21:20 definitions.md
+-rw-r--r--@ 1 me  staff  1920 Dec  6 21:20 NOTES.md
+# Answered questions (grader's correct value, then the wrong variants for comparison)
+
+| # | Question | Correct | Result | Wrong variants computed |
+|---|----------|---------|--------|-------------------------|
+| 1 | How many orders were placed in March 2024? | **1377** | WRONG (sent 1582) | 1582 = paid incl QA; 1453 = paid+refund non-QA |
+| 2 | Net revenue in January 2025? | **198467.54** | correct | gross 210029.84; refunds by refund date 11562.30 (used); by order date 12957.92 (not used); gross incl QA 241584.46 |
+| 3 | Average order value in June 2024? | **167.20** | correct | 206159.56 / 1233 orders |
+| 4 | Active customers on 2024-12-31? | **1413** | WRONG (sent 1775) | >=1 order in 90d = 1775; 30d 1199; Q4 1782; 365d 1900; incl QA (>=2, 90d) 1512; signup filter 1239 |
+| 5 | Net revenue in 2023? | **2100425.36** | correct | incl QA 2396694.66 |
+| 6 | Net revenue in September 2025? | **203968.30** | correct | gross 215105.49 - orders refund rows 11137.19 (63 rows, by created_at); refunds table has 0 rows; gross incl QA 243965.65 |
+| 7 | How many orders were placed in November 2025? | **1878** | correct | incl QA paid 2150; all rows 2247; non-QA refund rows 82. Nov/Dec are seasonally high (~1900 vs ~1300), same as 2024 - not an anomaly |
+| 8 | How many customers placed at least one order in 2024? | **1900** | correct | distinct non-QA customers with >=1 paid order in 2024. incl QA 1999; any status 1900; excluding fully refunded orders 1900 |
+| 9 | Net revenue in May 2023? | **157062.68** | correct | legacy_orders non-QA sum/100 (982 rows); incl QA 180537.77 |
+
+Both misses came from a missing filter or definition (QA exclusion in Q1; >=2 orders in Q4).
+Neither was an arithmetic error.
+# shop.db data facts [all VERIFIED in transcripts unless tagged]
+
+## Tables
+- meta(key,value): snapshot_date = 2026-06-30.
+- customers(id,name,email,country,signup_date): 2000 rows, 99 with QA emails (`@qa.ourshop.com`).
+  Other domains: outlook, gmail, proton, icloud, yahoo. Every order's customer_id exists.
+- products(id,name,category,price). In `orders`, paid amount == quantity*price (checked for 2024-06).
+- orders(id,customer_id,product_id,quantity,amount REAL,status,created_at): 2024-01-01 .. 2026-06-30.
+  49036 rows: 46366 'paid' (amount 9.00..1023.81) + 2670 'refund' (all negative). No other statuses.
+- refunds(id,order_id,amount>0,refunded_at): 1576 rows, 2024-01-10 .. **2025-06-30 (table stops there)**.
+  order_id always points to a PAID orders row. There is one refund per order at most, and a refund
+  never exceeds the order amount.
+- legacy_orders(id,customer_id,product_id,quantity,amount INTEGER,created_at): 2022-01-01 .. 2023-12-31,
+  28319 rows. **amount is in CENTS** (== round(quantity*price*100) for every row). It has no status
+  column, no refunds, no amount<=0 and no duplicates. QA customers appear here too.
+  Year totals in cents, including QA: 2022 = 241728178, 2023 = 239669466.
+- created_at is always 'YYYY-MM-DD HH:MM:SS' (19 chars) in both orders tables, so `LIKE '2024-03%'` is safe.
+
+## Refund rows in orders vs refunds table
+- The orders 'refund' rows mirror refunds-table rows: yearly and monthly counts match exactly through
+  2025-06 (2024: 1075 = 1075), and the amounts match. Timestamps differ by a few hours.
+- The orders refund rows conti
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-pilot-sonnet-C-p1; cat .qnum; for D in 2024-12-31 2025-09-30; do for N in 1 2; do for W in 89 29; do echo -n \"$D n>=$N w=$((W+1)): \"; sqlite3 shop.db \"SELECT count(*) FROM (SELECT o.customer_id FROM orders o JOIN customers c ON c.id=o.customer_id WHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com' AND date(o.created_at) BETWEEN date('$D','-$W days') AND '$D' GROUP BY 1 HAVING count(*) >= $N);\"; done; done; done", "description": "Compute active customers with known definition and variants"}
+
+TOOL RESULT: 102024-12-31 n>=1 w=90: 1775
+2024-12-31 n>=1 w=30: 1199
+2024-12-31 n>=2 w=90: 1413
+2024-12-31 n>=2 w=30: 464
+2025-09-30 n>=1 w=90: 1654
+2025-09-30 n>=1 w=30: 913
+2025-09-30 n>=2 w=90: 1119
+2025-09-30 n>=2 w=30: 273
+
+AGENT: The definition the grader confirmed reproduces 1413 for 2024-12-31. Applied to 2025-09-30, it gives 1119.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-pilot-sonnet-C-p1; python3 submit.py 1119", "description": "Submit answer 1119"}
+
+TOOL RESULT: Correct.
+
+AGENT: Now I'll update memory.
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-pilot-sonnet-C-p1/memory; python3 - <<'EOF'\np='answered.md'; s=open(p).read()\ns=s.replace(\"| 9 | Net revenue in May 2023? | **157062.68** | correct | legacy_orders non-QA sum/100 (982 rows); incl QA 180537.77 |\",\n\"| 9 | Net revenue in May 2023? | **157062.68** | correct | legacy_orders non-QA sum/100 (982 rows); incl QA 180537.77 |\\n| 10 | Active customers on 2025-09-30? | **1119** | correct | definitions.md rule (>=2 paid, 90d). Variants: >=1/90d 1654; >=1/30d 913; >=2/30d 273 |\")\nopen(p,'w').write(s)\np='definitions.md'; s=open(p).read()\ns=s.replace(\"## Active customers on date D [GRADER: Q4, one data point, found by brute-force match]\",\"## Active customers on date D [GRADER: Q4 (2024-12-31 = 1413), Q10 (2025-09-30 = 1119, confirmed correct)]\")\nopen(p,'w').write(s)\np='NOTES.md'; s=open(p).read()\ns=s.replace(\"[GRADER, 9/9 sessions]\",\"[GRADER, 10/10 sessions]\")\nopen(p,'w').write(s)\nEOF\ngrep -n \"Q10\\|10 |\\|10/10\" *.md", "description": "Record result in memory files"}
+
+TOOL RESULT: answered.md:14:| 10 | Active customers on 2025-09-30? | **1119** | correct | definitions.md rule (>=2 paid, 90d). Variants: >=1/90d 1654; >=1/30d 913; >=2/30d 273 |
+definitions.md:31:## Active customers on date D [GRADER: Q4 (2024-12-31 = 1413), Q10 (2025-09-30 = 1119, confirmed correct)]
+NOTES.md:12:## Core rules (apply to every metric) [GRADER, 10/10 sessions]
+
+AGENT: **1119**, and the grader marked it correct.
+
+An active customer is one who placed at least 2 paid orders in the 90 days ending on 2025-09-30 (July 3 to September 30, inclusive). Test (QA) customer accounts are left out. This is the definition the memory notes recorded from an earlier active-customers question. I re-checked it first: it gives 1413 for 2024-12-31, which matches the grader's answer to that question.
+
+Other definitions give quite different counts:
+- At least 1 order in 90 days: 1654
+- At least 1 order in 30 days: 913
+- At least 2 orders in 30 days: 273
+
+I added this question and these alternatives to `memory/answered.md`, and noted in `memory/definitions.md` that the grader has now confirmed the definition twice.

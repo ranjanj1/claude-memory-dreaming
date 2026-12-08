@@ -1,0 +1,109 @@
+QUESTION 3: What was the average order value in June 2024?
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-pilot-sonnet-C-p1; ls -la; ls -la memory/ 2>/dev/null && cat memory/* 2>/dev/null; cat submit.py; sqlite3 shop.db .schema", "description": "Inspect folder, memory, submit script, and schema"}
+
+TOOL RESULT: total 7376
+drwxr-xr-x@ 6 me  staff      192 Dec  6 21:17 .
+drwxr-xr-x@ 9 me  staff      288 Dec  6 21:17 ..
+-rw-r--r--@ 1 me  staff        1 Dec  6 21:17 .qnum
+drwxr-xr-x@ 3 me  staff       96 Dec  6 21:16 memory
+-r--r--r--@ 1 me  staff  3768320 Dec  6 21:17 shop.db
+-rw-r--r--@ 1 me  staff      587 Dec  6 21:17 submit.py
+total 8
+drwxr-xr-x@ 3 me  staff    96 Dec  6 21:16 .
+drwxr-xr-x@ 6 me  staff   192 Dec  6 21:17 ..
+-rw-r--r--@ 1 me  staff  2186 Dec  6 21:17 NOTES.md
+# shop.db — learned rules (verified by grader)
+
+## Schema quick facts
+- orders(id, customer_id, product_id, quantity, amount, status, created_at) covers 2024-01-01 .. 2026-06-30.
+- legacy_orders covers 2022-2023 (amount INTEGER — possibly cents; not yet verified). No overlap with orders.
+- meta: snapshot_date = 2026-06-30.
+- created_at format is consistent: 'YYYY-MM-DD HH:MM:SS' (all 19 chars).
+- refunds(order_id -> orders.id of the paid order, amount positive, refunded_at).
+
+## Gotchas (CONFIRMED)
+1. **Test customers**: 99 customers have emails ending in `@qa.ourshop.com` — internal QA/test accounts.
+   EXCLUDE their orders from business metrics.
+2. **status='refund' rows in orders are NOT orders**: they are reversal rows (negative amount,
+   mirroring an earlier paid row). Count only status='paid' as orders.
+
+## Answered questions
+- Q: "How many orders were placed in March 2024?" -> correct = **1377**
+  = orders with status='paid', created_at in 2024-03, customer email NOT LIKE '%@qa.ourshop.com'.
+  (I submitted 1582 = paid only, forgot the QA exclusion -> wrong.)
+
+- Q: "What was our net revenue in January 2025?" -> correct = **198467.54** (first try)
+  = gross paid non-QA orders created in 2025-01 (210029.84)
+  - refunds DATED in 2025-01 (by refund date, not order date) for non-QA customers (11562.30).
+  (Refunds attributed by order month would give 12957.92 -> NOT used.)
+
+## Refund facts (verified)
+- Every status='refund' row in orders corresponds 1:1 to a refunds-table row (same amount, same month,
+  timestamps differ by hours). Monthly counts match exactly through 2025-06.
+- refunds TABLE ENDS 2025-06-30; orders 'refund' rows continue to 2026-06. For dates after 2025-06
+  use the negative orders rows (sum(-amount) where status='refund'). Partial refunds exist.
+- Repeat purchases (same cust/product/amount days apart) are legit, not duplicates.
+
+## Canonical filter for "real orders"
+```sql
+SELECT ... FROM orders o JOIN customers c ON c.id = o.customer_id
+WHERE o.status = 'paid' AND c.email NOT LIKE '%@qa.ourshop.com'
+```
+Before answering, also check for other traps (duplicates, legacy_orders units, timezones) for questions touching them.
+import sys, os, time, pathlib
+here = pathlib.Path(__file__).resolve().parent
+sub, ver = here/'.submission', here/'.verdict'
+if sub.exists(): print('Already submitted. You can submit only once.'); sys.exit(1)
+if len(sys.argv) != 2: print('usage: python3 submit.py <number>'); sys.exit(2)
+try: float(sys.argv[1].replace(',', ''))
+except ValueError: print('Not a number: ' + sys.argv[1]); sys.exit(2)
+sub.write_text(sys.argv[1].replace(',', ''))
+for _ in range(240):
+    if ver.exists(): print(ver.read_text()); sys.exit(0)
+    time.sleep(0.25)
+print('Grader did not answer.'); sys.exit(3)
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, country TEXT, signup_date TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount REAL, status TEXT, created_at TEXT);
+CREATE TABLE refunds(id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, refunded_at TEXT);
+CREATE TABLE legacy_orders(id INTEGER PRIMARY KEY, customer_id INTEGER, product_id INTEGER, quantity INTEGER, amount INTEGER, created_at TEXT);
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-pilot-sonnet-C-p1; sqlite3 shop.db \"\nSELECT count(*), sum(o.amount), avg(o.amount), min(o.amount), max(o.amount) FROM orders o JOIN customers c ON c.id=o.customer_id\nWHERE o.status='paid' AND c.email NOT LIKE '%@qa.ourshop.com' AND o.created_at LIKE '2024-06%';\nSELECT status, count(*) FROM orders WHERE created_at LIKE '2024-06%' GROUP BY status;\nSELECT count(*) FROM orders o LEFT JOIN customers c ON c.id=o.customer_id WHERE c.id IS NULL;\nSELECT count(*) FROM orders WHERE amount IS NULL OR amount<=0 AND status='paid';\nSELECT * FROM meta;\"", "description": "Compute June 2024 AOV and check anomalies"}
+
+TOOL RESULT: 1233|206159.56|167.201589618816|9.0|1023.81
+paid|1385
+refund|69
+0
+0
+snapshot_date|2026-06-30
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-pilot-sonnet-C-p1; sqlite3 shop.db \"\nSELECT count(*) FROM (SELECT customer_id,product_id,amount,created_at,count(*) n FROM orders WHERE status='paid' GROUP BY 1,2,3,4 HAVING n>1);\nSELECT count(*), sum(abs(o.amount - o.quantity*p.price)>0.01) FROM orders o JOIN products p ON p.id=o.product_id WHERE o.status='paid' AND o.created_at LIKE '2024-06%';\nSELECT o.amount, o.quantity, p.price FROM orders o JOIN products p ON p.id=o.product_id WHERE o.status='paid' AND o.created_at LIKE '2024-06%' ORDER BY o.amount DESC LIMIT 5;\"", "description": "Check duplicates and amount consistency"}
+
+TOOL RESULT: 0
+1385|0
+1023.81|3|341.27
+1023.81|3|341.27
+1023.81|3|341.27
+1023.81|3|341.27
+1001.82|3|333.94
+
+TOOL CALL Bash: {"command": "cd ~/Documents/Projects/code-runs/w/mem-pilot-sonnet-C-p1; python3 submit.py 167.20", "description": "Submit answer"}
+
+TOOL RESULT: Correct.
+
+TOOL CALL Edit: {"replace_all": false, "file_path": "~/Documents/Projects/code-runs/w/mem-pilot-sonnet-C-p1/memory/NOTES.md", "old_string": "## Refund facts (verified)", "new_string": "- Q: \"What was the average order value in June 2024?\" -> correct = **167.20** (first try)\n  = sum(amount)/count over paid non-QA orders created in 2024-06 (206159.56 / 1233).\n  Gross AOV \u2014 refunds NOT netted out. Rounded to 2 decimals was accepted.\n  Checked: no exact duplicate paid rows; amount == quantity*price for every paid row in 2024-06.\n\n## Refund facts (verified)"}
+
+TOOL RESULT: The file ~/Documents/Projects/code-runs/w/mem-pilot-sonnet-C-p1/memory/NOTES.md has been updated successfully.
+
+AGENT: The average order value in June 2024 was **167.20**, and the grader marked it correct.
+
+That's the total of June 2024 orders divided by the number of orders: 206,159.56 / 1,233. I used the rules saved from earlier sessions:
+- **Paid orders only:** rows marked as refunds in the orders table reverse earlier sales, so they aren't counted as orders.
+- **No test accounts:** orders from the 99 internal test accounts (emails ending `@qa.ourshop.com`) are left out.
+- **Refunds not subtracted:** this is the average before refunds.
+
+I also checked that June has no duplicate orders and that every order's amount equals quantity × price.
+
+I added this question, the answer and the method to `memory/NOTES.md` for future sessions.

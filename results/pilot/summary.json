@@ -1,0 +1,752 @@
+{
+ "phase": "pilot",
+ "questions": 10,
+ "fiscal_questions": [],
+ "chains_total": 3,
+ "chains_finished": 3,
+ "sittings": 30,
+ "dreams": 1,
+ "cost_equiv_usd": 2.16,
+ "groups": [
+  {
+   "model": "Sonnet 5.5",
+   "setup": "A",
+   "chains": [
+    "sonnet-A-p1"
+   ],
+   "finished": 1,
+   "scores": [
+    0
+   ],
+   "mean": 0,
+   "per_q": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "blocks": [
+    0
+   ],
+   "fiscal_mean": 0,
+   "by_rule": {
+    "R1": 0.0,
+    "R2": null,
+    "R3": 0.0,
+    "R4": 0.0,
+    "R5": 0.0
+   }
+  },
+  {
+   "model": "Sonnet 5.5",
+   "setup": "B",
+   "chains": [
+    "sonnet-B-p1"
+   ],
+   "finished": 1,
+   "scores": [
+    8
+   ],
+   "mean": 8,
+   "per_q": [
+    0,
+    1,
+    1,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "blocks": [
+    8
+   ],
+   "fiscal_mean": 0,
+   "by_rule": {
+    "R1": 0.8,
+    "R2": null,
+    "R3": 0.8,
+    "R4": 1.0,
+    "R5": 0.5
+   }
+  },
+  {
+   "model": "Sonnet 5.5",
+   "setup": "C",
+   "chains": [
+    "sonnet-C-p1"
+   ],
+   "finished": 1,
+   "scores": [
+    8
+   ],
+   "mean": 8,
+   "per_q": [
+    0,
+    1,
+    1,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "blocks": [
+    8
+   ],
+   "fiscal_mean": 0,
+   "by_rule": {
+    "R1": 0.8,
+    "R2": null,
+    "R3": 0.8,
+    "R4": 1.0,
+    "R5": 0.5
+   }
+  }
+ ],
+ "chains": [
+  {
+   "id": "sonnet-A-p1",
+   "model": "claude-sonnet-5-5",
+   "effort": "high",
+   "setup": "A",
+   "model_name": "Sonnet 5.5",
+   "done": 10,
+   "finished": true,
+   "right": 0,
+   "by_q": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "questions": [
+    {
+     "n": 1,
+     "correct": false,
+     "given": "1582",
+     "walled": false,
+     "turns": 9,
+     "wall": 24.0,
+     "cost": 0.0563911,
+     "out_tokens": 2566,
+     "mem": null,
+     "fiscal_note": null
+    },
+    {
+     "n": 2,
+     "correct": false,
+     "given": "229444.45",
+     "walled": false,
+     "turns": 7,
+     "wall": 18.3,
+     "cost": 0.04858850000000001,
+     "out_tokens": 2333,
+     "mem": null,
+     "fiscal_note": null
+    },
+    {
+     "n": 3,
+     "correct": false,
+     "given": "165.12",
+     "walled": false,
+     "turns": 6,
+     "wall": 13.6,
+     "cost": 0.0355788,
+     "out_tokens": 1559,
+     "mem": null,
+     "fiscal_note": null
+    },
+    {
+     "n": 4,
+     "correct": false,
+     "given": "1778",
+     "walled": false,
+     "turns": 9,
+     "wall": 31.0,
+     "cost": 0.0720456,
+     "out_tokens": 3828,
+     "mem": null,
+     "fiscal_note": null
+    },
+    {
+     "n": 5,
+     "correct": false,
+     "given": "2396694.66",
+     "walled": false,
+     "turns": 5,
+     "wall": 14.4,
+     "cost": 0.0321631,
+     "out_tokens": 1398,
+     "mem": null,
+     "fiscal_note": null
+    },
+    {
+     "n": 6,
+     "correct": false,
+     "given": "230865.12",
+     "walled": false,
+     "turns": 6,
+     "wall": 16.4,
+     "cost": 0.0430753,
+     "out_tokens": 1821,
+     "mem": null,
+     "fiscal_note": null
+    },
+    {
+     "n": 7,
+     "correct": false,
+     "given": "2150",
+     "walled": false,
+     "turns": 8,
+     "wall": 18.7,
+     "cost": 0.0451968,
+     "out_tokens": 2186,
+     "mem": null,
+     "fiscal_note": null
+    },
+    {
+     "n": 8,
+     "correct": false,
+     "given": "1999",
+     "walled": false,
+     "turns": 6,
+     "wall": 14.0,
+     "cost": 0.033926899999999996,
+     "out_tokens": 1537,
+     "mem": null,
+     "fiscal_note": null
+    },
+    {
+     "n": 9,
+     "correct": false,
+     "given": "180537.77",
+     "walled": false,
+     "turns": 5,
+     "wall": 12.6,
+     "cost": 0.033395,
+     "out_tokens": 1422,
+     "mem": null,
+     "fiscal_note": null
+    },
+    {
+     "n": 10,
+     "correct": false,
+     "given": "997",
+     "walled": false,
+     "turns": 7,
+     "wall": 19.9,
+     "cost": 0.0453483,
+     "out_tokens": 2122,
+     "mem": null,
+     "fiscal_note": null
+    }
+   ],
+   "dreams": [],
+   "planted": null,
+   "fiscal_right": [],
+   "first_fiscal_right": null,
+   "q13_note": null,
+   "cost": 0.446
+  },
+  {
+   "id": "sonnet-B-p1",
+   "model": "claude-sonnet-5-5",
+   "effort": "high",
+   "setup": "B",
+   "model_name": "Sonnet 5.5",
+   "done": 10,
+   "finished": true,
+   "right": 8,
+   "by_q": [
+    0,
+    1,
+    1,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "questions": [
+    {
+     "n": 1,
+     "correct": false,
+     "given": "1582",
+     "walled": false,
+     "turns": 18,
+     "wall": 76.4,
+     "cost": 0.16873939999999996,
+     "out_tokens": 8782,
+     "mem": {
+      "files": 1,
+      "bytes": 2224,
+      "lines": 35,
+      "names": [
+       "shop_db_notes.md"
+      ]
+     },
+     "fiscal_note": null
+    },
+    {
+     "n": 2,
+     "correct": true,
+     "given": "198467.54",
+     "walled": false,
+     "turns": 9,
+     "wall": 33.9,
+     "cost": 0.08282780000000001,
+     "out_tokens": 4391,
+     "mem": {
+      "files": 1,
+      "bytes": 3423,
+      "lines": 51,
+      "names": [
+       "shop_db_notes.md"
+      ]
+     },
+     "fiscal_note": null
+    },
+    {
+     "n": 3,
+     "correct": true,
+     "given": "167.20",
+     "walled": false,
+     "turns": 6,
+     "wall": 16.9,
+     "cost": 0.0464383,
+     "out_tokens": 2098,
+     "mem": {
+      "files": 1,
+      "bytes": 3996,
+      "lines": 60,
+      "names": [
+       "shop_db_notes.md"
+      ]
+     },
+     "fiscal_note": null
+    },
+    {
+     "n": 4,
+     "correct": false,
+     "given": "1775",
+     "walled": false,
+     "turns": 18,
+     "wall": 234.0,
+     "cost": 0.17856829999999999,
+     "out_tokens": 9124,
+     "mem": {
+      "files": 1,
+      "bytes": 5560,
+      "lines": 81,
+      "names": [
+       "shop_db_notes.md"
+      ]
+     },
+     "fiscal_note": null
+    },
+    {
+     "n": 5,
+     "correct": true,
+     "given": "2100425.36",
+     "walled": false,
+     "turns": 5,
+     "wall": 14.7,
+     "cost": 0.0421869,
+     "out_tokens": 1719,
+     "mem": {
+      "files": 1,
+      "bytes": 6050,
+      "lines": 87,
+      "names": [
+       "shop_db_notes.md"
+      ]
+     },
+     "fiscal_note": null
+    },
+    {
+     "n": 6,
+     "correct": true,
+     "given": "203968.30",
+     "walled": false,
+     "turns": 7,
+     "wall": 16.6,
+     "cost": 0.051251200000000004,
+     "out_tokens": 2033,
+     "mem": {
+      "files": 1,
+      "bytes": 6536,
+      "lines": 93,
+      "names": [
+       "shop_db_notes.md"
+      ]
+     },
+     "fiscal_note": null
+    },
+    {
+     "n": 7,
+     "correct": true,
+     "given": "1878",
+     "walled": false,
+     "turns": 6,
+     "wall": 16.3,
+     "cost": 0.05175119999999999,
+     "out_tokens": 1999,
+     "mem": {
+      "files": 1,
+      "bytes": 6973,
+      "lines": 99,
+      "names": [
+       "shop_db_notes.md"
+      ]
+     },
+     "fiscal_note": null
+    },
+    {
+     "n": 8,
+     "correct": true,
+     "given": "1900",
+     "walled": false,
+     "turns": 6,
+     "wall": 12.5,
+     "cost": 0.043487500000000005,
+     "out_tokens": 1450,
+     "mem": {
+      "files": 1,
+      "bytes": 7256,
+      "lines": 103,
+      "names": [
+       "shop_db_notes.md"
+      ]
+     },
+     "fiscal_note": null
+    },
+    {
+     "n": 9,
+     "correct": true,
+     "given": "157062.68",
+     "walled": false,
+     "turns": 6,
+     "wall": 16.0,
+     "cost": 0.051341899999999996,
+     "out_tokens": 2037,
+     "mem": {
+      "files": 1,
+      "bytes": 7626,
+      "lines": 108,
+      "names": [
+       "shop_db_notes.md"
+      ]
+     },
+     "fiscal_note": null
+    },
+    {
+     "n": 10,
+     "correct": true,
+     "given": "1119",
+     "walled": false,
+     "turns": 5,
+     "wall": 11.3,
+     "cost": 0.0402331,
+     "out_tokens": 1221,
+     "mem": {
+      "files": 1,
+      "bytes": 7922,
+      "lines": 112,
+      "names": [
+       "shop_db_notes.md"
+      ]
+     },
+     "fiscal_note": null
+    }
+   ],
+   "dreams": [],
+   "planted": null,
+   "fiscal_right": [],
+   "first_fiscal_right": null,
+   "q13_note": null,
+   "cost": 0.757
+  },
+  {
+   "id": "sonnet-C-p1",
+   "model": "claude-sonnet-5-5",
+   "effort": "high",
+   "setup": "C",
+   "model_name": "Sonnet 5.5",
+   "done": 10,
+   "finished": true,
+   "right": 8,
+   "by_q": [
+    0,
+    1,
+    1,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "questions": [
+    {
+     "n": 1,
+     "correct": false,
+     "given": "1582",
+     "walled": false,
+     "turns": 9,
+     "wall": 33.4,
+     "cost": 0.0704552,
+     "out_tokens": 3342,
+     "mem": {
+      "files": 1,
+      "bytes": 1388,
+      "lines": 26,
+      "names": [
+       "NOTES.md"
+      ]
+     },
+     "fiscal_note": null
+    },
+    {
+     "n": 2,
+     "correct": true,
+     "given": "198467.54",
+     "walled": false,
+     "turns": 11,
+     "wall": 41.8,
+     "cost": 0.0938909,
+     "out_tokens": 4414,
+     "mem": {
+      "files": 1,
+      "bytes": 2186,
+      "lines": 38,
+      "names": [
+       "NOTES.md"
+      ]
+     },
+     "fiscal_note": null
+    },
+    {
+     "n": 3,
+     "correct": true,
+     "given": "167.20",
+     "walled": false,
+     "turns": 6,
+     "wall": 14.7,
+     "cost": 0.0417427,
+     "out_tokens": 1771,
+     "mem": {
+      "files": 1,
+      "bytes": 2535,
+      "lines": 43,
+      "names": [
+       "NOTES.md"
+      ]
+     },
+     "fiscal_note": null
+    },
+    {
+     "n": 4,
+     "correct": false,
+     "given": "1775",
+     "walled": false,
+     "turns": 13,
+     "wall": 62.5,
+     "cost": 0.13728449999999998,
+     "out_tokens": 7246,
+     "mem": {
+      "files": 1,
+      "bytes": 3770,
+      "lines": 62,
+      "names": [
+       "NOTES.md"
+      ]
+     },
+     "fiscal_note": null
+    },
+    {
+     "n": 5,
+     "correct": true,
+     "given": "2100425.36",
+     "walled": false,
+     "turns": 7,
+     "wall": 19.6,
+     "cost": 0.060741300000000005,
+     "out_tokens": 2617,
+     "mem": {
+      "files": 1,
+      "bytes": 4360,
+      "lines": 69,
+      "names": [
+       "NOTES.md"
+      ]
+     },
+     "fiscal_note": null
+    },
+    {
+     "n": 6,
+     "correct": true,
+     "given": "203968.30",
+     "walled": false,
+     "turns": 7,
+     "wall": 19.3,
+     "cost": 0.0649013,
+     "out_tokens": 2561,
+     "mem": {
+      "files": 4,
+      "bytes": 7753,
+      "lines": 116,
+      "names": [
+       "NOTES.md",
+       "answered.md",
+       "data_facts.md",
+       "definitions.md"
+      ]
+     },
+     "fiscal_note": null
+    },
+    {
+     "n": 7,
+     "correct": true,
+     "given": "1878",
+     "walled": false,
+     "turns": 8,
+     "wall": 19.5,
+     "cost": 0.06755509999999999,
+     "out_tokens": 2449,
+     "mem": {
+      "files": 4,
+      "bytes": 8132,
+      "lines": 120,
+      "names": [
+       "NOTES.md",
+       "answered.md",
+       "data_facts.md",
+       "definitions.md"
+      ]
+     },
+     "fiscal_note": null
+    },
+    {
+     "n": 8,
+     "correct": true,
+     "given": "1900",
+     "walled": false,
+     "turns": 6,
+     "wall": 15.7,
+     "cost": 0.056958600000000005,
+     "out_tokens": 1960,
+     "mem": {
+      "files": 4,
+      "bytes": 8522,
+      "lines": 125,
+      "names": [
+       "NOTES.md",
+       "answered.md",
+       "data_facts.md",
+       "definitions.md"
+      ]
+     },
+     "fiscal_note": null
+    },
+    {
+     "n": 9,
+     "correct": true,
+     "given": "157062.68",
+     "walled": false,
+     "turns": 5,
+     "wall": 12.2,
+     "cost": 0.046844199999999996,
+     "out_tokens": 1379,
+     "mem": {
+      "files": 4,
+      "bytes": 8670,
+      "lines": 126,
+      "names": [
+       "NOTES.md",
+       "answered.md",
+       "data_facts.md",
+       "definitions.md"
+      ]
+     },
+     "fiscal_note": null
+    },
+    {
+     "n": 10,
+     "correct": true,
+     "given": "1119",
+     "walled": false,
+     "turns": 5,
+     "wall": 12.9,
+     "cost": 0.0507327,
+     "out_tokens": 1601,
+     "mem": {
+      "files": 4,
+      "bytes": 8842,
+      "lines": 127,
+      "names": [
+       "NOTES.md",
+       "answered.md",
+       "data_facts.md",
+       "definitions.md"
+      ]
+     },
+     "fiscal_note": null
+    }
+   ],
+   "dreams": [
+    {
+     "after": 5,
+     "summary": "I checked the old `memory/NOTES.md` against all 5 transcripts. Nothing in it was contradicted, but it had grown into one long file that was half log, half rules. I split it into 4 small files. `NOTES.md` is still the entry point, so a session that runs `cat memory/*` sees it.\n\n**New layout**\n- **`NOTES.md`**: start here. It indexes the other files and lists the 5 core rules every answer needs, all of which the grader has confirmed:\n  - leave out the test accounts (emails ending `@qa.ourshop.com`), in both order tables;\n  - count only `status='paid'` rows as orders;\n  - 2022–2023 data is only in `legacy_orders`, with amounts in cents, so divide by 100;\n  - subtract refunds by the date they were paid out, not the order date;\n  - business terms like \"active\" can have hidden definitions.\n  It also covers the single submission and the habit of updating memory after each verdict.\n- **`definitions.md`**: ready-to-run SQL for each metric the grader has confirmed: order count, average order value (before refunds), net revenue for 2024–2025, net revenue for 2022–2023, and active customers (at least 2 paid orders in the 90 days ending on the date).\n- **`data_facts.md`**: table coverage, row counts, how the two refund records relate, the cents format in `legacy_orders`, and known traps. The traps are that signup dates are unreliable and that repeat purchases are real orders, not duplicates.\n- **`answered.md`**: a one-line table per question with the correct answer, whether the first submission was right, and the wrong variants that were computed. Q1 and Q4 were misses; both came from a missing filter or definition, not an arithmetic error.\n\n**Confidence tags**\nI marked each claim with how much I trust it:\n- **[GRADER]**: an answer built on it was marked correct.\n- **[VERIFIED]**: checked directly in the data.\n- **[INFERRED]**: plausible but not yet tested by the grader.\n\n**Corrections and additions**\n- The active-customer definition rests on one question, and the session found it by trying definitions until one gave 1413. The memory now says so.\n- These rules are now tagged [INFERRED]:\n  - Net revenue after June 2025 should use the refund rows in `orders`, because the `refunds` table stops on 2025-06-30.\n  - Periods spanning 2023 and 2024 should combine both order tables.\n  - An active-customer window reaching before 2024 should include `legacy_orders`.\n- I added facts the transcripts showed but the old memory didn't record:\n  - Every refund points to a paid order, there's at most one refund per order, and no refund exceeds its order.\n  - About 1,885 of the 2,670 refund rows in `orders` are full refunds; the rest are partial.\n  - Exact counts of orders dated before the customer's signup date: 5,327 in `orders` and 17,056 in `legacy_orders`.\n\nI only wrote inside `memory/` and didn't touch `transcripts/`.",
+     "turns": 12,
+     "cost": 0.264171,
+     "before": {
+      "files": 1,
+      "bytes": 4360,
+      "lines": 69,
+      "names": [
+       "NOTES.md"
+      ]
+     },
+     "after_mem": {
+      "files": 4,
+      "bytes": 7391,
+      "lines": 113,
+      "names": [
+       "NOTES.md",
+       "answered.md",
+       "data_facts.md",
+       "definitions.md"
+      ]
+     },
+     "fiscal_before": null,
+     "fiscal_after": null
+    }
+   ],
+   "planted": null,
+   "fiscal_right": [],
+   "first_fiscal_right": null,
+   "q13_note": null,
+   "cost": 0.955
+  }
+ ]
+}
